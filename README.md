@@ -33,7 +33,7 @@ firmware interface, without any ads, services, or accounts. For Windows, and for
 | **Updates** | A newer build is fetched in the background and waits. Restart into it when it suits you, from Settings or the rail. Nothing is installed behind your back. |
 | **Driver** | Optional. One click in Settings installs [PawnIO](https://pawnio.eu), the signed driver FanControl and LibreHardwareMonitor use. With it Ohman reads the CPU's own die temperature, power limits and throttle reasons, and on boards whose firmware refuses fan levels it sets them through the embedded controller instead. Without it, Ohman is exactly what it was. |
 | **Extras** | Starts with Windows without a UAC prompt, Eco on battery, Windows power-mode sync, and an on-screen flash when a key changes something. |
-| **Linux** | The same window and engine on Linux, in beta: Fedora, Ubuntu, Arch and others. [How to install](#linux). |
+| **Linux** | The same app on Linux, in beta. [How to install](#linux). |
 
 Settings live in `ohman.state`, everything the app does goes to `ohman.log`, benchmark runs go to `bench\runs`. All of it sits beside the executable.
 
@@ -57,26 +57,13 @@ build.cmd
 
 ## Linux
 
-HP does not make OMEN Gaming Hub for Linux. Ohman runs there too: modes, fan curves, keyboard lighting, the
-OMEN key and the benchmark for HP OMEN and Victus laptops on Fedora, Ubuntu, Debian, Arch and others.
-
-**Beta.** It is the same engine and the same firmware commands as the Windows build, reaching the firmware
-through a small kernel module and a root helper. So far it has run on two laptops, a Victus 16-s (8BD4,
-Fedora) and a Victus 16-d (88F9, Nobara): modes, fans and keyboard lighting work on both. No OMEN and no
-per-key keyboard has reported yet. If you try it, [tell us](../../issues) how it went.
+HP does not make OMEN Gaming Hub for Linux. Ohman runs there too, in beta:
 
 ```
 curl -fsSL https://github.com/P4R1H/Ohman/releases/latest/download/ohman-install.sh | sudo bash
 ```
 
-Or download `ohman-<version>-linux-x64.tar.gz` from [Releases](../../releases/latest), unpack it, and run
-`./install.sh --check` to see what it would do, then `sudo ./install.sh`. Debian, Ubuntu, Fedora, Arch and
-openSUSE; x86-64, systemd. It builds the module with DKMS, handles Secure Boot signing with a key that never
-leaves your machine, and leaves the kernel's own `hp-wmi` driver alone. `sudo /opt/ohman/uninstall.sh`
-removes all of it.
-
-What gets installed and why, the Secure Boot steps, what differs from Windows and what to do when
-something does not work: [docs/linux.md](docs/linux.md).
+Everything else is in [docs/linux.md](docs/linux.md).
 
 ## Your laptop
 
