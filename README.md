@@ -56,9 +56,10 @@ build.cmd
 
 ## Linux
 
-**Not verified on real hardware under Linux yet.** It is the same engine and the same firmware commands as
-the Windows build, reaching the firmware through a small kernel module and a root helper that nobody has
-run on an OMEN or a Victus so far. Testers wanted.
+**Beta.** It is the same engine and the same firmware commands as the Windows build, reaching the firmware
+through a small kernel module and a root helper. So far it has run on two laptops, a Victus 16-s (8BD4,
+Fedora) and a Victus 16-d (88F9, Nobara): modes, fans and keyboard lighting work on both. No OMEN and no
+per-key keyboard has reported yet. If you try it, [tell us](../../issues) how it went.
 
 ```
 curl -fsSL https://github.com/P4R1H/Ohman/releases/latest/download/ohman-install.sh | sudo bash

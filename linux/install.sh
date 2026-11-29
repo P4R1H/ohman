@@ -1117,6 +1117,6 @@ if [ "$HAVE_GUI" = 1 ]; then
 fi
 say "Check what Ohman makes of this laptop:  ohman-probe"
 say "Remove it again:  sudo $PREFIX/uninstall.sh"
-say "Not verified on real hardware under Linux yet. If it works, or does not, tell us: $REPO_URL/issues"
+say "Linux support is in beta: two laptops have reported so far. If it works, or does not, tell us: $REPO_URL/issues"
 [ ${#FAILED[@]} -eq 0 ] || exit 1
 exit 0

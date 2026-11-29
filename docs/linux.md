@@ -1,10 +1,12 @@
 # Ohman on Linux
 
-> **Status: not verified on real hardware under Linux.** The Linux build is the same engine, profiles and
-> firmware commands as the Windows one, which owners have verified on their laptops. What reaches the
-> hardware on Linux (a small kernel module and a root helper) is new, and nobody has run it on an OMEN or a
-> Victus yet. Expect rough edges. **Testers wanted:** install it, run `ohman-probe`, and
-> [open an issue](https://github.com/P4R1H/Ohman/issues) with what it printed, whether it worked or not.
+> **Status: beta.** The Linux build is the same engine, profiles and firmware commands as the Windows one,
+> which owners have verified on their laptops. What reaches the hardware on Linux (a small kernel module and
+> a root helper) is new. It has run on two laptops so far, a Victus 16-s (board 8BD4, Fedora 45) and a
+> Victus 16-d (board 88F9, Nobara 44): modes, fans and keyboard lighting work on both. No OMEN and no
+> per-key keyboard has reported yet, so expect rough edges there. **Reports wanted:** install it, run
+> `ohman-probe`, and [open an issue](https://github.com/P4R1H/Ohman/issues) with what it printed, whether it
+> worked or not.
 
 ## Install
 
