@@ -105,7 +105,7 @@ namespace Ohman {
 
         static string Summary(Engine e) {
             var sb = new StringBuilder();
-            sb.AppendLine("(filled in by Ohman " + Program.Version + " on Linux - the full report is on your clipboard, paste it in the box below)");
+            sb.AppendLine("(filled in by Ohman " + Program.Version + " on Linux - the full report is on your clipboard, paste it in the support-info box below)");
             sb.AppendLine();
             sb.AppendLine("Board " + e.Board + ", " + (e.Supported ? (e.Generic ? "driven from the firmware's own answers" : "verified profile") : "NOT DRIVEN - read-only") + (e.Desktop ? " (desktop)" : ""));
             if (e.P != null && e.Supported)
@@ -115,8 +115,6 @@ namespace Ohman {
             sb.AppendLine("Fans: " + (e.FanCount > 0 ? "" + e.FanCount : "not reported") + "   Lighting: " + (e.Light == null ? (e.LightHidden != null ? "hidden in Settings" : "none detected") : e.Light.Describe));
             sb.AppendLine("Power gain: " + (e.Supported && e.P != null && e.P.HasPowerGain ? "yes" : "no") + "   GPU power: " + (e.Supported && e.P != null && e.P.HasGpuPower ? "yes" : "no"));
             if (e.LastError.Length > 0) sb.AppendLine("Last BIOS error: " + Scrub(e.LastError));
-            sb.AppendLine();
-            sb.AppendLine("What went wrong:");
             return sb.ToString();
         }
 
@@ -129,7 +127,9 @@ namespace Ohman {
                 + "&title=" + Uri.EscapeDataString("Support: " + (model.Length > 0 ? model : "board " + e.Board) + " (board " + e.Board + ", Linux)")
                 + "&model=" + Uri.EscapeDataString(model)
                 + "&board=" + Uri.EscapeDataString(e.Board)
-                + "&wrong=" + Uri.EscapeDataString(Summary(e));
+                // Its own box, not "What is wrong", which is required and counted as filled with this text in it:
+                // the same change as src\win\Support.cs.
+                + "&summary=" + Uri.EscapeDataString(Summary(e));
             if (report == null || url.Length + report.Length > UrlBudget) return url;
             var sb2 = new StringBuilder();
             foreach (string line in report.Replace("\r\n", "\n").Split('\n')) {
