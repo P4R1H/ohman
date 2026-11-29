@@ -271,6 +271,10 @@ namespace Ohman {
             // OMEN 16-xd0 (Ryzen 7 7840HS). OGH: IsTppSupport = False, so it never sends the concurrent byte, and
             // sends 0x29 {PL, PL, FF, FF} with PL 55 in Eco and L2, 60 in L7; three owners' logs agree (#21, #30, #39).
             { "8BCD", new CpuLimitSpec { Via = CpuLimitRoute.Mailbox, Pl1 = new[] { 55, 55, 60 }, NoConcurrent = true } },
+            // OMEN 16-ap0 (Ryzen AI 7 350). OGH: IsLegacyV2SpgSupport = False, IsTppSupport = False and every
+            // IsPowerLimit flag False; a click on each mode sends 0x1A and nothing else, and the owner measured no
+            // effect from the slider (#137). No limits of ours either: OGH sets none through the mailbox here.
+            { "8D26", new CpuLimitSpec { NoConcurrent = true } },
             // OMEN Transcend 14 (2025) is a candidate: OGH sets PL1 45 in L2 and 65 in L7/L8 (PL2 77) by MSR, and
             // unmanaged 0x610 reads 65 / 77, so Balanced runs about 20 W over OGH's. Not enabled: lowering every
             // owner's Balanced is a product decision, and Eco has a single source (PR #62's log).
@@ -309,7 +313,8 @@ namespace Ohman {
                                                    "88F4", "8EDD",   // #123 #122
                                                    "8E71", "8A3D", "8D41",   // #130 #126 #125
                                                    "8C40",   // #142
-                                                   "8D3F", "8D24" };   // #136 #149
+                                                   "8D3F", "8D24",   // #136 #149
+                                                   "8E5F" };   // #139
         public static bool Reported(string board) { return Families.In(OwnerReported, board); }
 
         public static string BoardOverride;         // --board: test aid
