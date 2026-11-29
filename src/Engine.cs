@@ -2416,13 +2416,24 @@ namespace Ohman {
         System.Threading.Timer fx;
         double fxPhase;
         int fxFailures;
-        void StartEffect() { fxFailures = 0; if (fx == null) fx = new System.Threading.Timer(delegate { EffectTick(); }, null, 120, 120); else fx.Change(120, 120); }
+        // The effect moves by the time that has really passed, not by one fixed step a frame. A frame is two
+        // firmware calls, and on a busy or throttling machine they take longer than the 120 ms between frames, so
+        // frames are dropped; with a fixed step each dropped frame slowed the effect down and the colours moved in
+        // fits and starts. Now a late frame lands where the effect has got to. A gap longer than half a second
+        // (sleep, a stalled firmware) is not caught up in one jump.
+        readonly System.Diagnostics.Stopwatch fxClock = new System.Diagnostics.Stopwatch();
+        void StartEffect() { fxFailures = 0; fxClock.Restart(); if (fx == null) fx = new System.Threading.Timer(delegate { EffectTick(); }, null, 120, 120); else fx.Change(120, 120); }
         void StopEffect() { if (fx != null) fx.Change(Timeout.Infinite, Timeout.Infinite); }
         void EffectTick() {
             if (Light == null || S.Light != 1 || S.LightEffect == 0) return;
             if (!Monitor.TryEnter(applySync, 50)) return;
             try {
-                fxPhase += 0.12 * SpeedFactor(S.LightSpeed);
+                // Asked again now that the lock is held: a frame that was waiting here while Static or Off was being
+                // applied used to go out after it, and left the keyboard on a frame of the effect just switched off.
+                if (Light == null || S.Light != 1 || S.LightEffect == 0) return;
+                double dt = Scripted ? 0.12 : Math.Min(0.5, fxClock.Elapsed.TotalSeconds);
+                fxClock.Restart();
+                fxPhase += dt * SpeedFactor(S.LightSpeed);
                 var frame = new Rgb[LightColors.Length];
                 for (int i = 0; i < frame.Length; i++) frame[i] = EffectFrame(S.LightEffect, fxPhase, LightColors, i);
                 try { var scaled = Scaled(frame); Light.SetColors(scaled); fxFailures = 0; var fh = FrameChanged; if (fh != null) fh(scaled); }
