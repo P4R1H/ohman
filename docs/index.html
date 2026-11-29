@@ -7,11 +7,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
-<title>Ohman - OMEN Gaming Hub alternative for HP OMEN and Victus laptops</title>
-<meta name="description" content="Modes, fan curves, power, graphics switching, keyboard lighting and a game benchmark in one 1.6 MB executable. A replacement for OMEN Gaming Hub and OMEN Light Studio that speaks the same firmware interface, without any ads, services, or accounts.">
+<title>Ohman - OMEN Gaming Hub alternative for HP OMEN and Victus laptops, on Windows and Linux</title>
+<meta name="description" content="Modes, fan curves, power, graphics switching, keyboard lighting and a game benchmark in one 1.6 MB executable. A replacement for OMEN Gaming Hub and OMEN Light Studio that speaks the same firmware interface, without any ads, services, or accounts. For Windows 10 and 11, and for Linux in beta.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cdefs%3E%3ClinearGradient id='g' gradientUnits='userSpaceOnUse' x1='4' y1='4' x2='24' y2='24'%3E%3Cstop offset='0' stop-color='%238FBCFF'/%3E%3Cstop offset='1' stop-color='%232454A6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='7.4' y='7.4' width='13.2' height='13.2' rx='2.2' fill='url(%23g)' transform='rotate(45 14 14)'/%3E%3C/svg%3E">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Ohman","applicationCategory":"UtilitiesApplication","operatingSystem":"Windows 10, Windows 11, Linux","description":"Open-source OMEN Gaming Hub alternative for HP OMEN and Victus laptops on Windows and Linux: performance modes, fan curves and fan control, power, graphics switching, keyboard lighting and a game benchmark.","url":"https://ohmanapp.github.io/","downloadUrl":"https://github.com/P4R1H/Ohman/releases/latest","license":"https://www.gnu.org/licenses/gpl-3.0.html","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
 <meta property="og:title" content="Ohman">
-<meta property="og:description" content="Ditch the Hub, keep the control. Modes, fan curves, power, graphics switching, keyboard lighting and a game benchmark in one 1.6 MB executable, without ads, services or accounts.">
+<meta property="og:description" content="Ditch the Hub, keep the control. Modes, fan curves, power, graphics switching, keyboard lighting and a game benchmark in one 1.6 MB executable, without ads, services or accounts. On Windows and Linux.">
 <link rel="canonical" href="https://ohmanapp.github.io/">
 <meta property="og:url" content="https://ohmanapp.github.io/">
 <meta property="og:image" content="https://ohmanapp.github.io/hero.png">
@@ -154,6 +155,7 @@ h1{
 .btn svg{width:14px;height:14px;flex:none}
 .count{color:var(--muted);font-weight:500;font-variant-numeric:tabular-nums}
 .meta{margin:16px 0 0;color:var(--muted);font-size:13px}
+.meta a{color:inherit}
 
 /* ---------- 4. the hero shot, and the strip of screens ---------- */
 .shot{
@@ -321,7 +323,7 @@ footer p{margin:0 0 8px}
           Star on GitHub <span class="n" id="stars" hidden></span>
         </a>
       </div>
-      <p class="meta"><span id="ver">v1.0</span> &middot; <span id="size">1.6 MB</span> &middot; Windows 10/11</p>
+      <p class="meta"><span id="ver">v1.0</span> &middot; <span id="size">1.6 MB</span> &middot; Windows 10/11 &middot; <a href="https://github.com/P4R1H/Ohman/blob/main/docs/linux.md">Linux (beta)</a></p>
     </div>
 
     <!-- 4. the app -->
@@ -362,6 +364,8 @@ footer p{margin:0 0 8px}
         <dd>A thermal guard forces max fan on a hot CPU, a hot chassis or stalled fans, and can be switched off. Fan levels between 1&nbsp;and 1800&nbsp;rpm are refused, because no fan holds them; 0 is allowed, which stops them.</dd>
         <dt>Extras</dt>
         <dd>Starts with Windows without a UAC prompt, Eco on battery, Windows power mode sync, hotkeys, an on-screen flash when a key changes something, and an update check that never installs anything for you.</dd>
+        <dt>Linux</dt>
+        <dd>The same app on Linux, in beta: Fedora, Ubuntu, Arch and others, installed with one command. <a href="https://github.com/P4R1H/Ohman/blob/main/docs/linux.md">How to install</a>.</dd>
       </dl>
 
     </section>
@@ -410,7 +414,7 @@ footer p{margin:0 0 8px}
       drives it accordingly, hiding any control your firmware does not offer.</p>
 
 
-      <p class="note">A <b class="v">green</b> board id has been confirmed by its owner (<b id="nverified">47</b> so far).<br>
+      <p class="note">A <b class="v">green</b> board id has been confirmed by its owner (<b id="nverified">49</b> so far).<br>
       Every other board still runs, it has just not been
       confirmed by a person yet. <a href="#verify">Help get yours verified</a>.</p>
 
@@ -422,7 +426,7 @@ footer p{margin:0 0 8px}
         <tr><td>OMEN Transcend 14 (2025)</td><td class="ids"><b class="v">8E41</b></td><td class="st v">(1/1) Verified</td></tr>
         <tr><td>OMEN Transcend 16 (2023&ndash;2025)</td><td class="ids"><b class="v">8BB3</b>, 8C3B, 8C4D</td><td class="st v">(1/3) Verified</td></tr>
         <tr><td>OMEN 16 (2021&ndash;2022)</td><td class="ids">8A42, 8A43, <b class="v">8A4C</b>, 8A44, 8A4D</td><td class="st v">(1/5) Verified</td></tr>
-        <tr><td>OMEN 16 (2023&ndash;2025)</td><td class="ids"><b class="v">8BA9</b>, 8BAA, <b class="v">8BAB</b>, <b class="v">8BCA</b>, <b class="v">8BCD</b>, <b class="v">8C76</b>, 8C77, 8C78, 8D24, 8D26, <b class="v">8D2F</b>, <b class="v">8E35</b>, <b class="v">8E71</b></td><td class="st v">(8/13) Verified</td></tr>
+        <tr><td>OMEN 16 (2023&ndash;2025)</td><td class="ids"><b class="v">8BA9</b>, 8BAA, <b class="v">8BAB</b>, <b class="v">8BCA</b>, <b class="v">8BCD</b>, <b class="v">8C76</b>, 8C77, 8C78, <b class="v">8D24</b>, 8D26, <b class="v">8D2F</b>, <b class="v">8D3F</b>, <b class="v">8E35</b>, <b class="v">8E71</b></td><td class="st v">(10/14) Verified</td></tr>
         <tr><td>OMEN MAX 16 (2025)</td><td class="ids"><b class="v">8D41</b>, <b class="v">8D87</b>, 8D88</td><td class="st v">(2/3) Verified</td></tr>
         <tr><td>OMEN 15 (2019, 15-dc / 15-dh)</td><td class="ids">8574, <b class="v">8600</b></td><td class="st v">(1/2) Verified</td></tr>
         <tr><td>OMEN 17 (2019, 17-cb0)</td><td class="ids"><b class="v">8603</b></td><td class="st v">(1/1) Verified</td></tr>
@@ -460,6 +464,14 @@ footer p{margin:0 0 8px}
         <li>Paste it in, and say what OGH does differently on your model. OGH's own log helps most, from a session where you clicked every mode: <code class="path">%LOCALAPPDATA%\Packages\AD2F1837.OMENCommandCenter_v10z8vjag6ke6\LocalCache\Local\HPOMEN\</code></li>
         <li>A laptop is one entry in <a href="https://github.com/P4R1H/Ohman/blob/main/src/Platform.cs">src/Platform.cs</a>. Nothing else in the app is model-specific.</li>
       </ol>
+    </section>
+
+    <!-- 7c. linux -->
+    <section aria-labelledby="linux">
+      <h2 id="linux">Linux</h2>
+      <p>HP does not make OMEN Gaming Hub for Linux. Ohman runs there too, in beta: performance modes, fan curves and fan control, power, keyboard lighting, the OMEN key and the benchmark, for HP OMEN and Victus laptops on Fedora, Ubuntu, Debian, Arch, CachyOS, Nobara and others. It is the same app and the same firmware commands as on Windows, reached through a small kernel module and a helper service, with the kernel's own <code>hp-wmi</code> driver left as it is.</p>
+      <p><code>curl -fsSL https://github.com/P4R1H/Ohman/releases/latest/download/ohman-install.sh | sudo bash</code></p>
+      <p class="note">Two laptops have reported so far, both Victus. What works, Secure Boot and how to remove it are in the <a href="https://github.com/P4R1H/Ohman/blob/main/docs/linux.md">Linux guide</a>.</p>
     </section>
 
   </main>

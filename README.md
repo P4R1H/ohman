@@ -11,7 +11,7 @@
 Don't you love paying $2,500 for a laptop and still having ads pushed down your throat by mandatory software
 with no alternative? Ohman is the alternative. Modes, fan curves, power, graphics switching, keyboard
 lighting and a game benchmark in one 1.6 MB executable, replacing OMEN Gaming Hub and OMEN Light Studio and speaking the same
-firmware interface, without any ads, services, or accounts.
+firmware interface, without any ads, services, or accounts. For Windows, and for [Linux](#linux) in beta.
 
 ## Features
 
@@ -33,6 +33,7 @@ firmware interface, without any ads, services, or accounts.
 | **Updates** | A newer build is fetched in the background and waits. Restart into it when it suits you, from Settings or the rail. Nothing is installed behind your back. |
 | **Driver** | Optional. One click in Settings installs [PawnIO](https://pawnio.eu), the signed driver FanControl and LibreHardwareMonitor use. With it Ohman reads the CPU's own die temperature, power limits and throttle reasons, and on boards whose firmware refuses fan levels it sets them through the embedded controller instead. Without it, Ohman is exactly what it was. |
 | **Extras** | Starts with Windows without a UAC prompt, Eco on battery, Windows power-mode sync, and an on-screen flash when a key changes something. |
+| **Linux** | The same window and engine on Linux, in beta: Fedora, Ubuntu, Arch and others. [How to install](#linux). |
 
 Settings live in `ohman.state`, everything the app does goes to `ohman.log`, benchmark runs go to `bench\runs`. All of it sits beside the executable.
 
@@ -44,7 +45,7 @@ the folder afterwards and nothing of it is left.
 
 Download `Ohman.exe` from [Releases](../../releases/latest) and run it. It asks for administrator rights,
 because the firmware interface needs them. It starts with Windows from then on, which you can turn off in
-Settings.
+Settings. On Linux, see [Linux](#linux) below.
 
 Or build it with the compiler that already ships inside Windows. No SDK, no NuGet, no toolchain:
 
@@ -55,6 +56,9 @@ build.cmd
 `preview\Ohman.exe` is the same UI on simulated hardware and needs no administrator rights.
 
 ## Linux
+
+HP does not make OMEN Gaming Hub for Linux. Ohman runs there too: modes, fan curves, keyboard lighting, the
+OMEN key and the benchmark for HP OMEN and Victus laptops on Fedora, Ubuntu, Debian, Arch and others.
 
 **Beta.** It is the same engine and the same firmware commands as the Windows build, reaching the firmware
 through a small kernel module and a root helper. So far it has run on two laptops, a Victus 16-s (8BD4,

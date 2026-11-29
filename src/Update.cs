@@ -46,7 +46,7 @@ namespace Ohman {
                 // The assets are a list of objects. Find ours by name and read the rest of that object forward:
                 // size and browser_download_url both follow name inside it, and nothing nested in between carries
                 // either key.
-                int at = body.IndexOf("\"name\":\"" + assetName + "\"", StringComparison.OrdinalIgnoreCase);
+                int at = AssetAt(body, assetName, repo == Repo);
                 if (at >= 0) {
                     r.AssetUrl = Field(body, "browser_download_url", at);
                     long n;
@@ -56,6 +56,29 @@ namespace Ohman {
                     + (r.AssetUrl == null ? " (no " + assetName + " asset on it)" : ""));
                 return r;
             } catch (Exception ex) { Log.Write(repo + " release check failed: " + ex.Message); return null; }
+        }
+
+        /// <summary>Where the asset's object starts in a release's JSON, or -1. The exact name first. For our own
+        /// executable, when there is no asset of that exact name, one named for its system is taken instead:
+        /// "Ohman-win-x64.exe", "Ohman-1.5.0-win-x64.exe", any "Ohman-...win....exe". That is so a later release
+        /// can name its Windows file for Windows, now that there is a Linux one beside it, and builds from this
+        /// one on will still find it. Builds before this one know the exact name only. An ARM build is passed
+        /// over: this is an x64 program. The zip is not an .exe and is never taken.</summary>
+        internal static int AssetAt(string body, string assetName, bool ours) {
+            int at = body.IndexOf("\"name\":\"" + assetName + "\"", StringComparison.OrdinalIgnoreCase);
+            if (at >= 0 || !ours || !assetName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) return at;
+            string stem = assetName.Substring(0, assetName.Length - 4) + "-";
+            const string key = "\"name\":\"";
+            int from = 0, i;
+            while ((i = body.IndexOf(key, from, StringComparison.Ordinal)) >= 0) {
+                int s = i + key.Length, e = body.IndexOf('"', s);
+                if (e < 0) break;
+                string name = body.Substring(s, e - s);
+                if (name.StartsWith(stem, StringComparison.OrdinalIgnoreCase) && name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                    && name.IndexOf("win", StringComparison.OrdinalIgnoreCase) >= 0 && name.IndexOf("arm", StringComparison.OrdinalIgnoreCase) < 0) return i;
+                from = e + 1;
+            }
+            return -1;
         }
 
         /// <summary>The newest release tag ("1.0.6"), or null when the check failed.</summary>

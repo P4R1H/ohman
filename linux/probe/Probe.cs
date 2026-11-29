@@ -563,6 +563,22 @@ namespace Ohman {
             }
             Check("paths: the home directory is printed as ~", Host.Tilde((Environment.GetEnvironmentVariable("HOME") ?? "/nowhere") + "/.local/state/ohman/support-info.txt") == "~/.local/state/ohman/support-info.txt" && Host.Tilde("/etc/x") == "/etc/x", "");
 
+            // The update check finds the Windows executable by name in a release's JSON. Shared code, so it is
+            // checked here too: the name every release has had, and a name that says "win", for a later rename.
+            {
+                Func<string, string, string> asset = (n, extra) => "{\"url\":\"u\",\"id\":1,\"name\":\"" + n + "\",\"label\":\"\",\"uploader\":{\"login\":\"x\"},\"size\":123" + extra + ",\"browser_download_url\":\"https://github.com/P4R1H/ohman/releases/download/v9/" + n + "\"}";
+                Func<string[], string> rel = names => { var parts = new List<string>(); foreach (string n in names) parts.Add(asset(n, "")); return "{\"tag_name\":\"v9\",\"name\":\"Ohman 9\",\"assets\":[" + string.Join(",", parts) + "],\"body\":\"x\"}"; };
+                Func<string, string> urlAt = body => { int at = Update.AssetAt(body, "Ohman.exe", true); if (at < 0) return null; int u = body.IndexOf("browser_download_url", at); int q = body.IndexOf("https", u); return body.Substring(q, body.IndexOf('"', q) - q); };
+                string today = rel(new[] { "ohman-9-linux-x64.tar.gz", "ohman-9-linux-x64.tar.gz.sha256", "ohman-install.sh", "Ohman-v9-win-x64.zip", "Ohman.exe" });
+                Check("update: Ohman.exe is found among the Linux files and the zip", (urlAt(today) ?? "").EndsWith("/Ohman.exe"), urlAt(today) ?? "not found");
+                string renamed = rel(new[] { "ohman-9-linux-x64.tar.gz", "ohman-install.sh", "Ohman-v9-win-x64.zip", "Ohman-win-arm64.exe", "Ohman-9-win-x64.exe" });
+                Check("update: with no Ohman.exe, the x64 file named for Windows is taken, not the zip or the ARM one", (urlAt(renamed) ?? "").EndsWith("/Ohman-9-win-x64.exe"), urlAt(renamed) ?? "not found");
+                string both = rel(new[] { "Ohman-win-x64.exe", "Ohman.exe" });
+                Check("update: the exact name wins when both are there", (urlAt(both) ?? "").EndsWith("/Ohman.exe"), urlAt(both) ?? "not found");
+                string none = rel(new[] { "ohman-install.sh", "Ohman-v9-win-x64.zip", "Ohmanager-win.exe", "Ohman-setup.exe" });
+                Check("update: nothing that is not ours is taken", urlAt(none) == null && Update.AssetAt(renamed, "Ohman.exe", false) < 0, urlAt(none) ?? "");
+            }
+
             string autostart = Autostart.File_;
             Check("autostart: the entry is under the XDG config directory", autostart.EndsWith("/autostart/ohman.desktop"), autostart);
             Console.WriteLine(failures == 0 ? "PASS" : "FAIL (" + failures + ")");

@@ -308,7 +308,8 @@ namespace Ohman {
                                                    "8DCD", "8E41", "8A17", "88D1", "88EB", "8603", "8BD4", "88FE",   // #108 #109 #110 #120 #118 #82 #116 #119
                                                    "88F4", "8EDD",   // #123 #122
                                                    "8E71", "8A3D", "8D41",   // #130 #126 #125
-                                                   "8C40" };   // #142
+                                                   "8C40",   // #142
+                                                   "8D3F", "8D24" };   // #136 #149
         public static bool Reported(string board) { return Families.In(OwnerReported, board); }
 
         public static string BoardOverride;         // --board: test aid

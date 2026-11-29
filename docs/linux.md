@@ -1,5 +1,8 @@
 # Ohman on Linux
 
+Fan control, performance modes, keyboard lighting and the OMEN key for HP OMEN and Victus laptops on Linux:
+the open-source alternative to OMEN Gaming Hub, which HP ships for Windows only.
+
 > **Status: beta.** The Linux build is the same engine, profiles and firmware commands as the Windows one,
 > which owners have verified on their laptops. What reaches the hardware on Linux (a small kernel module and
 > a root helper) is new. It has run on two laptops so far, a Victus 16-s (board 8BD4, Fedora 45) and a
@@ -344,7 +347,7 @@ After changing `install.sh` or `uninstall.sh`, run them for real without root an
 machine:
 
 ```
-linux/packaging/test-real.sh ohman-1.4.0-linux-x64      # an unpacked release
+linux/packaging/test-real.sh ohman-1.4.1-linux-x64      # an unpacked release
 ```
 
 It runs both scripts in their real mode inside a user namespace, with stand-ins for `dkms`, `systemctl`,
