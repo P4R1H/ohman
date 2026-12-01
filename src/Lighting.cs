@@ -89,7 +89,7 @@ namespace Ohman {
         readonly int zones;
         public LightKind Kind { get { return kind; } }
         public int Zones { get { return zones; } }
-        public string Describe { get { return WhiteOnly ? "white backlight" : kind == LightKind.PerKey ? "per-key" : zones == 1 ? "1 zone" : zones + " zones"; } }
+        public string Describe { get { return WhiteOnly ? L.T("white backlight") : kind == LightKind.PerKey ? L.T("per-key") : zones == 1 ? L.T("1 zone") : L.F("{0} zones", zones); } }
         public bool Numpad { get { return KbdType == 1 || KbdType == 4; } }
         public bool Inert { get { return kind == LightKind.PerKey; } }
         /// <summary>The firmware's answers match a single-colour white backlight: there is no colour to set, and on
@@ -212,7 +212,7 @@ namespace Ohman {
         public LightKind Kind { get { return LightKind.Zones; } }
         public bool Inert { get { return false; } }
         public int Zones { get { return 4; } }
-        public string Describe { get { return "4 zones"; } }
+        public string Describe { get { return L.T("4 zones"); } }
         public bool Numpad { get { return false; } }
         public Rgb[] GetColors() { return (Rgb[])colors.Clone(); }
         public void SetColors(Rgb[] c) { for (int i = 0; i < 4 && i < c.Length; i++) colors[i] = c[i]; }

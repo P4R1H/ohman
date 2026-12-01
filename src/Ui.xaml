@@ -813,6 +813,16 @@
               <Grid>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <StackPanel VerticalAlignment="Center" Margin="0,0,18,0">
+                  <TextBlock Text="Language" Style="{StaticResource Row}"/>
+                  <TextBlock Text="Auto follows the Windows display language" Style="{StaticResource RowSub}"/>
+                </StackPanel>
+                <Border x:Name="LangSegHost" Grid.Column="1" VerticalAlignment="Center"/>
+              </Grid>
+            </Border>
+            <Border BorderBrush="{StaticResource Line2}" BorderThickness="0,1,0,0" Padding="0,14">
+              <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <StackPanel VerticalAlignment="Center" Margin="0,0,18,0">
                   <TextBlock Text="Uninstall" Style="{StaticResource Row}"/>
                   <TextBlock Text="Resets to default then quits" Style="{StaticResource RowSub}"/>
                 </StackPanel>

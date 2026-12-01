@@ -93,6 +93,7 @@ namespace Ohman {
         public int MaxStopAfterMin = 0;             // leave max fan after this many minutes (0 = never)
         public bool ManualLinked = true;            // the two manual sliders move together
         public long UpdateChecked = 0;              // ticks of the last successful update check
+        public string Lang = "auto";                // "auto", "en", "zh-CN"
         public string CheckedFrom = "";             // the build that did that check; a different one means the cache is not ours
         public string LatestVersion = "";           // newest release tag GitHub reported
         public int WinX = -1, WinY = -1;
@@ -213,6 +214,7 @@ namespace Ohman {
                         case "UpdateChecked": { long l; if (long.TryParse(v, out l)) s.UpdateChecked = l; break; }
                         case "CheckedFrom": s.CheckedFrom = v; break;
                         case "PollMs": { int pm; if (int.TryParse(v, out pm) && pm >= 500 && pm <= 5000) s.PollMs = pm; break; }
+                        case "Lang": if (v == "auto" || v == "en" || v == "zh-CN") { s.Lang = v; L.Mode = v; } break;
                         case "TookWinLighting": if (bool.TryParse(v, out b)) s.TookWinLighting = b; break;
                         case "PerKeyReset": if (bool.TryParse(v, out b)) s.PerKeyReset = b; break;
                         case "McuLightChosen": if (bool.TryParse(v, out b)) s.McuLightChosen = b; break;
@@ -307,6 +309,7 @@ namespace Ohman {
                 sb.AppendLine("EcoOnBattery=" + EcoOnBattery);
                 sb.AppendLine("SyncWinPower=" + SyncWinPower);
                 sb.AppendLine("HeartbeatSec=" + HeartbeatSec);
+                sb.AppendLine("Lang=" + Lang);
                 sb.AppendLine("Light=" + Light);
                 sb.AppendLine("LightColors=" + LightColors);
                 sb.AppendLine("LightLevel=" + LightLevel);
@@ -391,7 +394,8 @@ namespace Ohman {
         public event Action<uint, uint> AnyKeyEvent;      // every hpqBEvnt
         public event Action<Rgb[]> FrameChanged;           // an effect frame was written to the keyboard (worker thread)
 
-        public static readonly string[] ModeNames = { "Eco", "Balanced", "Performance" };
+        static readonly string[] ModeNamesEn = { "Eco", "Balanced", "Performance" }, ModeNamesZh = { "节能", "均衡", "狂暴" };
+        public static string[] ModeNames { get { return L.Pick(ModeNamesEn, ModeNamesZh); } }
         public byte[] ModeBytes { get { return new byte[] { S.EcoCool ? P.ModeCool : P.ModeEco, P.ModeBalanced, P.ModePerformance }; } }
         public bool OnBattery;                              // mirrored into the SetMode payload like OGH does (BiosAutoFanControlInDc)
         public volatile bool ScreenOff;                     // the console display is off (screen timeout, lid shut with no other screen, modern standby)
@@ -404,7 +408,8 @@ namespace Ohman {
         public bool Generic;                                // true = profile built at run time from the firmware (unverified model)
         public int GpuMode = -1;                            // graphics mode the firmware reports (0 Hybrid, 1 Discrete, 2 Optimus, 3 iGPU only), -1 unknown
         public int GpuModePending = -1;                     // mode written this session, live after a restart
-        public static readonly string[] GpuModeNames = { "Hybrid", "Discrete", "Optimus", "iGPU only" };
+        static readonly string[] GpuModeNamesEn = { "Hybrid", "Discrete", "Optimus", "iGPU only" }, GpuModeNamesZh = { "混合", "独显直连", "Optimus", "仅核显" };
+        public static string[] GpuModeNames { get { return L.Pick(GpuModeNamesEn, GpuModeNamesZh); } }
         /// <summary>The order the choices are shown in. Optimus (2, OGH's GraphicsSwitcherMode, bit 8 of the offered set)
         /// was left out when only Hybrid boards had been seen. An OMEN 16 (8D3F) offers iGPU only, Discrete and Advanced
         /// Optimus, no Hybrid, so the automatic mode OGH gave it was the one choice missing (#128).</summary>
@@ -674,7 +679,7 @@ namespace Ohman {
                     }
                 }
             } catch (Exception ex) { Log.Write("fan tick: " + ex.Message); }
-            if (leaveMax) { Say("Max fan off · " + maxStopReason); SetFan(fanBeforeMax, S.Fan1, S.Fan2, false); }
+            if (leaveMax) { Say(L.F("Max fan off · {0}", maxStopReason)); SetFan(fanBeforeMax, S.Fan1, S.Fan2, false); }
         }
 
         // Work the UI hands over runs on one thread in the order it was posted. The thread pool does not promise that,
@@ -714,20 +719,20 @@ namespace Ohman {
         /// choice somebody made, so the dialog names it rather than silently undoing it.</summary>
         public string FactoryReset() {
             var done = new List<string>();
-            try { SetOghTasks(false); done.Add("re-enabled OMEN Gaming Hub's tasks"); }
+            try { SetOghTasks(false); done.Add(L.T("re-enabled OMEN Gaming Hub's tasks")); }
             catch (Exception ex) { Log.Write("reset ogh tasks: " + ex.Message); }
             try {
                 if (!Hw.IsDemo && S.TookWinLighting) {
                     WinLighting.SetControl(true);
                     S.TookWinLighting = false;
-                    done.Add("gave the keyboard back to Windows Dynamic Lighting");
+                    done.Add(L.T("gave the keyboard back to Windows Dynamic Lighting"));
                 }
             } catch (Exception ex) { Log.Write("reset lighting: " + ex.Message); }
             try {
                 int top = Display.HighestHz();
                 if (top > 0 && (S.RefreshHz > 0 || S.LowHzOnBattery) && Display.CurrentHz() != top) {
                     Display.SetHz(top);
-                    done.Add("put the refresh rate back to " + top + " Hz");
+                    done.Add(L.F("put the refresh rate back to {0} Hz", top));
                 }
             } catch (Exception ex) { Log.Write("reset refresh: " + ex.Message); }
             if (BiosOk && !Hw.IsDemo && !ReadOnly) {
@@ -741,14 +746,14 @@ namespace Ohman {
                         Try(delegate { Hw.SetMode(P.ModeBalanced, true); }, "Reset mode");
                         exitMode = P.ModeBalanced;   // Park re-sends the mode on the way out; it must not undo this one
                     }
-                    done.Add("set the mode back to balanced and handed the fans back");
+                    done.Add(L.T("set the mode back to balanced and handed the fans back"));
                 } catch (Exception ex) { Log.Write("reset firmware: " + ex.Message); }
             }
             try {
                 // A Primax keyboard has no backlight byte to put back; releasing it below and the next restart do.
                 if (Light != null && !Hw.IsDemo && !(Light is McuKeyboardLighting)) {
                     TryLight(delegate { Light.SetBacklight(true, 100); }, "Reset backlight");
-                    done.Add("turned the keyboard backlight back on");
+                    done.Add(L.T("turned the keyboard backlight back on"));
                 }
             } catch (Exception ex) { Log.Write("reset backlight: " + ex.Message); }
             ReleasePerKey();                                // after the backlight step: painting takes the keyboard again
@@ -924,7 +929,7 @@ namespace Ohman {
                 LastHeartbeat = Now;
                 ApplyLightCore();
             }
-            if (announce) Say("Applied " + ModeName + " · +" + S.TdpOffset + " W");
+            if (announce) Say(L.F("Applied {0} · +{1} W", ModeName, S.TdpOffset));
             Changed();
         }
 
@@ -1184,12 +1189,12 @@ namespace Ohman {
                 if (S.FanLevelsRefusedOn != Board) { S.FanLevelsRefusedOn = Board; S.Save(); }
                 // The refusal is exactly what the EC route exists for. With the driver and a map, switch and
                 // carry on; without, tell the owner, and the Home page will point at the driver if a map exists.
-                if (ChooseRoute() == FanRoute.Ec) { Say("Fan levels now go through the driver"); return WriteLevelsEc(l1, l2, what); }
-                Fire(Toast, "This firmware will not take fan levels; its own curve stays in charge", true);
+                if (ChooseRoute() == FanRoute.Ec) { Say(L.T("Fan levels now go through the driver")); return WriteLevelsEc(l1, l2, what); }
+                Fire(Toast, L.T("This firmware will not take fan levels; its own curve stays in charge"), true);
                 Changed();
             } else if (fanWriteFailures >= 3 && !fanFailureShown) {
                 fanFailureShown = true;
-                Fire(Toast, "Fan writes failing; firmware curve will take over", true);
+                Fire(Toast, L.T("Fan writes failing; firmware curve will take over"), true);
             }
             return false;
         }
@@ -1241,7 +1246,7 @@ namespace Ohman {
                 // A simulated board that asks for the driver simulates not having it, so the preview shows the
                 // row its owner would see rather than the one this machine happens to be in. Nothing here needs
                 // to know how the board was chosen; the profile already says whether it wants a driver.
-                if (P.DriverFor != DriverFor.None) { DriverWhy = "not installed"; return; }
+                if (P.DriverFor != DriverFor.None) { DriverWhy = L.T("not installed"); return; }
                 Cpu = new DemoCpu();
                 Ec = new EmbeddedController(new DemoEcPorts(), EcMap.Legacy());
                 ecVerified = true;
@@ -1249,15 +1254,15 @@ namespace Ohman {
                 Route = ChooseRoute();
                 return;
             }
-            if (!S.DriverUse) { DriverWhy = "switched off"; return; }
-            if (DriverVersion == null) { DriverWhy = "not installed"; return; }
-            if (DriverOutdated) { DriverWhy = Driver.Name + " " + DriverVersion + " is older than " + Driver.MinVersion + "; update it"; return; }
+            if (!S.DriverUse) { DriverWhy = L.T("switched off"); return; }
+            if (DriverVersion == null) { DriverWhy = L.T("not installed"); return; }
+            if (DriverOutdated) { DriverWhy = L.F("{0} {1} is older than {2}; update it", Driver.Name, DriverVersion, Driver.MinVersion); return; }
             string why;
             bool deviceAbsent;
             Cpu = CpuRegisters.Open(out why, out deviceAbsent);
             if (Cpu == null) {
                 string svc = Driver.ServiceState();
-                DriverWhy = why ?? "unavailable";
+                DriverWhy = why ?? L.T("unavailable");
                 Log.Write("driver: CPU registers unavailable: " + DriverWhy + " · service " + svc);
                 // "Restart to finish" is only true while the service is registered and not yet started. Once it is
                 // running the restart has happened and something else is wrong; if it is not registered at all the
@@ -1337,7 +1342,7 @@ namespace Ohman {
             ecVerifyTriesLeft = 0;
             EcProof = proof;
             Log.Write("driver: the EC map fits this board after all (the check at start caught it mid-burst): " + proof);
-            if (ChooseRoute() == FanRoute.Ec) { Say("Fan levels now go through the driver"); lastFanWrite = DateTime.MinValue; }
+            if (ChooseRoute() == FanRoute.Ec) { Say(L.T("Fan levels now go through the driver")); lastFanWrite = DateTime.MinValue; }
             Changed();
         }
         /// <summary>Where the fan test records which register pair moved the fans: "rpm" or "percent".</summary>
@@ -1392,7 +1397,7 @@ namespace Ohman {
         public void InstallDriver() {
             if (DriverBusy) return;
             DriverBusy = true;
-            DriverProgress = "Starting…";
+            DriverProgress = L.T("Starting…");
             if (!S.DriverUse) { S.DriverUse = true; S.Save(); }      // asking for it is switching it on
             Changed();
             try {
@@ -1408,7 +1413,7 @@ namespace Ohman {
                             InitDriver();
                             if (Route != before) ApplyFanCore();
                         }
-                        Say(DriverReady ? "Driver installed" : "Driver installed, but it could not be opened: " + DriverWhy);
+                        Say(DriverReady ? L.T("Driver installed") : L.F("Driver installed, but it could not be opened: {0}", DriverWhy));
                         break;
                     case DriverInstallResult.RestartNeeded:
                         S.DriverInstalledByOhman = true;
@@ -1418,12 +1423,12 @@ namespace Ohman {
                         // modules, and the fan tick, the guard or the heartbeat can be inside them on another
                         // thread. The registry key is there even though the device is not; the row reads that.
                         lock (applySync) InitDriver();
-                        DriverWhy = "installed · restart Windows to finish";
-                        Say("Driver installed · restart Windows to finish");
+                        DriverWhy = L.T("installed · restart Windows to finish");
+                        Say(L.T("Driver installed · restart Windows to finish"));
                         break;
                     default:
-                        DriverWhy = error ?? "install failed";
-                        Fire(Toast, "Driver install failed: " + DriverWhy, true);
+                        DriverWhy = error ?? L.T("install failed");
+                        Fire(Toast, L.F("Driver install failed: {0}", DriverWhy), true);
                         break;
                 }
             } finally { DriverBusy = false; DriverProgress = ""; Changed(); }
@@ -1436,7 +1441,7 @@ namespace Ohman {
         public bool RemoveDriver(bool reapply) {
             if (DriverBusy) return false;
             DriverBusy = true;
-            DriverProgress = "Removing…";
+            DriverProgress = L.T("Removing…");
             Changed();
             try {
                 lock (applySync) {
@@ -1451,8 +1456,8 @@ namespace Ohman {
                 // Under the lock, like the other two callers: a failed removal re-opens the modules and may pick
                 // the EC route, and the fan tick must not see that happen halfway through a write.
                 lock (applySync) InitDriver();
-                if (ok) Say("Driver removed");
-                else { DriverWhy = error; Fire(Toast, "Could not remove the driver: " + error, true); }
+                if (ok) Say(L.T("Driver removed"));
+                else { DriverWhy = error; Fire(Toast, L.F("Could not remove the driver: {0}", error), true); }
                 if (reapply) lock (applySync) ApplyFanCore();
                 return ok;
             } finally { DriverBusy = false; DriverProgress = ""; Changed(); }
@@ -1796,7 +1801,7 @@ namespace Ohman {
             S.Fan1 = P.Curve.ClampOrOff(f1);
             S.Fan2 = P.Curve.ClampOrOff(f2);
             S.Save();
-            if (GuardActive && mode != FanMode.Max) { Say("Thermal guard is holding the fans; " + Choice.Fan[Choice.Of(mode)] + " resumes when cool"); Changed(); return; }
+            if (GuardActive && mode != FanMode.Max) { Say(L.F("Thermal guard is holding the fans; {0} resumes when cool", Choice.Fan[Choice.Of(mode)])); Changed(); return; }
             // On battery the mode command carries who drives the fans (FansByBios), and that follows the fan
             // mode: leaving Auto has to take control back before the first level is written.
             if (leavingMax) lock (applySync) MaxFan(false, "Max fan off");
@@ -1804,7 +1809,7 @@ namespace Ohman {
             bool sent = OnBattery || ScreenOff;
             if (sent) lock (applySync) Try(delegate { Hw.SetMode(ModeByte, FansByBios); }, "Set mode");
             lock (applySync) { ApplyFanCore(sent); lastFanWrite = Now; }
-            if (announce) Say(mode == FanMode.Max ? "Max fan" : mode == FanMode.Manual ? "Fans " + Rpm(S.Fan1) + " / " + Rpm(S.Fan2) : mode == FanMode.Custom ? "Fans on your curve" : "Fans auto");
+            if (announce) Say(mode == FanMode.Max ? L.T("Max fan") : mode == FanMode.Manual ? L.F("Fans {0} / {1}", Rpm(S.Fan1), Rpm(S.Fan2)) : mode == FanMode.Custom ? L.T("Fans on your curve") : L.T("Fans auto"));
             Changed();
         }
         public void ToggleMaxFan() { SetFan(S.Fan == FanMode.Max ? fanBeforeMax : FanMode.Max, S.Fan1, S.Fan2, false); }
@@ -1813,7 +1818,7 @@ namespace Ohman {
             S.TdpOffset = Math.Max(0, Math.Min(MaxOffset, off));
             S.Save();
             lock (applySync) ApplyPowerCore();
-            if (announce) Say("Power gain +" + S.TdpOffset + " W · " + CurrentTdp + " W budget");
+            if (announce) Say(L.F("Power gain +{0} W · {1} W budget", S.TdpOffset, CurrentTdp));
             Changed();
         }
 
@@ -1822,11 +1827,12 @@ namespace Ohman {
             S.GpuAuto = auto;
             S.Save();
             lock (applySync) ApplyGpuCore();
-            if (announce) Say("GPU " + (auto ? "auto" : lvl.ToString()));
+            if (announce) Say(L.F("GPU {0}", auto ? L.T("auto") : lvl.ToString()));
             Changed();
         }
 
         public void SetKey(KeyAction a) { S.Key = a; S.Save(); Changed(); }
+        public void SetLang(string lang) { S.Lang = lang; L.Mode = lang; S.Save(); Changed(); }
         public void SetKeyCommand(string cmd) { S.KeyCommand = (cmd ?? "").Trim(); S.Save(); Changed(); }
         public void SetHotkeys(bool on) { S.Hotkeys = on; S.Save(); Changed(); }
 
@@ -2109,8 +2115,8 @@ namespace Ohman {
             ApplyRefreshRate(onBattery);
             if (S.EcoOnBattery) {
                 // forced Eco is temporary: the file keeps the user's own mode (SavedModeOverride) and it comes back when plugged in
-                if (onBattery && !ecoForcedByBattery && ModeIndex != 0) { ecoForcedByBattery = true; modeBeforeBattery = ModeIndex; S.SavedModeOverride = modeBeforeBattery; Say("On battery → Eco"); SetModeCore(0, false); return; }
-                if (!onBattery && ecoForcedByBattery) { ecoForcedByBattery = false; S.SavedModeOverride = -1; SetModeCore(modeBeforeBattery, false); Say("Plugged in → " + ModeName); return; }
+                if (onBattery && !ecoForcedByBattery && ModeIndex != 0) { ecoForcedByBattery = true; modeBeforeBattery = ModeIndex; S.SavedModeOverride = modeBeforeBattery; Say(L.T("On battery → Eco")); SetModeCore(0, false); return; }
+                if (!onBattery && ecoForcedByBattery) { ecoForcedByBattery = false; S.SavedModeOverride = -1; SetModeCore(modeBeforeBattery, false); Say(L.F("Plugged in → {0}", ModeName)); return; }
             }
             if (changed) lock (applySync) Try(delegate { Hw.SetMode(ModeByte, FansByBios); }, "Set mode");   // re-send with the DC flag like OGH
         }
@@ -2128,10 +2134,10 @@ namespace Ohman {
         public void SetOghSuppression(bool on) {
             S.SuppressOgh = on;
             S.Save();
-            if (Hw.IsDemo) { Say("Simulated hardware: OMEN Gaming Hub is left alone"); Changed(); return; }
-            if (ReadOnly) { Say("Unsupported board: OMEN Gaming Hub keeps the key"); Changed(); return; }
-            if (on) { KillOgh(); SetOghTasks(true); Say("The OMEN key now belongs to " + Program.DisplayName); }
-            else { SetOghTasks(false); Say("OMEN Gaming Hub's launcher restored at next logon"); }
+            if (Hw.IsDemo) { Say(L.T("Simulated hardware: OMEN Gaming Hub is left alone")); Changed(); return; }
+            if (ReadOnly) { Say(L.T("Unsupported board: OMEN Gaming Hub keeps the key")); Changed(); return; }
+            if (on) { KillOgh(); SetOghTasks(true); Say(L.F("The OMEN key now belongs to {0}", Program.DisplayName)); }
+            else { SetOghTasks(false); Say(L.T("OMEN Gaming Hub's launcher restored at next logon")); }
         }
 
         // ---------- OMEN key ----------
@@ -2154,7 +2160,7 @@ namespace Ohman {
                 S.KeyId = id;
                 S.KeyData = data;
                 S.Save();
-                Say("OMEN key bound to event " + id + "/" + data);
+                Say(L.F("OMEN key bound to event {0}/{1}", id, data));
                 Changed();
                 return;
             }
