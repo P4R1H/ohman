@@ -1115,7 +1115,7 @@ namespace Ohman {
         }
         /// <summary>The curve target, lifted to the fallback while the CPU cannot be seen.</summary>
         int[] TargetFor(FanCurve curve, double cpu, double gpu, double ir) {
-            int[] t = curve.Target(cpu, gpu, ir);
+            int[] t = curve.Target(cpu, gpu, ir, GpuAsleep);
             if (CpuBlind) { t[0] = Math.Max(t[0], curve.Fallback); t[1] = Math.Max(t[1], curve.Fallback); }
             return t;
         }

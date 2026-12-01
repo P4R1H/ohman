@@ -94,7 +94,8 @@ namespace Ohman {
         }
 
         /// <summary>Target level pair for the given temperatures (NaN = sensor unavailable).</summary>
-        public int[] Target(double cpu, double gpu, double ir) {
+        /// <param name="gpuAsleep">The dGPU is in D3: a NaN gpu is expected, not a lost sensor.</param>
+        public int[] Target(double cpu, double gpu, double ir, bool gpuAsleep = false) {
             // without a CPU or GPU reading (first seconds after start, or sensors broken) use the conservative fallback;
             // the chassis sensor alone is not enough to judge how hot the silicon is
             bool silicon = !double.IsNaN(cpu) || !double.IsNaN(gpu);
@@ -108,8 +109,13 @@ namespace Ohman {
             // It takes both readings to honour. With one sensor missing there is no second curve to follow, and
             // leaving that fan on the chassis level alone would idle it while the other chip climbs, so the
             // linked behaviour is the safe answer there.
-            if (!Linked && !double.IsNaN(cpu) && !double.IsNaN(gpu))
+            //
+            // The exception is a dGPU asleep in D3. Its reading is missing because it is powered down, not because
+            // the sensor failed, and a powered-down GPU makes no heat, so its fan takes the cold end of its curve.
+            if (!Linked && !double.IsNaN(cpu) && (!double.IsNaN(gpu) || gpuAsleep)) {
+                if (double.IsNaN(gpu)) g = Interp(GpuTemps, GpuLevels, double.NegativeInfinity);
                 return new int[] { Clamp(Math.Max(c, r)), Clamp(Math.Max(g, r)) };
+            }
             int lvl = silicon ? Math.Max(c, Math.Max(g, r)) : Math.Max(Fallback, r);
             return new int[] { Clamp(lvl), Clamp(lvl) };
         }

@@ -88,6 +88,10 @@ namespace Ohman {
                     catch (Exception ex) { lines.Add("  FAILED: " + ex.GetType().Name + ": " + ex.Message); }
                     foreach (string l in lines) sb.Append(l).Append('\n');
                 }
+                var asleep = new List<string>();
+                try { RunGpuAsleep(asleep); }
+                catch (Exception ex) { asleep.Add("  FAILED: " + ex.GetType().Name + ": " + ex.Message); }
+                foreach (string l in asleep) sb.Append(l).Append('\n');
             } finally { Platforms.BoardOverride = saved; }
             var bench = new List<string>();
             try { RunBench(bench); }
@@ -155,6 +159,47 @@ namespace Ohman {
                 Lines.Add("  +" + seconds + " s, " + (which == 'f' ? "fan tick" : which == 'g' ? "guard tick" : "heartbeat"));
                 E.ScriptedTick(which);
             }
+        }
+
+        /// <summary>Unlinked curves on a hybrid laptop: the GPU fan with the dGPU asleep, awake, and awake with
+        /// its sensor lost. The chassis stays below its curve, so only the fan curves decide.</summary>
+        static void RunGpuAsleep(List<string> lines) {
+            Platforms.BoardOverride = Boards[0];
+            lines.Add("unlinked curves, board " + Boards[0]);
+            var s = new Settings();
+            s.NoPersist = true;
+            s.SyncWinPower = false;
+            s.Light = 1;
+            var hw = new RecordingHardware(lines);
+            var e = new Engine(hw, s);
+            e.Scripted = true;
+            var r = new Run1 { E = e, Hw = hw, Lines = lines };
+            e.Toast += delegate(string message, bool error) {
+                lines.Add("    " + (error ? "toast! " : "toast  ") + message);
+            };
+            e.CpuTemp = 50; e.CpuTempNow = 50; e.GpuTemp = 45;
+
+            r.Step("start");
+            e.Init(true);
+            r.Step("fan: custom, unlinked, GPU fan off below 70");
+            r.Clock(5); r.Temps(60, 50, 38);
+            e.SeedCurveFromVendor();
+            e.SetCurveFloor(0);
+            e.SetCurveLinked(false);
+            e.SetCurve(new[] { 0, 0, 0, 0, 0, 31, 62 }, true);
+            r.State();
+            r.Step("dGPU asleep");
+            e.GpuAsleep = true;
+            r.Temps(70, double.NaN, 38); r.Tick('f', 5); r.Tick('f', 5); r.Tick('f', 5); r.Tick('f', 5);
+            r.State();
+            r.Step("dGPU awake, hot");
+            e.GpuAsleep = false;
+            r.Temps(70, 78, 38); r.Tick('f', 5); r.Tick('f', 5); r.Tick('f', 5);
+            r.State();
+            r.Step("dGPU awake, its reading lost");
+            r.Temps(70, double.NaN, 38); r.Tick('f', 5); r.Tick('f', 5); r.Tick('f', 5); r.Tick('f', 5);
+            r.State();
+            e.Dispose();
         }
 
         static void RunBoard(string board, List<string> lines) {
