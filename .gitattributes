@@ -13,3 +13,4 @@ linux/driver/** text eol=lf
 linux/test/** text eol=lf
 linux/app-ui-test/*.sh text eol=lf
 .github/workflows/linux.yml text eol=lf
+linux/tools/** text eol=lf

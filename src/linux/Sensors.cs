@@ -30,6 +30,7 @@ namespace Ohman {
         // reaching its deepest idle state. So: ask at the normal rate while the GPU is doing something, and back
         // off hard once it goes quiet. (The same schedule as Windows; see src\win\Sensors.cs for the history.)
         int gpuQuiet;
+        bool sleptSinceRead;   // the GPU was found asleep since the last read: its first power reading is the wake, not work
         DateTime lastNv = DateTime.MinValue;
         public volatile bool SkipGpu;                 // set by the UI when the machine is running on the iGPU alone
         public volatile bool Bench;                   // a benchmark is running: the GPU is read on every tick
@@ -308,7 +309,9 @@ namespace Ohman {
                 bool haveGpu = (!nvmlGone && nvFail < 5) || amdHwmon != null;
                 if (haveGpu && !SkipGpu && DueForGpu(s)) {
                     lastNv = DateTime.Now; ReadGpu(s); NoteGpuActivity(s);
-                    if (gpuQuiet >= 3) CloseNvml();             // quiet: let it sleep, nothing of ours held open
+                    // Closed on the first quiet read, while the GPU is awake to take it: a session still open when it
+                    // suspends can only be closed by waking it again (#157).
+                    if (gpuQuiet >= 1) CloseNvml();
                     if (!double.IsNaN(s.GpuTemp)) s.GpuRead = DateTime.Now;
                 }
                 else lock (sync) { s.GpuTemp = last.GpuTemp; s.GpuLoad = last.GpuLoad; s.GpuWatts = last.GpuWatts; s.GpuMhz = last.GpuMhz; s.GpuLimits = last.GpuLimits; s.GpuRead = last.GpuRead; s.GpuAsleep = last.GpuAsleep; }
@@ -372,7 +375,11 @@ namespace Ohman {
             // Asking NVML wakes the GPU to answer, and a hybrid laptop's dGPU spends most of its day asleep. Asleep
             // is also the answer: it is cool. Its temperature stays good for the display while it sleeps; its
             // load, power, clock and limits do not, and it is flagged so the fan curve does not hold on to it.
-            if (GpuAsleep()) { CloseNvml(); lastNv = DateTime.Now; lock (sync) { if (last != null) { last.GpuAsleep = true; if (last.GpuRead != DateTime.MinValue) { last.GpuRead = DateTime.Now; last.GpuLoad = 0; last.GpuWatts = 0; last.GpuMhz = double.NaN; last.GpuLimits = ulong.MaxValue; } } } return false; }
+            // Nothing is closed here. Ending the NVML session is an ioctl the driver resumes the GPU to serve, so
+            // closing it while the GPU is suspended woke it every 40 s at idle and kept it awake about 80 % of the
+            // time (#157, traced to nvmlShutdown from this branch). A session the GPU suspended with is still
+            // valid; it is closed on the next tick that finds the GPU awake, or left to the process at exit.
+            if (GpuAsleep()) { sleptSinceRead = true; lastNv = DateTime.Now; lock (sync) { if (last != null) { last.GpuAsleep = true; if (last.GpuRead != DateTime.MinValue) { last.GpuRead = DateTime.Now; last.GpuLoad = 0; last.GpuWatts = 0; last.GpuMhz = double.NaN; last.GpuLimits = ulong.MaxValue; } } } return false; }
             return true;
         }
 
@@ -383,7 +390,10 @@ namespace Ohman {
             return Text(nvidiaPower) == "suspended";
         }
         void NoteGpuActivity(SensorSnapshot s) {
-            bool busy = (!double.IsNaN(s.GpuLoad) && s.GpuLoad > 1) || (!double.IsNaN(s.GpuWatts) && s.GpuWatts >= 12);
+            // Just woken, a GPU draws over 12 W for a moment whatever it is doing; the first read after a sleep is
+            // judged by its load alone, or a wake would count as work and hold the session open again.
+            bool busy = (!double.IsNaN(s.GpuLoad) && s.GpuLoad > 1) || (!sleptSinceRead && !double.IsNaN(s.GpuWatts) && s.GpuWatts >= 12);
+            sleptSinceRead = false;
             if (busy) gpuQuiet = 0;
             else if (gpuQuiet < 100) gpuQuiet++;
         }
@@ -499,7 +509,7 @@ namespace Ohman {
             // Bounded: a read that hangs must not hold up quitting. Past the cap the thread is a background one
             // and goes with the process. A callback that disposes us runs on the worker; do not join ourselves.
             if (worker != null && worker != Thread.CurrentThread) worker.Join(3000);
-            CloseNvml();
+            if (!GpuAsleep()) CloseNvml();             // asleep: the process ending frees it without waking the GPU
         }
     }
 }

@@ -117,7 +117,7 @@ namespace Ohman {
             var tray = G<TrayIcon>("tray");
             if (!Check(tray != null && tray.Menu != null, "tray: there is a tray icon with a menu")) return;
             var top = tray.Menu.Items.OfType<NativeMenuItem>().ToList();
-            Check(top.Count >= 7 && top[0].Header == Program.DisplayName + "   " + Program.Version && !top[0].IsEnabled, "tray: the menu's head is the name and version, greyed");
+            Check(top.Count >= 7 && top[0].Header.StartsWith(Program.DisplayName) && !top[0].IsEnabled, "tray: the menu's head starts with the name, greyed");
             Func<string, NativeMenuItem> item = delegate(string h) { return top.FirstOrDefault(x => x.Header == h); };
             Go(0);
             foreach (int m in new[] { 0, 2, 1 }) {
@@ -126,7 +126,9 @@ namespace Ohman {
                 Settle(250);
                 Check(Txt(G<TextBlock>("txtHomeTitle")) == Engine.ModeNames[m] && Sel(G<Seg>("modeSeg")) == m, "tray: the window follows");
                 TraySync("tray: " + Engine.ModeNames[m]);
-                Check(tray.ToolTipText.StartsWith(Program.DisplayName + " · " + Engine.ModeNames[m] + " · "), "tray: the tip names the mode (\"" + tray.ToolTipText + "\")");
+                // The state is the menu's first line, not the tooltip: KDE keys a tray entry by the tooltip text (#163).
+                Check(top[0].Header.StartsWith(Program.DisplayName + " · " + Engine.ModeNames[m] + " · "), "tray: the menu's head names the mode (\"" + top[0].Header + "\")");
+                Check(tray.ToolTipText == Program.DisplayName, "tray: the tooltip stays the name, so the desktop sees one tray item (\"" + tray.ToolTipText + "\")");
             }
             var fan = item("Fan");
             if (Check(fan != null && fan.Menu != null && fan.Menu.Items.Count == 4, "tray: a Fan submenu with the four fan modes")) {
@@ -283,8 +285,9 @@ namespace Ohman {
             Check(Until(delegate { return phase() == BenchPhase.Waiting; }), "benchmark: Start begins waiting for a game");
             Check(!win.IsVisible, "benchmark: the window steps out of the way");
             Check(OsdTitle == "Benchmark" && OsdSub.StartsWith("Switch to your game"), "benchmark: the flash says what to do (\"" + OsdSub + "\")");
-            Until(delegate { return tray != null && tray.ToolTipText.Contains("benchmark"); }, 2000);
-            if (tray != null) Check(tray.ToolTipText.Contains("benchmark · "), "benchmark: the tray tip follows the run (\"" + tray.ToolTipText + "\")");
+            Func<string> head = delegate { var it = tray == null || tray.Menu == null ? null : tray.Menu.Items.OfType<NativeMenuItem>().FirstOrDefault(); return it == null ? "" : it.Header ?? ""; };
+            Until(delegate { return head().Contains("benchmark"); }, 2000);
+            if (tray != null) Check(head().Contains("benchmark · ") && tray.ToolTipText == Program.DisplayName, "benchmark: the tray menu's head follows the run (\"" + head() + "\")");
             var tick = Priv<DispatcherTimer>(page, "tick");
             Check(!tick.IsEnabled, "benchmark: hidden in the tray, the page's own one-second redraw is stopped");
             Do("benchmark: ShowPanel", delegate { win.ShowPanel(); });

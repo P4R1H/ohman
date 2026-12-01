@@ -324,7 +324,8 @@ namespace Ohman {
                     }
                     sb.AppendLine("  tach verification: fan1 " + t1Status + " · fan2 " + t2Status);
                     sb.AppendLine("  ec control:      manual 0x" + (r.Manual >= 0 ? r.Manual.ToString("X2") : "??") + "   countdown " + (r.Countdown >= 0 ? r.Countdown + " s" : "--")
-                        + "   mode 0x" + (r.Mode >= 0 ? r.Mode.ToString("X2") : "??") + "   charge " + (r.Charge >= 0 ? r.Charge.ToString() : "--"));
+                        + "   mode 0x" + (r.Mode >= 0 ? r.Mode.ToString("X2") : "??") + "   charge " + (r.Charge >= 0 ? r.Charge.ToString() : "--")
+                        + "   set " + (r.Set1 >= 0 ? r.Set1.ToString() : "--") + "/" + (r.Set2 >= 0 ? r.Set2.ToString() : "--") + (r.SetPercent ? " %" : " (rpm/100)"));
                 }
                 // The one thing about this controller that reading it cannot answer. Only when asked for, because
                 // everything else in this report is read-only and that is what it is advertised as.

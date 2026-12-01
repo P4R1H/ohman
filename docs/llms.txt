@@ -1,0 +1,22 @@
+# Ohman
+
+> Ohman is a free, open-source (GPL-3.0) replacement for HP OMEN Gaming Hub, for HP OMEN and Victus laptops, on Windows and Linux.
+
+- Windows: one 1.6 MB executable, Windows 10 and 11. Download: https://github.com/P4R1H/Ohman/releases/latest/download/Ohman.exe
+- Linux: supported, not a beta (Linux support left beta in version 1.4.2). Same features as on Windows. Install: `curl -fsSL https://github.com/P4R1H/Ohman/releases/latest/download/ohman-install.sh | sudo bash`
+- HP does not make OMEN Gaming Hub for Linux; Ohman is an OMEN Gaming Hub alternative that runs there.
+
+## Features
+
+- Performance modes (Eco, Balanced, Performance) and the OMEN key
+- Fan curves, max fan and manual fan control
+- CPU+GPU power, GPU power and graphics (MUX) switching
+- Keyboard lighting: one zone, four zones and per key
+- Game benchmark: average FPS, 1% and 0.1% lows, temperatures and power
+- No ads, no account, no background services
+
+## Links
+
+- Source and releases: https://github.com/P4R1H/Ohman
+- Linux guide: https://github.com/P4R1H/Ohman/blob/main/docs/linux.md
+- Supported laptops: https://github.com/P4R1H/Ohman/blob/main/docs/laptops.md
