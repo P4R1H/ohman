@@ -157,7 +157,9 @@ namespace Ohman {
         static void RouteSection(StringBuilder sb, Engine e) {
             sb.AppendLine("Routes to the firmware");
             sb.AppendLine("  kernel module:    " + (KernelModule.Present ? KernelModule.Device + " present" : "absent (ohman-wmi is not loaded)"));
-            sb.AppendLine("  helper socket:    " + HelperProtocol.SocketPath + (File.Exists(HelperProtocol.SocketPath) ? " present" : " absent (ohman-helper is not running)"));
+            string hiddenWhy = HelperProtocol.HiddenWhy(HelperProtocol.SocketPath);
+            sb.AppendLine("  helper socket:    " + HelperProtocol.SocketPath + (hiddenWhy != null ? " cannot be seen from this session: " + hiddenWhy
+                : File.Exists(HelperProtocol.SocketPath) ? " present" : " absent (ohman-helper is not running)"));
             sb.AppendLine("  this process:     " + (Native.IsRoot ? "root" : "an ordinary user") + ", reaches the hardware through: " + Mailbox.RouteName
                 + (Mailbox.Reachable ? "" : "   <- " + Scrub(Route.WhyNone)));
             if (Route.Now == Route.Via.Helper) {
@@ -236,7 +238,8 @@ namespace Ohman {
                     string mb2 = (f != null && f.Length > 1 && f[1] >= 0) ? (f[1] * 100).ToString() : "--";
                     sb.AppendLine("  ec fan rpm:      " + (r.Rpm1 >= 0 ? r.Rpm1.ToString() : "--") + " / " + (r.Rpm2 >= 0 ? r.Rpm2.ToString() : "--") + "   mailbox 0x2D: " + mb1 + " / " + mb2);
                     sb.AppendLine("  ec control:      manual 0x" + (r.Manual >= 0 ? r.Manual.ToString("X2") : "??") + "   countdown " + (r.Countdown >= 0 ? r.Countdown + " s" : "--")
-                        + "   mode 0x" + (r.Mode >= 0 ? r.Mode.ToString("X2") : "??") + "   charge " + (r.Charge >= 0 ? r.Charge.ToString() : "--"));
+                        + "   mode 0x" + (r.Mode >= 0 ? r.Mode.ToString("X2") : "??") + "   charge " + (r.Charge >= 0 ? r.Charge.ToString() : "--")
+                        + "   set " + (r.Set1 >= 0 ? r.Set1.ToString() : "--") + "/" + (r.Set2 >= 0 ? r.Set2.ToString() : "--") + (r.SetPercent ? " %" : " (rpm/100)"));
                 }
                 if (Program.FanProbe && e.EcVerified && e.EcFanRouteWanted) {
                     sb.AppendLine();

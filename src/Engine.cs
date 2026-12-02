@@ -127,6 +127,7 @@ namespace Ohman {
         public string[] HotkeyText = new string[HotkeyTable.Count];   // per action: null = default, "" = none, else "Ctrl+Alt+E"
         public bool DriverUse = true;               // use the PawnIO driver when it is installed
         public int FanCeilingSeen;                  // top fan level measured on this machine, 0 = not learned yet
+        public int FanCeilingRule;                  // 1: FanCeilingSeen was learned under the rule that a lower ceiling needs max fan
         public bool MaxIgnored;                     // this firmware takes the max-fan command and does nothing with it
         public string FanLevelsRefusedOn = "";       // board whose firmware refused fan levels with its own error code in an earlier session
         public bool DriverInstalledByOhman = false; // we put it there, so Uninstall may offer to take it away
@@ -249,6 +250,7 @@ namespace Ohman {
                         case "DriverRestartPending": if (bool.TryParse(v, out b)) s.DriverRestartPending = b; break;
                         case "DriverNudgeDismissed": s.DriverNudgeDismissed = v.Length > 24 ? v.Substring(0, 24) : v; break;
                         case "FanCeilingSeen": { int fc; if (int.TryParse(v, out fc) && fc >= 0 && fc <= 255) s.FanCeilingSeen = fc; break; }
+                        case "FanCeilingRule": { int fr; if (int.TryParse(v, out fr)) s.FanCeilingRule = fr; break; }
                         case "MaxIgnored": s.MaxIgnored = v == "1"; break;
                         case "FanLevelsRefusedOn": s.FanLevelsRefusedOn = v.Length > 8 ? v.Substring(0, 8) : v; break;
                         case "BenchWarm": if (TryInt(v, out n)) s.BenchWarm = Math.Max(0, Math.Min(2, n)); break;
@@ -333,6 +335,7 @@ namespace Ohman {
                 sb.AppendLine("DriverRestartPending=" + DriverRestartPending);
                 sb.AppendLine("DriverNudgeDismissed=" + DriverNudgeDismissed);
                 sb.AppendLine("FanCeilingSeen=" + FanCeilingSeen);
+                if (FanCeilingRule > 0) sb.AppendLine("FanCeilingRule=" + FanCeilingRule);
                 if (MaxIgnored) sb.AppendLine("MaxIgnored=1");
                 if (FanLevelsRefusedOn.Length > 0) sb.AppendLine("FanLevelsRefusedOn=" + FanLevelsRefusedOn);
                 sb.AppendLine("MaxBackWhenCool=" + MaxBackWhenCool);
@@ -552,7 +555,7 @@ namespace Ohman {
             var prof = Platforms.Find(Board);
             Supported = prof != null || Hw.IsDemo;
             if (prof != null) P = prof;
-            Log.Write("platform: model='" + Model + "' board='" + Board + "' -> " + (prof != null ? prof.Name : "no verified profile"));
+            Log.Write("platform: model='" + Model + "' board='" + Board + "' -> " + (prof != null ? prof.Name : "no profile of its own, built from the firmware" + (Platforms.Reported(Board) ? " (verified by an owner)" : "")));
             try {
                 // The fan table (0x2F) is not in every firmware's command set: a 2018 OMEN answers 0x28 happily and
                 // returns rc 3 for this one. It used to be the first call in this block, so a board that simply had
@@ -962,6 +965,17 @@ namespace Ohman {
             // otherwise keep the old number with nothing on disk saying so. Remember the profile's own value
             // and always derive from it, so the measurement can be taken back as well as applied.
             if (pristineCeiling == 0) pristineCeiling = P.Curve.Ceiling;
+            // Once: a ceiling below the profile's that was learned before a lower one needed max fan (see
+            // NoteFanLevelsCore) may be a firmware hold taken for the fans' limit, and it caps every level from
+            // then on. It is dropped and learned again; a higher one stands, the fans did reach it.
+            if (S.FanCeilingRule < 1) {
+                if (S.FanCeilingSeen > 0 && S.FanCeilingSeen < pristineCeiling) {
+                    Log.Write("fan ceiling: " + S.FanCeilingSeen + " was learned from a curve level, which the firmware may have been holding down; it is learned again from max fan");
+                    S.FanCeilingSeen = 0;
+                }
+                S.FanCeilingRule = 1;
+                S.Save();
+            }
             int want = S.FanCeilingSeen > P.Curve.Floor + CeilingUsableRange ? S.FanCeilingSeen : pristineCeiling;
             int was = P.Curve.Ceiling;
             if (want == was) return;
@@ -1062,6 +1076,13 @@ namespace Ohman {
                 return;
             }
             if (real <= P.Curve.Floor + CeilingUsableRange || real == S.FanCeilingSeen) return;
+            // Lower only from max fan. A level the curve asks for can be held down by the firmware: an 8A1A in
+            // Balanced, hot, sat at 35/37 under every level, Manual and Max alike, and back where it was asked a
+            // minute after it cooled (#161, 8BD5 the same in #148). The learner took 42 from that as "these fans
+            // never went past" and capped every curve and Manual level at 42 from the next start, on a laptop whose
+            // owner has seen 4500 rpm. The max flag is the firmware's own top speed, so a reading under it is the
+            // fans' limit; a reading under a level is not. Higher is learned from either: the fans got there.
+            if (real < P.Curve.Ceiling && !maxAsking) return;
             S.FanCeilingSeen = real;
             S.Save();
             Log.Write("fan ceiling learned: asked for " + P.Curve.Ceiling + " and these fans never went past " + real
@@ -1118,6 +1139,11 @@ namespace Ohman {
         }
         /// <summary>The curve target, lifted to the fallback while the CPU cannot be seen.</summary>
         int[] TargetFor(FanCurve curve, double cpu, double gpu, double ir) {
+            // A GPU in D3 has no temperature on purpose: asking for one would wake it. Asleep it is cool, so an
+            // unlinked GPU curve gets its own coolest point. Without this an unknown GPU made both fans follow the
+            // CPU curve for as long as the dGPU slept, and the GPU curve looked ignored (reported on Discord).
+            // A temperature that is merely missing, GPU awake, keeps the linked fallback.
+            if (!curve.Linked && GpuAsleep && double.IsNaN(gpu) && curve.GpuTemps != null && curve.GpuTemps.Length > 0) gpu = curve.GpuTemps[0];
             int[] t = curve.Target(cpu, gpu, ir);
             if (CpuBlind) { t[0] = Math.Max(t[0], curve.Fallback); t[1] = Math.Max(t[1], curve.Fallback); }
             return t;

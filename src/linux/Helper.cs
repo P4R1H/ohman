@@ -77,6 +77,45 @@ namespace Ohman {
             return -1;
         }
 
+        /// <summary>Whether this user is listed in the group, in /etc/group or through getent. Listed but not in
+        /// this session's groups means the session started before the install added them.</summary>
+        public static bool Listed(string group, string user) {
+            if (string.IsNullOrEmpty(user)) return false;
+            try {
+                foreach (string line in File.ReadLines("/etc/group")) {
+                    string[] p = line.Split(':');
+                    if (p.Length >= 4 && p[0] == group && Array.IndexOf(p[3].Split(','), user) >= 0) return true;
+                }
+            } catch { }
+            try {
+                string getent = Host.Find("getent");
+                string o;
+                if (getent != null && Host.Run(getent, "group " + group, 3000, out o) == 0) {
+                    string[] p = o.Trim().Split(':');
+                    if (p.Length >= 4 && Array.IndexOf(p[3].Split(','), user) >= 0) return true;
+                }
+            } catch { }
+            return false;
+        }
+
+        /// <summary>Why this process cannot see the socket although the helper may well be running, or null.
+        /// The service makes its directory 0750 root:ohman, so outside the group the socket is not merely
+        /// refused, it is invisible: File.Exists says no, and every message used to read "ohman-helper is not
+        /// running" while it was (#154, and the two installs that came up on simulated hardware, #156 #158).
+        /// The directory itself can be seen; listing it is what the group decides.</summary>
+        public static string HiddenWhy(string socket) {
+            try {
+                string dir = Path.GetDirectoryName(socket);
+                if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir) || File.Exists(socket)) return null;
+                try { Directory.GetFileSystemEntries(dir); return null; }
+                catch (UnauthorizedAccessException) { }
+                if (GroupId(Group) < 0) return "group \"" + Group + "\" does not exist on this system (run the installer again: " + Host.InstallHint + ")";
+                string user = Environment.UserName;
+                if (Listed(Group, user)) return "you were added to group \"" + Group + "\" after this session started: log out and back in (a reboot also does it)";
+                return "this user is not in group \"" + Group + "\" (sudo usermod -aG " + Group + " " + user + ", then log out and back in)";
+            } catch { return null; }
+        }
+
         /// <summary>Why a directory is no place for root's socket, or null. Anyone who can rename things in it
         /// can put their own socket where Ohman expects root's, so it has to be root's own and writable by nobody
         /// else (a sticky directory such as /run or /tmp also keeps others' hands off the name).</summary>
@@ -192,6 +231,8 @@ namespace Ohman {
         static string Explain(Exception ex) {
             string path = HelperProtocol.SocketPath;
             SocketException se = SocketError_(ex);
+            string hidden = HelperProtocol.HiddenWhy(path);
+            if (hidden != null) return "cannot reach ohman-helper: " + hidden;
             if (!File.Exists(path)) return "ohman-helper is not running (" + path + " is not there)";
             if (se != null && se.SocketErrorCode == SocketError.AccessDenied) {
                 if (HelperProtocol.GroupId(HelperProtocol.Group) < 0)

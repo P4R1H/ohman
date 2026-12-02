@@ -206,6 +206,7 @@ namespace Ohman {
         readonly List<TrayItem> trayHz = new List<TrayItem>();
         TrayIcon tray;
         readonly TrayItem[] trayModes = new TrayItem[3];
+        TrayItem trayHead;                                  // the menu's first line: the state the Windows tooltip carries
         readonly WindowIcon[] icons = new WindowIcon[3];
         readonly WindowIcon[] appIcons = new WindowIcon[3];
         bool syncing, exiting, reading, autostart;
@@ -1102,6 +1103,7 @@ namespace Ohman {
         void BuildTray() {
             var menu = new NativeMenu();
             var head = new TrayItem(Program.DisplayName + "   " + Program.Version) { IsEnabled = false };
+            trayHead = head;
             menu.Items.Add(head);
             menu.Items.Add(new NativeMenuItemSeparator());
             for (int i = 0; i < 3; i++) {
@@ -1320,7 +1322,11 @@ namespace Ohman {
             else
             tip = Program.DisplayName + " · " + L.T(E.ModeName) + " · " + E.CurrentTdp + L.T(" W budget") + (E.GuardActive ? L.T(" · thermal guard") : E.S.Fan == FanMode.Max ? L.T(" · max fan") : "");
             tip = tip.Length > 63 ? tip.Substring(0, 63) : tip;
-            if (tray.ToolTipText != tip) tray.ToolTipText = tip;
+            // Not the tooltip. Avalonia writes the tooltip into the StatusNotifierItem's Id and Title as well, and
+            // KDE keys a tray entry by its Id, so every mode, budget and benchmark second showed up there as a new
+            // application to place and hide one by one (#163). The tooltip stays the name; the state goes in the
+            // menu's first line, which is where it is read on Linux anyway.
+            if (trayHead != null && trayHead.Header != tip) trayHead.Header = tip;
         }
 
         void Wire() {

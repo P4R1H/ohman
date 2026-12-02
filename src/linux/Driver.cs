@@ -109,7 +109,9 @@ namespace Ohman {
             switch (Route.Now) {
                 case Route.Via.Device: return "running";
                 case Route.Via.Helper: return "running";
-                default: return File.Exists(HelperProtocol.SocketPath) ? "not answering" : "not running";
+                default:
+                    if (HelperProtocol.HiddenWhy(HelperProtocol.SocketPath) != null) return "not reachable from this session";
+                    return File.Exists(HelperProtocol.SocketPath) ? "not answering" : "not running";
             }
         }
 

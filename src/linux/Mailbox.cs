@@ -38,6 +38,8 @@ namespace Ohman {
             get {
                 if (KernelModule.Present && Native.IsRoot) return "cannot open " + KernelModule.Device;
                 string helper = HelperClient.LastError;
+                string hidden = HelperProtocol.HiddenWhy(HelperProtocol.SocketPath);
+                if (hidden != null) return "no route to the firmware: " + hidden;
                 if (!KernelModule.Present && !File.Exists(HelperProtocol.SocketPath))
                     return "no route to the firmware: the ohman-wmi kernel module is not loaded and ohman-helper is not running (" + Host.InstallHint + " says what is missing)";
                 return "no route to the firmware: " + (helper.Length > 0 ? helper : KernelModule.Device + " is root's and ohman-helper is not answering");

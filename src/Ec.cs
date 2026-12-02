@@ -111,6 +111,10 @@ namespace Ohman {
     /// <summary>One read of everything the map names. -1 where the read failed.</summary>
     public sealed class EcReading {
         public int Cpu = -1, Gpu = -1, Rpm1 = -1, Rpm2 = -1, Manual = -1, Countdown = -1, Mode = -1, Charge = -1;
+        // The fan speed registers the hold writes, as the controller holds them now. Ohman's "written" is its own
+        // memory; these are what the EC kept, which is the question when the fans ignore a level (#93).
+        public int Set1 = -1, Set2 = -1;
+        public bool SetPercent;
         public bool Any { get { return Cpu >= 0 || Rpm1 >= 0 || Manual >= 0; } }
     }
 
@@ -270,6 +274,9 @@ namespace Ohman {
                 if (ReadRaw(Map.Countdown, out v)) r.Countdown = v;
                 if (ReadRaw(Map.Mode, out v)) r.Mode = v;
                 if (ReadRaw(Map.Charge, out v)) r.Charge = v;
+                r.SetPercent = Map.UsePercent;
+                if (ReadRaw(Map.UsePercent ? Map.FanSetPct1 : Map.FanSet1, out v)) r.Set1 = v;
+                if (ReadRaw(Map.UsePercent ? Map.FanSetPct2 : Map.FanSet2, out v)) r.Set2 = v;
                 return r.Any;
             }, "snapshot");
             return r;
