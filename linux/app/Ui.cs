@@ -150,11 +150,13 @@ namespace Ohman {
         KeyboardView kbdMini, kbdBig;
         DispatcherTimer colorDebounce, levelDebounce, speedDebounce, floorDebounce;
         bool miniNeedsFrame;
-        string gran = "Zone";
+        string gran = L.T("Zone");
         Rgb curColor;
         bool hexTyping;
         // settings
-        Seg keySeg, gfxSeg, hzSeg, gpuSeg, pollSeg;
+        Seg keySeg, gfxSeg, hzSeg, gpuSeg, pollSeg, langSeg;
+        readonly Dictionary<object, string> xamlOrig = new Dictionary<object, string>();
+        readonly Dictionary<Control, string> xamlTips = new Dictionary<Control, string>();
         TextBlock txtMachine, txtKeyInfo, txtGfxSub, txtGpuSub, txtDiag, txtUpdate, txtUpdateTitle, btnLearn, btnUpdate, btnDiag, btnLog, btnExit;
         // driver
         TextBlock txtDriverTitle, txtDriverSub, btnDriver, txtDriverNudge, txtDriverNudgeSub, btnDriverNudge;
@@ -219,8 +221,8 @@ namespace Ohman {
 
         static readonly string[] ModeSubs = {
             "Power saver profile · GPU base power",
-            "Default thermal policy · GPU boost",
-            "Performance thermal policy · GPU max"
+            L.T("Default thermal policy · GPU boost"),
+            L.T("Performance thermal policy · GPU max")
         };
 
         // ---------- what WPF supplies and Avalonia does not ----------
@@ -369,7 +371,7 @@ namespace Ohman {
             uiTimer.Tick += delegate { ReadHardwareAsync(); UpdateFooter(); if (cur == Page.Fans && E.S.Fan == FanMode.Max) UpdateMaxBlock(); };
             PollRate();
             Refresh();
-            if (!E.BiosOk && !E.Hw.IsDemo) ShowToast("BIOS interface unavailable: " + E.LastError, true);
+            if (!E.BiosOk && !E.Hw.IsDemo) ShowToast(L.T("BIOS interface unavailable: ") + E.LastError, true);
             else if (E.LastError.Length > 0) ShowToast(E.LastError, true);      // a write already failed during Init, before this handler existed
             QueryAutostartAsync();
             if (!E.Hw.IsDemo && E.S.UpdateOnLaunch) Slow(delegate { E.CheckForUpdate(false); });
@@ -571,7 +573,7 @@ namespace Ohman {
             btnClose = F<Button>("BtnClose");
             toast = F<Border>("Toast");
             txtToast = F<TextBlock>("TxtToast");
-            btnExit.Text = "Exit " + Program.DisplayName;
+            btnExit.Text = L.T("Exit ") + Program.DisplayName;
             foreach (string n in new[] { "SecKey", "SecPower", "SecDisplay", "SecDriver", "SecApp" }) Track(n);
         }
         /// <summary>Swap a placeholder TextBlock for the letter-spaced section label the design uses.</summary>
@@ -610,11 +612,11 @@ namespace Ohman {
             var host = F<StackPanel>("NavHost");
             var bottom = F<StackPanel>("NavBottom");
             navBottom = bottom;
-            nav[0] = new NavBtn(0, "Home", new[] { ICO_HOME_RING }, new[] { ICO_HOME_DOT });
-            nav[1] = new NavBtn(1, "Fans", new[] { ICO_FANS }, new string[0]);
-            nav[2] = new NavBtn(2, "Keyboard", new[] { ICO_KBD }, new string[0]);
-            nav[3] = new NavBtn(3, "Settings", new string[0], new[] { GearPath(12, 12, 10, 7.6, 8, 3.4) });
-            nav[4] = new NavBtn(4, "Benchmark", new[] { ICO_BENCH }, new[] { ICO_BENCH_DOT });
+            nav[0] = new NavBtn(0, L.T("Home"), new[] { ICO_HOME_RING }, new[] { ICO_HOME_DOT });
+            nav[1] = new NavBtn(1, L.T("Fans"), new[] { ICO_FANS }, new string[0]);
+            nav[2] = new NavBtn(2, L.T("Keyboard"), new[] { ICO_KBD }, new string[0]);
+            nav[3] = new NavBtn(3, L.T("Settings"), new string[0], new[] { GearPath(12, 12, 10, 7.6, 8, 3.4) });
+            nav[4] = new NavBtn(4, L.T("Benchmark"), new[] { ICO_BENCH }, new[] { ICO_BENCH_DOT });
             for (int i = 0; i < nav.Length; i++) { nav[i].HorizontalAlignment = HorizontalAlignment.Center; nav[i].Clicked += delegate(int idx) { Navigate((Page)idx, true); }; }
             host.Children.Add(nav[0]);
             host.Children.Add(nav[1]);
@@ -624,7 +626,7 @@ namespace Ohman {
             // it goes where the update lives instead of doing anything itself, so nothing is one stray click from
             // restarting the app. It stays out of nav[] deliberately -- the rail pill tracks the current page, and
             // this button never is one.
-            navUpdate = new NavBtn(-1, "Update available", new[] { ICO_UPDATE }, new string[0]);
+            navUpdate = new NavBtn(-1, L.T("Update available"), new[] { ICO_UPDATE }, new string[0]);
             navUpdate.HorizontalAlignment = HorizontalAlignment.Center;
             navUpdate.Accent = true;
             navUpdate.IsVisible = false;
@@ -665,10 +667,10 @@ namespace Ohman {
         }
 
         void BuildHome() {
-            modeSeg = new Seg(Engine.ModeNames, ModeSubs, null, Seg.Kind.Page);
+            modeSeg = new Seg(L.All(Engine.ModeNames), ModeSubs, null, Seg.Kind.Page);
             F<Border>("ModeHost").Child = modeSeg;
             modeSeg.Picked += ApplyModeAsync;
-            fanLinks = new LinkSeg(new[] { "Auto", "Max", "Manual" }, 18, 13, 3, new[] { "This model's own curve", "Both fans at full speed", "Your own levels or curve, on the Fans page" });
+            fanLinks = new LinkSeg(new[] { L.T("Auto"), L.T("Max"), L.T("Manual") }, 18, 13, 3, new[] { L.T("This model's own curve"), L.T("Both fans at full speed"), L.T("Your own levels or curve, on the Fans page") });
             F<Border>("FanLinksHost").Child = fanLinks;
             fanLinks.Picked += delegate(int i) {
                 if (i == 0) Bg(delegate { E.SetFan(FanMode.Auto, E.S.Fan1, E.S.Fan2, false); });
@@ -698,7 +700,7 @@ namespace Ohman {
         }
 
         void BuildFans() {
-            fanSeg = new Seg(Choice.Fan, new[] { "This model's own curve", "Both fans at full speed", "Your own curve, remembered per mode", "Fixed levels, held" }, null, Seg.Kind.Page);
+            fanSeg = new Seg(L.All(Choice.Fan), new[] { L.T("This model's own curve"), L.T("Both fans at full speed"), L.T("Your own curve, remembered per mode"), L.T("Fixed levels, held") }, null, Seg.Kind.Page);
             F<Border>("FanSegHost").Child = fanSeg;
             fanSeg.Picked += delegate(int i) {
                 FanMode m = Choice.FanModes[i];
@@ -738,19 +740,19 @@ namespace Ohman {
             OnSwitch(tgEcoCool2, delegate(bool on) { Bg(delegate { E.SetEcoCool(on); }); });
             OnSwitch(tgMaxCool, delegate(bool on) { Bg(delegate { E.SetMaxBackWhenCool(on); }); });
             OnSwitch(tgManualLink, delegate(bool on) { Bg(delegate { E.SetManualLinked(on); }); });
-            stopAfterSeg = new Seg(new[] { "15m", "30m", "60m", "Never" }, null, new object[] { 15, 30, 60, 0 }, Seg.Kind.Row); stopAfterSeg.SetMono(11.5);
+            stopAfterSeg = new Seg(new[] { L.T("15m"), L.T("30m"), L.T("60m"), L.T("Never") }, null, new object[] { 15, 30, 60, 0 }, Seg.Kind.Row); stopAfterSeg.SetMono(11.5);
             F<Border>("StopAfterHost").Child = stopAfterSeg;
             stopAfterSeg.Picked += delegate(int i) { int m = (int)stopAfterSeg.Tags[i]; Bg(delegate { E.SetMaxStopAfter(m); }); };
             floorDebounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
             floorDebounce.Tick += delegate { floorDebounce.Stop(); int f = (int)slFloor.Value; Bg(delegate { E.SetCurveFloor(f); }); };
             slFloor.ValueChanged += delegate {
                 int f = (int)slFloor.Value;
-                txtFloor.Text = f <= E.P.Curve.Floor ? "off" : Pct(f);
+                txtFloor.Text = f <= E.P.Curve.Floor ? L.T("off") : Pct(f);
                 curveView.UserFloor = f <= E.P.Curve.Floor ? 0 : f;
                 curveView.Repaint();
                 if (!syncing) { floorDebounce.Stop(); floorDebounce.Start(); }
             };
-            slRamp.ValueChanged += delegate { int r = (int)slRamp.Value; txtRamp.Text = r + " s"; if (!syncing) Bg(delegate { E.SetCurveRamp(r); }); };
+            slRamp.ValueChanged += delegate { int r = (int)slRamp.Value; txtRamp.Text = r + L.T(" s"); if (!syncing) Bg(delegate { E.SetCurveRamp(r); }); };
             fanDebounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
             fanDebounce.Tick += delegate { fanDebounce.Stop(); int f1 = (int)slFan1.Value, f2 = (int)slFan2.Value; Bg(delegate { E.SetFan(FanMode.Manual, f1, f2, false); }); };
             EventHandler<RangeBaseValueChangedEventArgs> fanSlid = delegate(object o, RangeBaseValueChangedEventArgs ev) {
@@ -764,8 +766,8 @@ namespace Ohman {
                 txtFan2.Text = Pct(f2);
                 manPct1.Text = Pct(f1).TrimEnd('%');
                 manPct2.Text = Pct(f2).TrimEnd('%');
-                manSub1.Text = E.Rpm(f1) + " · CPU fan";
-                manSub2.Text = E.Rpm(f2) + " · GPU fan";
+                manSub1.Text = E.Rpm(f1) + L.T(" · CPU fan");
+                manSub2.Text = E.Rpm(f2) + L.T(" · GPU fan");
                 if (!was && E.S.Fan == FanMode.Manual) { fanDebounce.Stop(); fanDebounce.Start(); }
             };
             slFan1.ValueChanged += fanSlid;
@@ -773,24 +775,24 @@ namespace Ohman {
         }
 
         void BuildSettings() {
-            keySeg = new Seg(Choice.Key, new[] { "Next mode", "Open this window", "Toggle max fan", "Start a command of your choice", null }, null, Seg.Kind.Compact);
+            keySeg = new Seg(L.All(Choice.Key), new[] { L.T("Next mode"), L.T("Open this window"), L.T("Toggle max fan"), L.T("Start a command of your choice"), null }, null, Seg.Kind.Compact);
             F<Border>("KeySegHost").Child = keySeg;
             keySeg.Picked += delegate(int i) {
                 KeyAction a = Choice.KeyActions[i];
                 E.SetKey(a);
                 keyCmdRow.IsVisible = a == KeyAction.Run;
             };
-            gpuSeg = new Seg(new[] { "Base", "Boost", "Max", "Auto" },
-                new[] { "The GPU's standard power limit",
-                        "Lets the GPU borrow power from the CPU when it needs it",
-                        "A raised power limit as well as the borrowing",
-                        "Base in Eco, Boost in Balanced, Max in Performance" }, null, Seg.Kind.Row);
+            gpuSeg = new Seg(new[] { L.T("Base"), L.T("Boost"), L.T("Max"), L.T("Auto") },
+                new[] { L.T("The GPU's standard power limit"),
+                        L.T("Lets the GPU borrow power from the CPU when it needs it"),
+                        L.T("A raised power limit as well as the borrowing"),
+                        L.T("Base in Eco, Boost in Balanced, Max in Performance") }, null, Seg.Kind.Row);
             F<Border>("GpuSegHost").Child = gpuSeg;
             // Somebody watching clocks under load wants them to move; somebody on battery does not want the cost.
             // Only affects the open window: hidden, the rate is still decided by what is actually waiting on it.
             var pollMs = new[] { 500, 1000, 2000 };
-            pollSeg = new Seg(new[] { "0.5s", "1s", "2s" },
-                new[] { "Updates twice a second", "Updates every second", "The default" }, null, Seg.Kind.Row);
+            pollSeg = new Seg(new[] { L.T("0.5s"), L.T("1s"), L.T("2s") },
+                new[] { L.T("Updates twice a second"), L.T("Updates every second"), L.T("The default") }, null, Seg.Kind.Row);
             F<Border>("PollSegHost").Child = pollSeg;
             pollSeg.Picked += delegate(int i) {
                 if (i < 0 || i >= pollMs.Length) return;
@@ -798,6 +800,14 @@ namespace Ohman {
                 E.S.Save();
                 PollRate();
             };
+            langSeg = new Seg(L.LangLabels, null, null, Seg.Kind.Row);
+            F<Border>("LangSegHost").Child = langSeg;
+            langSeg.Picked += delegate(int i) {
+                if (i < 0 || i >= L.LangCodes.Length) return;
+                E.SetLang(L.LangCodes[i]);
+                ApplyLang(true);
+            };
+            TranslateTree(this);
             gpuSeg.Picked += delegate(int i) {
                 if (i == 3) Bg(delegate { E.SetGpu(E.S.Gpu, true, false); });
                 else { GpuLevel g = (GpuLevel)i; Bg(delegate { E.SetGpu(g, false, false); }); }
@@ -805,12 +815,12 @@ namespace Ohman {
             if (!E.P.HasGpuPower) gpuRow.IsVisible = false;
             txtKeyCmd.LostFocus += delegate { E.SetKeyCommand(txtKeyCmd.Text); };
             txtKeyCmd.TextChanged += delegate { txtKeyCmdHint.IsVisible = txtKeyCmd.Text.Length == 0; };
-            txtKeyCmd.KeyDown += delegate(object o, KeyEventArgs ke) { if (ke.Key == Key.Enter) { E.SetKeyCommand(txtKeyCmd.Text); ShowToast("OMEN key runs: " + (E.S.KeyCommand.Length > 0 ? E.S.KeyCommand : "(nothing)"), false); } };
+            txtKeyCmd.KeyDown += delegate(object o, KeyEventArgs ke) { if (ke.Key == Key.Enter) { E.SetKeyCommand(txtKeyCmd.Text); ShowToast(L.T("OMEN key runs: ") + (E.S.KeyCommand.Length > 0 ? E.S.KeyCommand : L.T("(nothing)")), false); } };
             BuildRefreshRates();
             BuildGraphicsModes();
             learnTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
             learnTimer.Tick += delegate { learnTimer.Stop(); E.Learning = false; UpdateKeyStatus(); };
-            Ui.LeftUp(btnLearn, delegate { E.Learning = true; keyDot.Fill = Ui.Brush(Ui.Warn); txtKeyInfo.Text = "press the OMEN key now… (10 s)"; learnTimer.Stop(); learnTimer.Start(); });
+            Ui.LeftUp(btnLearn, delegate { E.Learning = true; keyDot.Fill = Ui.Brush(Ui.Warn); txtKeyInfo.Text = L.T("press the OMEN key now… (10 s)"); learnTimer.Stop(); learnTimer.Start(); });
 
             OnSwitch(tgHotkeys, delegate(bool on) { StopListening(); Bg(delegate { E.SetHotkeys(on); }); if (on) RegisterHotkeys(); else UnregisterHotkeys(); });   // a capture in progress ends first, or its bindings would be registered under it
             btnHotkeys.Click += delegate { ToggleHotkeyPanel(); };
@@ -822,11 +832,11 @@ namespace Ohman {
             txtGuardSub.IsVisible = false;
             guardLine.IsVisible = true;
             btnGuard.Content = PencilGlyph(false);
-            Ui.Tip(btnGuard, "Change the rule");
+            Ui.Tip(btnGuard, L.T("Change the rule"));
             btnGuard.Click += delegate {
                 guardOpen = !guardOpen;
                 btnGuard.Content = PencilGlyph(guardOpen);
-                Ui.Tip(btnGuard, guardOpen ? "Done" : "Change the rule");
+                Ui.Tip(btnGuard, guardOpen ? L.T("Done") : L.T("Change the rule"));
                 foreach (ValueLink v in new[] { chipCpu, chipChassis, chipFans, chipHold }) v.Editable = guardOpen;
             };
             guardDebounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
@@ -859,7 +869,7 @@ namespace Ohman {
                     Bg(delegate { E.SetHideLight(true); });
                 } else {
                     Bg(delegate { E.SetHideLight(false); });
-                    if (E.Light == null) ShowToast("The keyboard page comes back when Ohman next starts", false);
+                    if (E.Light == null) ShowToast(L.T("The keyboard page comes back when Ohman next starts"), false);
                 }
             });
             OnSwitch(tgSuppress, delegate(bool on) { Bg(delegate { E.SetOghSuppression(on); }); });
@@ -880,12 +890,12 @@ namespace Ohman {
             Ui.LeftUp(btnUpdate, delegate {
                 if (E.Staged == null && E.Downloading) return;
                 if (E.Staged != null || E.UpdateAvailable) { OpenReleases(); return; }
-                txtUpdate.Text = "checking…"; Slow(delegate { E.CheckForUpdate(true); });
+                txtUpdate.Text = L.T("checking…"); Slow(delegate { E.CheckForUpdate(true); });
             });
             Ui.LeftUp(updateText, delegate { if (E.Staged != null) DoUpdate(); });
             Ui.LeftUp(btnDiag, delegate {
                 if (txtDiag.IsVisible) { txtDiag.IsVisible = false; return; }
-                txtDiag.Text = "running…";
+                txtDiag.Text = L.T("running…");
                 txtDiag.IsVisible = true;
                 Slow(delegate { string d = E.Diagnostics(); Log.Write(d); Dispatcher.BeginInvoke((Action)delegate { txtDiag.Text = d.TrimEnd(); }); });
             });
@@ -893,24 +903,24 @@ namespace Ohman {
             // elevated, so it can ask the firmware the same questions directly, and the answer goes straight to
             // the clipboard because the next thing anyone does with it is paste it into an issue.
             Ui.LeftUp(btnSupport, delegate {
-                btnSupport.Text = "collecting…";
+                btnSupport.Text = L.T("collecting…");
                 Slow(delegate {
                     string r;
-                    try { r = Support.Report(E); } catch (Exception ex) { r = "support report failed: " + ex.Message; }
+                    try { r = Support.Report(E); } catch (Exception ex) { r = L.T("support report failed: ") + ex.Message; }
                     string path = "";
                     try {
                         path = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Log.Path), "support-info.txt");
                         System.IO.File.WriteAllText(path, r);
                     } catch { path = ""; }
                     Dispatcher.BeginInvoke((Action)delegate {
-                        btnSupport.Text = "Report Issue";
+                        btnSupport.Text = L.T("Report Issue");
                         bool copied = false;
                         try { Clipboard.SetTextAsync(r); copied = true; } catch { }      // the clipboard is shared; it can be busy
                         txtDiag.Text = r.TrimEnd();
                         txtDiag.IsVisible = true;
                         Remeasure(cur);
-                        ShowToast(copied ? "Copied. Paste it into the issue, or drag support-info.txt in"
-                                         : "Saved as support-info.txt, drag it into the issue", !copied);
+                        ShowToast(copied ? L.T("Copied. Paste it into the issue, or drag support-info.txt in")
+                                         : L.T("Saved as support-info.txt, drag it into the issue"), !copied);
                         // The folder first, browser second, so the issue form is the window left in front. The
                         // report is too big for a URL, so it travels as a paste or as the file in the folder shown.
                         if (path.Length > 0)
@@ -921,12 +931,12 @@ namespace Ohman {
                     });
                 });
             });
-            Ui.LeftUp(btnLog, delegate { try { Process.Start(new ProcessStartInfo(Log.Path) { UseShellExecute = true }); } catch (Exception ex) { ShowToast("Cannot open log: " + ex.Message, true); } });
+            Ui.LeftUp(btnLog, delegate { try { Process.Start(new ProcessStartInfo(Log.Path) { UseShellExecute = true }); } catch (Exception ex) { ShowToast(L.T("Cannot open log: ") + ex.Message, true); } });
             Ui.LeftUp(btnExit, delegate { ExitApp(); });
             // Somebody has to be able to leave. A tool that writes to firmware and switches off the vendor's own
             // software owes the owner a way back that does not depend on waiting for the author to ship a fix.
             Ui.LeftUp(btnReset, delegate {
-                string ask = "Undo everything " + Program.DisplayName + " changed, then quit?\n\n"
+                string ask = L.T("Undo everything ") + Program.DisplayName + L.T(" changed, then quit?\n\n")
                     + "It puts the refresh rate back, sets the mode to balanced, hands the fans back to the firmware, turns the "
                     + "backlight on, removes its autostart entry, and deletes its own settings and log.\n\n"
                     + "The graphics mode is left as you set it, because changing that needs a restart.\n\n"
@@ -940,12 +950,12 @@ namespace Ohman {
                 // window is not the thread to wait for it on.
                 bool alsoDriver = Host.CanInstallDriver && E.S.DriverInstalledByOhman && !E.Hw.IsDemo && E.DriverInstalled
                     && MessageBox.Show(IsVisible ? (Window)this : null,
-                        "Also remove the driver " + Program.DisplayName + " installed?\n\nSay No if another program (FanControl, LibreHardwareMonitor) uses it.",
+                        L.T("Also remove the driver ") + Program.DisplayName + L.T(" installed?\n\nSay No if another program (FanControl, LibreHardwareMonitor) uses it."),
                         Program.DisplayName, MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
-                btnReset.Text = "resetting...";
+                btnReset.Text = L.T("resetting...");
                 Slow(delegate {
                     string what = "";
-                    try { what = E.FactoryReset(); } catch (Exception ex) { Log.Write("factory reset: " + ex.Message); }
+                    try { what = L.TranslateMessage(E.FactoryReset()); } catch (Exception ex) { Log.Write("factory reset: " + ex.Message); }
                     if (alsoDriver) {
                         try { if (E.RemoveDriver(false)) what += "  - removed the driver\n"; } catch (Exception ex) { Log.Write("reset driver: " + ex.Message); }
                     }
@@ -959,7 +969,7 @@ namespace Ohman {
                         // thing the app says before it exits, so make sure there is a window to own it.
                         if (!IsVisible) { try { Show(); WindowState = WindowState.Normal; Activate(); } catch { } }
                         MessageBox.Show(IsVisible ? (Window)this : null,
-                            (what.Length > 0 ? "Done:\n\n" + what + "\n" : "Done.\n\n")
+                            (what.Length > 0 ? L.T("Done:\n\n") + what + "\n" : L.T("Done.\n\n"))
                                 + Program.DisplayName + " closes now.",
                             Program.DisplayName, MessageBoxButton.OK, MessageBoxImage.Information);
                         if (folder.Length > 0)
@@ -990,13 +1000,13 @@ namespace Ohman {
         void GuardText() {
             var g = E.P.Guard;
             SyncGuardLine();
-            txtMaxCoolSub.Text = "Below " + g.MaxFanCoolBelow + "° for " + (g.MaxFanCoolSeconds / 60) + " minutes";
-            txtGuardNote.Text = Program.DisplayName + " forces " + (E.GuardLevel > 0 ? "at least " + E.Rpm(E.GuardLevel) : "max fan") + " above " + E.GuardCpuHot + "° CPU";
+            txtMaxCoolSub.Text = L.T("Below ") + g.MaxFanCoolBelow + L.T("° for ") + (g.MaxFanCoolSeconds / 60) + L.T(" minutes");
+            txtGuardNote.Text = Program.DisplayName + L.T(" forces ") + (E.GuardLevel > 0 ? L.T("at least ") + E.Rpm(E.GuardLevel) : L.T("max fan")) + L.T(" above ") + E.GuardCpuHot + L.T("° CPU");
         }
         /// <summary>Switching the safety net off is the one thing in here that asks twice, wherever it is switched off from.</summary>
         bool ConfirmGuardOff() {
             return MessageBox.Show(IsVisible ? (Window)this : null,
-                "Turn the thermal guard off?\n\nThe guard forces both fans to maximum when the CPU passes " + E.P.Guard.CpuHot + "°, the chassis sensor passes " + E.P.Guard.ChassisHot + "°, or the fans read stalled while the machine is warm. With it off, nothing in " + Program.DisplayName + " will step in.\n\nTurn it off?",
+                L.T("Turn the thermal guard off?\n\nThe guard forces both fans to maximum when the CPU passes ") + E.P.Guard.CpuHot + L.T("°, the chassis sensor passes ") + E.P.Guard.ChassisHot + L.T("°, or the fans read stalled while the machine is warm. With it off, nothing in ") + Program.DisplayName + L.T(" will step in.\n\nTurn it off?"),
                 Program.DisplayName, MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
         }
         void BuildIcons() {
@@ -1096,26 +1106,26 @@ namespace Ohman {
             menu.Items.Add(new NativeMenuItemSeparator());
             for (int i = 0; i < 3; i++) {
                 int idx = i;
-                var it = Item(Engine.ModeNames[i], delegate { ApplyModeAsync(idx); });
+                var it = Item(L.T(Engine.ModeNames[i]), delegate { ApplyModeAsync(idx); });
                 trayModes[i] = it;
                 menu.Items.Add(it);
             }
             menu.Items.Add(new NativeMenuItemSeparator());
 
             // Fan
-            var fanMenu = new TrayItem("Fan");
+            var fanMenu = new TrayItem(L.T("Fan"));
             for (int i = 0; i < Choice.Fan.Length; i++) {
                 FanMode m = Choice.FanModes[i];
-                var it = Item(Choice.Fan[i], delegate { Bg(delegate { E.SetFan(m, E.S.Fan1, E.S.Fan2, false); }); });
+                var it = Item(L.T(Choice.Fan[i]), delegate { Bg(delegate { E.SetFan(m, E.S.Fan1, E.S.Fan2, false); }); });
                 trayFan.Add(it);
                 fanMenu.DropDownItems.Add(it);
             }
             menu.Items.Add(fanMenu);
 
             // Screen: the refresh rate, and the graphics mode for anyone who switches between hybrid and the MUX
-            var gfxMenu = new TrayItem("Screen");
+            var gfxMenu = new TrayItem(L.T("Screen"));
             foreach (int hz in Display.Choices()) {
-                int h = hz; var it = Item(hz + " Hz refresh rate", delegate { Bg(delegate { E.SetRefreshRate(h); }); }); it.Tag = hz;
+                int h = hz; var it = Item(hz + L.T(" Hz refresh rate"), delegate { Bg(delegate { E.SetRefreshRate(h); }); }); it.Tag = hz;
                 trayHz.Add(it);
                 gfxMenu.DropDownItems.Add(it);
             }
@@ -1125,7 +1135,7 @@ namespace Ohman {
                 if (gfxMenu.DropDownItems.Count > 0) gfxMenu.DropDownItems.Add(new NativeMenuItemSeparator());
                 foreach (int mode in gfxModes) {
                     int m = mode;
-                    var it = Item(Engine.GpuModeNames[m] + " graphics", delegate { SwitchGraphics(m); }); it.Tag = m;
+                    var it = Item(Engine.GpuModeNames[m] + L.T(" graphics"), delegate { SwitchGraphics(m); }); it.Tag = m;
                     trayGfx.Add(it);
                     gfxMenu.DropDownItems.Add(it);
                 }
@@ -1134,7 +1144,7 @@ namespace Ohman {
 
             // Keyboard: on or off. Which effect and what colour is a decision you make once, looking at it.
             if (E.Light != null) {
-                trayLight = Item("Keyboard lighting", delegate {
+                trayLight = Item(L.T("Keyboard lighting"), delegate {
                     int fx = E.S.LightEffect;
                     int m = E.S.Light == 0 ? 1 : 0;          // back on in whatever mode it was last in
                     Bg(delegate { E.SetLight(m, fx, false); });
@@ -1143,8 +1153,8 @@ namespace Ohman {
             }
 
             menu.Items.Add(new NativeMenuItemSeparator());
-            menu.Items.Add(Item("Show " + Program.DisplayName, delegate { ShowPanel(); }));
-            menu.Items.Add(Item("Exit", delegate { ExitApp(); }));
+            menu.Items.Add(Item(L.T("Show ") + Program.DisplayName, delegate { ShowPanel(); }));
+            menu.Items.Add(Item(L.T("Exit"), delegate { ExitApp(); }));
             menu.Opening += delegate { RefreshTray(); };
             if (screenshotPath != null) return;              // rendered off-screen: there is no panel to put an icon in
             // A desktop without a StatusNotifier host (GNOME without the AppIndicator extension) shows no icon and
@@ -1172,12 +1182,12 @@ namespace Ohman {
         void SwitchGraphics(int m) {
             int current = E.GpuModePending >= 0 ? E.GpuModePending : E.GpuMode;
             if (m == current) return;
-            var answer = MessageBox.Show(IsVisible ? (Window)this : null, "Switch graphics to " + Engine.GpuModeNames[m] + "?\n\nThe change is written to the firmware now and takes effect after a restart.\n\nRestart now?",
+            var answer = MessageBox.Show(IsVisible ? (Window)this : null, L.T("Switch graphics to ") + Engine.GpuModeNames[m] + "?\n\nThe change is written to the firmware now and takes effect after a restart.\n\nRestart now?",
                 Program.DisplayName, MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
             if (answer == MessageBoxResult.Cancel) { Refresh(); return; }
             if (!E.SetGpuMode(m)) { Refresh(); return; }
             if (answer == MessageBoxResult.Yes) Reboot();
-            else ShowToast(Engine.GpuModeNames[m] + " after the next restart", false);
+            else ShowToast(L.T(Engine.GpuModeNames[m]) + L.T(" after the next restart"), false);
             Refresh();
         }
 
@@ -1216,7 +1226,7 @@ namespace Ohman {
             benchPage.RunStarted();
             Hotkey hk = BenchKey();
             if (osd == null) NewOsd();
-            osd.Flash("Benchmark", "Switch to your game" + (!hk.IsEmpty ? " · " + hk + " stops it" : ""), Ui.Accent.Color, ICO_BENCH);
+            osd.Flash(L.T("Benchmark"), L.T("Switch to your game") + (!hk.IsEmpty ? " · " + hk + L.T(" stops it") : ""), Ui.Accent.Color, ICO_BENCH);
             if (IsVisible) HideToTray();
         }
         /// <summary>The key that stops a run from inside the game, or none: shortcuts off, unset, or refused by the
@@ -1258,9 +1268,9 @@ namespace Ohman {
             Color acc = Ui.Accent.Color;
             if (v.Phase == BenchPhase.Warming && !v.Paused) {
                 double cap = v.WarmChoice == 1 ? 120 : 300;
-                pill.Display(v.Window, acc, "warm", Ui.Col("#A8A3A0"), Ink.Clock(v.WarmSec), v.WarmChoice == 1 ? "of 2:00" : "settling", v.WarmSec / cap, Ink.Ref, 0);
+                pill.Display(v.Window, acc, L.T("warm"), Ui.Col("#A8A3A0"), Ink.Clock(v.WarmSec), v.WarmChoice == 1 ? L.T("of 2:00") : L.T("settling"), v.WarmSec / cap, Ink.Ref, 0);
             } else if (v.Phase == BenchPhase.Countdown && !v.Paused && v.CountLeft > 2) {
-                pill.Display(v.Window, acc, "measuring in", Ui.Col("#A8A3A0"), Math.Ceiling(v.CountLeft).ToString("0", CultureInfo.InvariantCulture), "", -1, acc, 0);
+                pill.Display(v.Window, acc, L.T("measuring in"), Ui.Col("#A8A3A0"), Math.Ceiling(v.CountLeft).ToString("0", CultureInfo.InvariantCulture), "", -1, acc, 0);
             } else if (!pill.Timed) pill.Off();
         }
         /// <summary>What Windows puts in a tray balloon while the window is hidden. The tray icon here has none, so
@@ -1273,16 +1283,16 @@ namespace Ohman {
             benchPage.Finished(r);
             if (pill == null) NewPill();
             var v = bench.Snapshot();
-            if (E.S.BenchPill) pill.Display(v.Window, Ui.ModeColor(r.ModeIndex), Ink.F0(r.AvgFps), Ui.Col("#EDEAE8"), "", "avg · " + (double.IsNaN(r.Low1) ? "—" : Ink.F0(r.Low1)) + " low", -1, Ink.Ref, 8);
-            string line = r.Game + " · " + Ink.F0(r.AvgFps) + " fps avg" + (double.IsNaN(r.Low1) ? "" : " · " + Ink.F0(r.Low1) + " 1% low");
+            if (E.S.BenchPill) pill.Display(v.Window, Ui.ModeColor(r.ModeIndex), Ink.F0(r.AvgFps), Ui.Col("#EDEAE8"), "", L.T("avg · ") + (double.IsNaN(r.Low1) ? "—" : Ink.F0(r.Low1)) + L.T(" low"), -1, Ink.Ref, 8);
+            string line = r.Game + " · " + Ink.F0(r.AvgFps) + L.T(" fps avg") + (double.IsNaN(r.Low1) ? "" : " · " + Ink.F0(r.Low1) + " 1% low");
             if (r.SaveError.Length > 0) {
                 // the result is on screen, but nowhere else: say so now rather than let it vanish at the next start
-                string why = "Benchmark done, but it could not be saved: " + r.SaveError;
+                string why = L.T("Benchmark done, but it could not be saved: ") + r.SaveError;
                 if (IsVisible) ShowToast(why, true);
-                else BenchSay("Benchmark not saved", r.SaveError, Ink.Warn);
+                else BenchSay(L.T("Benchmark not saved"), r.SaveError, Ink.Warn);
             }
-            else if (IsVisible) { if (cur != Page.Bench) ShowToast("Benchmark done: " + line, false); }
-            else BenchSay("Benchmark done", line, Ui.ModeColor(r.ModeIndex));
+            else if (IsVisible) { if (cur != Page.Bench) ShowToast(L.T("Benchmark done: ") + line, false); }
+            else BenchSay(L.T("Benchmark done"), line, Ui.ModeColor(r.ModeIndex));
             PollRate();
             TrayTip();
         }
@@ -1291,11 +1301,11 @@ namespace Ohman {
             if (pill == null) NewPill();
             var v = bench.Snapshot();
             bool asked = why == "stopped";
-            if (asked) { pill.Off(); if (IsVisible) ShowToast("Benchmark stopped", false); }
+            if (asked) { pill.Off(); if (IsVisible) ShowToast(L.T("Benchmark stopped"), false); }
             else {
-                if (E.S.BenchPill) pill.Display(v.Window, Ink.Warn, "ended", Ink.WarnText, "", why, -1, Ink.Warn, 6);
-                if (IsVisible) ShowToast("Benchmark ended: " + why, true);
-                else BenchSay("Benchmark ended", why, Ink.Warn);
+                if (E.S.BenchPill) pill.Display(v.Window, Ink.Warn, L.T("ended"), Ink.WarnText, "", why, -1, Ink.Warn, 6);
+                if (IsVisible) ShowToast(L.T("Benchmark ended: ") + why, true);
+                else BenchSay(L.T("Benchmark ended"), why, Ink.Warn);
             }
             PollRate();
             TrayTip();
@@ -1305,10 +1315,10 @@ namespace Ohman {
             string tip;
             var v = bench == null ? null : bench.Snapshot();   // BENCH: while a run is on, the tip is the run's phase
             if (v != null && v.Phase != BenchPhase.Idle && v.Phase != BenchPhase.Fetching)
-                tip = Program.DisplayName + " · benchmark · " + (v.Phase == BenchPhase.Waiting ? "waiting for a game" : v.Paused ? "paused" : v.Phase == BenchPhase.Warming ? "warming up " + Ink.Clock(v.WarmSec)
-                    : v.Phase == BenchPhase.Countdown ? "starting" : "measuring " + Ink.Clock(v.MeasuredSec) + " of " + Ink.Clock(v.MeasureTarget));
+                tip = Program.DisplayName + L.T(" · benchmark · ") + (v.Phase == BenchPhase.Waiting ? L.T("waiting for a game") : v.Paused ? L.T("paused") : v.Phase == BenchPhase.Warming ? L.T("warming up ") + Ink.Clock(v.WarmSec)
+                    : v.Phase == BenchPhase.Countdown ? L.T("starting") : L.T("measuring ") + Ink.Clock(v.MeasuredSec) + L.T(" of ") + Ink.Clock(v.MeasureTarget));
             else
-            tip = Program.DisplayName + " · " + E.ModeName + " · " + E.CurrentTdp + " W budget" + (E.GuardActive ? " · thermal guard" : E.S.Fan == FanMode.Max ? " · max fan" : "");
+            tip = Program.DisplayName + " · " + L.T(E.ModeName) + " · " + E.CurrentTdp + L.T(" W budget") + (E.GuardActive ? L.T(" · thermal guard") : E.S.Fan == FanMode.Max ? L.T(" · max fan") : "");
             tip = tip.Length > 63 ? tip.Substring(0, 63) : tip;
             if (tray.ToolTipText != tip) tray.ToolTipText = tip;
         }
@@ -1347,7 +1357,7 @@ namespace Ohman {
                 scrollTo = 0;
                 UpdateKeyStatus();
                 UpdateUpdateRow();
-                txtMachine.Text = E.Hw.IsDemo && screenshotPath == null ? "simulated hardware" : (E.BiosOk ? "board " + E.Board : "firmware unavailable");
+                txtMachine.Text = E.Hw.IsDemo && screenshotPath == null ? L.T("simulated hardware") : (E.BiosOk ? L.T("board ") + E.Board : L.T("firmware unavailable"));
             }
             if (p == Page.Fans) RefreshFans(false);
             // the page has to be Visible before Morph measures it: a Collapsed element reports no desired size at all
@@ -1531,11 +1541,11 @@ namespace Ohman {
             // The last choice hands the keyboard to Windows Dynamic Lighting; it is only listed where that exists.
             string[] lightNames = Choice.Light;
             if (!Host.HasDynamicLighting) { lightNames = new string[Choice.Light.Length - 1]; Array.Copy(Choice.Light, lightNames, lightNames.Length); }
-            kbdModes = new LinkSeg(lightNames, 22, 13.5, 4, new[] { null, null, "The zone colours pulse", "Every zone through the spectrum together", "The spectrum travels across the zones", "Hand the keyboard to Windows Dynamic Lighting" });
+            kbdModes = new LinkSeg(lightNames, 22, 13.5, 4, new[] { null, null, L.T("The zone colours pulse"), L.T("Every zone through the spectrum together"), L.T("The spectrum travels across the zones"), L.T("Hand the keyboard to Windows Dynamic Lighting") });
             F<Border>("KbdModeHost").Child = kbdModes;
             if (E.Light.Inert)
-                for (int i = 1; i <= 4; i++) kbdModes.SetEnabled(i, false, "This keyboard offers no lighting interface Ohman can drive; see the note below");
-            if (Host.HasDynamicLighting && E.Light is McuKeyboardLighting) kbdModes.SetEnabled(5, false, "Windows Dynamic Lighting cannot drive this keyboard");
+                for (int i = 1; i <= 4; i++) kbdModes.SetEnabled(i, false, L.T("This keyboard offers no lighting interface Ohman can drive; see the note below"));
+            if (Host.HasDynamicLighting && E.Light is McuKeyboardLighting) kbdModes.SetEnabled(5, false, L.T("Windows Dynamic Lighting cannot drive this keyboard"));
             kbdModes.Picked += delegate(int i) {
                 int m = Choice.LightMode(i), fx = Choice.LightEffect(i);
                 E.S.Light = m;
@@ -1545,14 +1555,14 @@ namespace Ohman {
                 Bg(delegate { E.SetLight(m, fx, false); });
             };
             // what one click takes. Key and Row need per-key hardware; the firmware's zone table cannot address one key.
-            granSeg = new Seg(new[] { "Key", "Row", "Zone", "All" }, null, null, Seg.Kind.Row);
+            granSeg = new Seg(new[] { L.T("Key"), L.T("Row"), L.T("Zone"), L.T("All") }, null, null, Seg.Kind.Row);
             F<Border>("GranHost").Child = granSeg;
             bool perKey = E.Light.Kind == LightKind.PerKey && E.Light.Zones > 4;
-            granSeg.SetEnabled(0, perKey, "This keyboard lights in zones, not per key");
-            granSeg.SetEnabled(1, perKey, "This keyboard lights in zones, not per key");
-            gran = perKey ? "Key" : "Zone";
+            granSeg.SetEnabled(0, perKey, L.T("This keyboard lights in zones, not per key"));
+            granSeg.SetEnabled(1, perKey, L.T("This keyboard lights in zones, not per key"));
+            gran = perKey ? L.T("Key") : L.T("Zone");
             granSeg.Select(perKey ? 0 : 2, false);
-            granSeg.Picked += delegate(int i) { gran = new[] { "Key", "Row", "Zone", "All" }[i]; kbdBig.Selected.Clear(); kbdBig.Hover.Clear(); kbdBig.Repaint(); UpdateSelectionText(); };
+            granSeg.Picked += delegate(int i) { gran = new[] { L.T("Key"), L.T("Row"), L.T("Zone"), L.T("All") }[i]; kbdBig.Selected.Clear(); kbdBig.Hover.Clear(); kbdBig.Repaint(); UpdateSelectionText(); };
             hueBar = new StripPicker { Cells = 36 }; F<Border>("HueHost").Child = hueBar;
             shadeBar = new StripPicker { Cells = 30, Shade = true }; F<Border>("ShadeHost").Child = shadeBar;
             hueBar.Picked += delegate(Rgb c) { Paint(c, false); };
@@ -1592,7 +1602,7 @@ namespace Ohman {
         List<int> Group(KeyDef k) {
             var l = new List<int>();
             foreach (var x in kbdBig.Keys)
-                if (gran == "All" || (gran == "Row" && x.Row == k.Row) || (gran == "Zone" && x.Zone == k.Zone) || (gran == "Key" && x.Index == k.Index)) l.Add(x.Index);
+                if (gran == L.T("All") || (gran == L.T("Row") && x.Row == k.Row) || (gran == L.T("Zone") && x.Zone == k.Zone) || (gran == L.T("Key") && x.Index == k.Index)) l.Add(x.Index);
             return l;
         }
         void SelectGroup(KeyDef k) {
@@ -1611,16 +1621,16 @@ namespace Ohman {
         }
         void UpdateSelectionText() {
             int n = kbdBig.Selected.Count;
-            if (n == 0) { txtKeySel.Text = "Click the map to select"; return; }
-            if (gran == "All") { txtKeySel.Text = "whole keyboard"; return; }
-            if (gran == "Zone") {
+            if (n == 0) { txtKeySel.Text = L.T("Click the map to select"); return; }
+            if (gran == L.T("All")) { txtKeySel.Text = L.T("whole keyboard"); return; }
+            if (gran == L.T("Zone")) {
                 var z = SelectedZones();
                 var names = new List<string>();
                 foreach (int zz in KeyboardLayouts.DisplayOrder(E.Light.Zones)) if (Array.IndexOf(z, zz) >= 0) names.Add(KeyboardLayouts.ZoneName(E.Light.Zones, zz).ToLowerInvariant());
-                txtKeySel.Text = z.Length == E.Light.Zones ? "every zone" : string.Join(" + ", names.ToArray());
+                txtKeySel.Text = z.Length == E.Light.Zones ? L.T("every zone") : string.Join(" + ", names.ToArray());
                 return;
             }
-            txtKeySel.Text = n + (n == 1 ? " key selected" : " keys selected");
+            txtKeySel.Text = n + (n == 1 ? L.T(" key selected") : L.T(" keys selected"));
         }
         /// <summary>Paint the selection: the drawing and the swatch update at once, the firmware write is debounced.</summary>
         void Paint(Rgb c, bool fromHex) {
@@ -1715,12 +1725,12 @@ namespace Ohman {
             // Reaching here means both ways in failed: HP's firmware answers and lights nothing, and this keyboard
             // offers no HID lighting interface either. Say which, so it does not read as "per-key is unsupported".
             txtKbdInfo.Text = untouched
-                ? "The keyboard is showing its own lighting; Ohman has not written to it. Pick a mode to light it from here."
+                ? L.T("The keyboard is showing its own lighting; Ohman has not written to it. Pick a mode to light it from here.")
                 : inert && m != 2
-                ? "Ohman cannot light this keyboard. HP's firmware interface answers for per-key boards but does nothing, and this keyboard offers no lighting interface of its own." + (WinLighting.KeyboardFound ? " Windows Dynamic Lighting can still light it." : "") + " Run " + Program.FileStem + " --lamps and open an issue with what it prints."
-                : m == 0 ? "The backlight is off. Pick a mode to turn it back on, or press the keyboard backlight key."
-                : (WinLighting.Present || E.Hw.IsDemo ? "Windows Dynamic Lighting has the keyboard. Its colours and effects come from Windows settings."
-                                                      : "No Dynamic Lighting device for this keyboard was found; Windows cannot drive it.");
+                ? L.T("Ohman cannot light this keyboard. HP's firmware interface answers for per-key boards but does nothing, and this keyboard offers no lighting interface of its own.") + (WinLighting.KeyboardFound ? L.T(" Windows Dynamic Lighting can still light it.") : "") + " Run " + Program.FileStem + " --lamps and open an issue with what it prints."
+                : m == 0 ? L.T("The backlight is off. Pick a mode to turn it back on, or press the keyboard backlight key.")
+                : (WinLighting.Present || E.Hw.IsDemo ? L.T("Windows Dynamic Lighting has the keyboard. Its colours and effects come from Windows settings.")
+                                                      : L.T("No Dynamic Lighting device for this keyboard was found; Windows cannot drive it."));
             kbdBig.Selectable = pick;
             kbdBig.Off = m <= 0;
             kbdBig.WindowsOwned = m == 2;
@@ -1730,10 +1740,10 @@ namespace Ohman {
             kbdMini.Smooth = effect;
             kbdBig.Level = kbdMini.Level = S.LightLevel / 100.0;
             if (!pick) { kbdBig.Selected.Clear(); kbdBig.Hover.Clear(); }
-            string fxName = new[] { "static", "breathe", "cycle", "wave" }[Math.Max(0, Math.Min(3, fx))];
+            string fxName = new[] { L.T("static"), L.T("breathe"), L.T("cycle"), L.T("wave") }[Math.Max(0, Math.Min(3, fx))];
             // Cycle and wave paint colours of their own, so the picker has nothing to set; Ohman draws them itself on a
             // four-zone keyboard, so "firmware effect" was wrong there (#87 read it as a firmware limit).
-            txtKbdStatus.Text = untouched ? "per-key · keyboard's own lighting" : inert && m != 2 ? "per-key · no interface we can drive" : m == 2 ? "windows lighting" : m == 0 ? "backlight off" : fx >= 2 ? E.Light.Describe + " · " + fxName + " · own colours" : E.Light.Describe + " · " + fxName;
+            txtKbdStatus.Text = untouched ? L.T("per-key · keyboard's own lighting") : inert && m != 2 ? L.T("per-key · no interface we can drive") : m == 2 ? L.T("windows lighting") : m == 0 ? L.T("backlight off") : fx >= 2 ? L.TranslateMessage(E.Light.Describe) + " · " + fxName + L.T(" · own colours") : L.TranslateMessage(E.Light.Describe) + " · " + fxName;
             UpdateSelectionText();
             miniNeedsFrame = true;
             kbdBig.Repaint();
@@ -1754,8 +1764,8 @@ namespace Ohman {
                 txtSpeed.Text = S.LightSpeed.ToString(CultureInfo.InvariantCulture);
             } finally { syncing = was; }
             if (cur != Page.Keyboard) SyncPickerFromSelection();
-            string fxName = new[] { "Static", "Breathe", "Cycle", "Wave" }[Math.Max(0, Math.Min(3, S.LightEffect))];
-            txtLightSub.Text = E.LightUntouched ? "Keyboard's own lighting" : S.Light == 2 ? "Windows Dynamic Lighting" : S.Light == 0 ? "Off" : fxName + " · " + E.Light.Describe;
+            string fxName = new[] { L.T("Static"), L.T("Breathe"), L.T("Cycle"), L.T("Wave") }[Math.Max(0, Math.Min(3, S.LightEffect))];
+            txtLightSub.Text = E.LightUntouched ? L.T("Keyboard's own lighting") : S.Light == 2 ? L.T("Windows Dynamic Lighting") : S.Light == 0 ? L.T("Off") : fxName + " · " + L.TranslateMessage(E.Light.Describe);
         }
 
         // ---------- fans page ----------
@@ -1784,21 +1794,21 @@ namespace Ohman {
                 curveWhich.Select(curveGpu ? 1 : 0, animate && IsVisible);
                 int floor = S.Cur.CurveFloor <= E.P.Curve.Floor ? E.P.Curve.Floor : S.Cur.CurveFloor;
                 slFloor.Value = Math.Min(slFloor.Maximum, floor);
-                txtFloor.Text = floor <= E.P.Curve.Floor ? "off" : Pct(floor);
+                txtFloor.Text = floor <= E.P.Curve.Floor ? L.T("off") : Pct(floor);
                 slRamp.Value = S.Cur.CurveRamp;
-                txtRamp.Text = S.Cur.CurveRamp + " s";
+                txtRamp.Text = S.Cur.CurveRamp + L.T(" s");
                 curveView.ReadOnly = f != FanMode.Custom;
                 curveView.UserFloor = f == FanMode.Custom && floor > E.P.Curve.Floor ? floor : 0;
                 if (f == FanMode.Auto) {
                     curveView.Levels = E.VendorCurveAt(false);
-                    txtCurveTitle.Text = "This model's curve";
-                    txtCurveHint.Text = "read-only";
+                    txtCurveTitle.Text = L.T("This model's curve");
+                    txtCurveHint.Text = L.T("read-only");
                 } else if (f == FanMode.Custom) {
                     if (!curveDebounce.IsEnabled && !curveView.Dragging && Volatile.Read(ref curvePending) == 0) curveView.Levels = (int[])(curveGpu ? S.Cur.GpuCurveLevels : S.Cur.CurveLevels).Clone();
-                    txtCurveTitle.Text = !linked ? "Fan curve" : "CPU curve";      // unlinked, the CPU / GPU switch beside it names the fan
+                    txtCurveTitle.Text = !linked ? L.T("Fan curve") : L.T("CPU curve");      // unlinked, the CPU / GPU switch beside it names the fan
                     // With the CPU / GPU switch beside the title the full hint runs into it (#89), so it keeps the half
                     // that is not obvious.
-                    txtCurveHint.Text = linked ? "drag a point · shift-drag moves all" : "shift-drag moves all";
+                    txtCurveHint.Text = linked ? L.T("drag a point · shift-drag moves all") : L.T("shift-drag moves all");
                 }
                 slFan1.Value = S.Fan1;
                 slFan2.Value = S.Fan2;
@@ -1806,8 +1816,8 @@ namespace Ohman {
                 txtFan2.Text = Pct(S.Fan2);
                 manPct1.Text = Pct(S.Fan1).TrimEnd('%');
                 manPct2.Text = Pct(S.Fan2).TrimEnd('%');
-                manSub1.Text = E.Rpm(S.Fan1) + " · CPU fan";
-                manSub2.Text = E.Rpm(S.Fan2) + " · GPU fan";
+                manSub1.Text = E.Rpm(S.Fan1) + L.T(" · CPU fan");
+                manSub2.Text = E.Rpm(S.Fan2) + L.T(" · GPU fan");
                 UpdateCurveLive();
                 UpdateMaxBlock();
                 UpdateFanStatus();
@@ -1820,35 +1830,35 @@ namespace Ohman {
             int f1 = lastFans != null && lastFans[0] > 0 ? lastFans[0] : 0, f2 = lastFans != null && lastFans[1] > 0 ? lastFans[1] : 0;
             maxFan1.Text = Level(f1);
             maxFan2.Text = Level(f2);
-            maxFan1Sub.Text = "CPU fan" + (f1 > 0 ? " · " + Pct(f1) : "");
-            maxFan2Sub.Text = "GPU fan" + (f2 > 0 ? " · " + Pct(f2) : "");
+            maxFan1Sub.Text = L.T("CPU fan") + (f1 > 0 ? " · " + Pct(f1) : "");
+            maxFan2Sub.Text = L.T("GPU fan") + (f2 > 0 ? " · " + Pct(f2) : "");
             maxTemp.Text = double.IsNaN(E.CpuTemp) ? "--" : E.CpuTemp.ToString("0", CultureInfo.InvariantCulture);
             maxTempSub.Text = "CPU · " + Trend();
             var left = E.MaxLeft;
-            if (E.S.MaxStopAfterMin > 0 && left > TimeSpan.Zero) { maxMins.Text = ((int)Math.Ceiling(left.TotalMinutes)).ToString(CultureInfo.InvariantCulture); maxMinsUnit.Text = " min"; maxMinsSub.Text = "Until it stops"; }
-            else { maxMins.Text = E.MaxMinutes.ToString(CultureInfo.InvariantCulture); maxMinsUnit.Text = " min"; maxMinsSub.Text = "Running at max"; }
+            if (E.S.MaxStopAfterMin > 0 && left > TimeSpan.Zero) { maxMins.Text = ((int)Math.Ceiling(left.TotalMinutes)).ToString(CultureInfo.InvariantCulture); maxMinsUnit.Text = L.T(" min"); maxMinsSub.Text = L.T("Until it stops"); }
+            else { maxMins.Text = E.MaxMinutes.ToString(CultureInfo.InvariantCulture); maxMinsUnit.Text = L.T(" min"); maxMinsSub.Text = L.T("Running at max"); }
         }
         string Trend() {
-            if (tempTrail.Count < 4) return "steady";
+            if (tempTrail.Count < 4) return L.T("steady");
             double a = 0, b = 0;
             int half = tempTrail.Count / 2;
             for (int i = 0; i < half; i++) a += tempTrail[i];
             for (int i = half; i < tempTrail.Count; i++) b += tempTrail[i];
             double d = b / (tempTrail.Count - half) - a / half;
-            return d > 0.8 ? "rising" : d < -0.8 ? "falling" : "steady";
+            return d > 0.8 ? L.T("rising") : d < -0.8 ? L.T("falling") : L.T("steady");
         }
         void UpdateFanFooter() {
             var S = E.S;
             bool link = S.Fan == FanMode.Auto || S.Fan == FanMode.Custom;
             btnFanAction.IsVisible = link;
             txtFanRight.IsVisible = !link;
-            btnFanAction.Text = S.Fan == FanMode.Auto ? "Edit as curve" : "Reset curve";
+            btnFanAction.Text = S.Fan == FanMode.Auto ? L.T("Edit as curve") : L.T("Reset curve");
             if (S.Fan == FanMode.Max) {
-                txtFanApplied.Text = "Loud" + (ShowChassis(lastBiosTemp) ? " · ambient " + lastBiosTemp + "°" : "");
-                txtFanRight.Text = "Ctrl+Alt+M toggles";
+                txtFanApplied.Text = L.T("Loud") + (ShowChassis(lastBiosTemp) ? L.T(" · ambient ") + lastBiosTemp + "°" : "");
+                txtFanRight.Text = L.T("Ctrl+Alt+M toggles");
             } else {
-                txtFanApplied.Text = E.GuardActive ? "Thermal guard: " + (E.GuardLevel > 0 ? "at least " + E.Rpm(E.GuardLevel) : "max fan") + " until cool" : "Applied to " + E.ModeName;
-                txtFanRight.Text = "CPU " + (double.IsNaN(E.CpuTemp) ? "--" : E.CpuTemp.ToString("0") + "°") + " · GPU " + (E.GpuAsleep ? "asleep" : double.IsNaN(E.GpuTemp) ? "--" : E.GpuTemp.ToString("0") + "°");
+                txtFanApplied.Text = E.GuardActive ? "Thermal guard: " + (E.GuardLevel > 0 ? L.T("at least ") + E.Rpm(E.GuardLevel) : L.T("max fan")) + " until cool" : L.F("Applied to {0}", L.T(E.ModeName));
+                txtFanRight.Text = "CPU " + (double.IsNaN(E.CpuTemp) ? "--" : E.CpuTemp.ToString("0") + "°") + " · GPU " + (E.GpuAsleep ? L.T("asleep") : double.IsNaN(E.GpuTemp) ? "--" : E.GpuTemp.ToString("0") + "°");
             }
         }
         void UpdateCurveLive() {
@@ -1894,7 +1904,7 @@ namespace Ohman {
             if (!E.BiosOk && !E.Hw.IsDemo) return;
             var names = new List<string>();
             var tags = new List<object>();
-            foreach (int mode in Engine.GpuModeOrder) if (E.GpuModeOffered(mode)) { names.Add(Engine.GpuModeNames[mode]); tags.Add(mode); }
+            foreach (int mode in Engine.GpuModeOrder) if (E.GpuModeOffered(mode)) { names.Add(L.T(Engine.GpuModeNames[mode])); tags.Add(mode); }
             if (names.Count < 2) return;
             gfxSeg = new Seg(names.ToArray(), null, tags.ToArray(), Seg.Kind.Row);
             var host = F<Border>("GfxSegHost");
@@ -1916,14 +1926,14 @@ namespace Ohman {
         }
         void RunKeyCommand() {
             string cmd = E.S.KeyCommand.Trim();
-            if (cmd.Length == 0) { ShowToast("OMEN key: no command set (Settings)", true); return; }
+            if (cmd.Length == 0) { ShowToast(L.T("OMEN key: no command set (Settings)"), true); return; }
             try {
                 string file = cmd, args = "";
                 if (cmd.StartsWith("\"")) { int q = cmd.IndexOf('"', 1); if (q > 0) { file = cmd.Substring(1, q - 1); args = cmd.Substring(q + 1).Trim(); } }
                 else { int sp = cmd.IndexOf(' '); if (sp > 0) { file = cmd.Substring(0, sp); args = cmd.Substring(sp + 1); } }
                 Process.Start(new ProcessStartInfo(file, args) { UseShellExecute = true });
-                Flash("OMEN key", cmd, E.ModeIndex);
-            } catch (Exception ex) { ShowToast("OMEN key command failed: " + ex.Message, true); }
+                Flash(L.T("OMEN key"), cmd, E.ModeIndex);
+            } catch (Exception ex) { ShowToast(L.T("OMEN key command failed: ") + ex.Message, true); }
         }
         int trayTempShown = int.MinValue;
         void UpdateTrayTemp(double cpu) {
@@ -1974,8 +1984,8 @@ namespace Ohman {
             bool learned = E.S.KeyId != 0, seen = E.LastEventTime != DateTime.MinValue;
             bool known = learned || seen || (E.P.Verified && E.KeyId != 0);
             keyDot.Fill = Ui.Brush(known ? Ui.Ok : Ui.Warn);
-            txtKeyInfo.Text = learned ? "OMEN key learned" : known ? "OMEN key auto-detected" : "OMEN key not detected";
-            btnLearn.Text = known ? "Relearn" : "Learn";
+            txtKeyInfo.Text = learned ? L.T("OMEN key learned") : known ? L.T("OMEN key auto-detected") : L.T("OMEN key not detected");
+            btnLearn.Text = known ? L.T("Relearn") : L.T("Learn");
         }
         void UpdateUpdateRow() {
             string staged = E.Staged;
@@ -1995,9 +2005,9 @@ namespace Ohman {
                 txtUpdateTitle.Text = null;
                 txtUpdateTitle.Inlines.Clear();
                 if (staged != null) {
-                    txtUpdateTitle.Inlines.Add(new Run("Restart " + Program.DisplayName) { Foreground = accent });
-                    txtUpdateTitle.Inlines.Add(new Run(" to update") { Foreground = Ui.TextB });
-                } else txtUpdateTitle.Inlines.Add(new Run("Check for updates") { Foreground = Ui.TextB });
+                    txtUpdateTitle.Inlines.Add(new Run(L.T("Restart ") + Program.DisplayName) { Foreground = accent });
+                    txtUpdateTitle.Inlines.Add(new Run(L.T(" to update")) { Foreground = Ui.TextB });
+                } else txtUpdateTitle.Inlines.Add(new Run(L.T("Check for updates")) { Foreground = Ui.TextB });
                 updateText.Cursor = staged != null ? Cursors.Hand : null;
             }
             txtUpdate.Text = staged != null
@@ -2006,12 +2016,12 @@ namespace Ohman {
             // Only the thing that can be clicked is accent. The version line under it went blue too, which put
             // two competing blues in one row and made a plain caption look like a second link.
             txtUpdate.Foreground = (staged == null && newer) ? (IBrush)accent : Ui.Desc;
-            btnUpdate.Text = staged != null ? "Changelog" : newer && E.Downloading ? "Downloading…" : newer ? "Download" : "Check now";
+            btnUpdate.Text = staged != null ? L.T("Changelog") : newer && E.Downloading ? L.T("Downloading…") : newer ? L.T("Download") : L.T("Check now");
             if (navUpdate != null) {
                 bool want = staged != null;
                 if (navUpdate.IsVisible != want) {
                     navUpdate.IsVisible = want;
-                    Ui.Tip(navUpdate, staged == null ? "Update available" : "Update to " + staged + " is ready");
+                    Ui.Tip(navUpdate, staged == null ? L.T("Update available") : "Update to " + staged + " is ready");
                     // The button sits above Settings, so showing it moves the gear down by its own height. The
                     // rail pill is placed from the selected button's position and is only replaced on navigation
                     // or a rail resize, neither of which happens here, so it would sit detached until the owner
@@ -2026,17 +2036,17 @@ namespace Ohman {
             var S = E.S;
             bool demo = E.Hw.IsDemo;
             bool installed = E.DriverInstalled;
-            string title = "Hardware driver", sub, link = null, name = null;
+            string title = L.T("Hardware driver"), sub, link = null, name = null;
             bool showSwitch = installed && !E.DriverBusy;
             // In the words of somebody who does not know what a register is. Only Intel gives up its power limits
             // and throttle reasons to the module we carry, so a Ryzen is promised the one thing it will get.
             bool intel = demo || CpuRegisters.IsIntel;
-            string gains = (intel ? "more accurate CPU temperature, power limits & throttle reasons" : "a more accurate CPU temperature")
-                + ((E.P.DriverFor & DriverFor.FanLevels) != 0 ? ", and fan levels on this board" : "");
-            if (E.DriverBusy) { sub = E.DriverProgress; driverState = DriverState.Busy; }
+            string gains = (intel ? L.T("more accurate CPU temperature, power limits & throttle reasons") : L.T("a more accurate CPU temperature"))
+                + ((E.P.DriverFor & DriverFor.FanLevels) != 0 ? L.T(", and fan levels on this board") : "");
+            if (E.DriverBusy) { sub = L.TranslateMessage(E.DriverProgress); driverState = DriverState.Busy; }
             // A pending restart is a more specific state than "not installed", so it is asked about first: the
             // installer has done its half and the device only appears after a reboot.
-            else if (S.DriverRestartPending && !E.DriverReady) { sub = "Installed · restart to finish"; link = "Restart now"; driverState = DriverState.RestartPending; }
+            else if (S.DriverRestartPending && !E.DriverReady) { sub = "Installed · restart to finish"; link = L.T("Restart now"); driverState = DriverState.RestartPending; }
             else if (!installed) {
                 // Where Ohman cannot install it itself, the row says how instead of offering a link that could not work.
                 sub = Host.CanInstallDriver ? "Adds " + gains : "Not loaded · " + Host.InstallHint + " says why";
@@ -2049,12 +2059,12 @@ namespace Ohman {
                 // Said as what it is doing, not as what it opened. "CPU registers" answered a question nobody asked.
                 // The simulated build takes this branch too, so the preview shows the row people will actually see.
                 name = DriverName();
-                string does = E.Route == Engine.FanRoute.Ec ? "fan levels" : null;
-                if (E.Cpu != null) does = (does != null ? does + " and " : "") + (intel ? "CPU temperature and power limits" : "CPU temperature");
-                sub = " · " + (demo ? "simulated" : does ?? "open");
+                string does = E.Route == Engine.FanRoute.Ec ? L.T("fan levels") : null;
+                if (E.Cpu != null) does = (does != null ? does + L.T(" and ") : "") + (intel ? L.T("CPU temperature and power limits") : L.T("CPU temperature"));
+                sub = " · " + (demo ? L.T("simulated") : does ?? L.T("open"));
                 driverState = DriverState.Ready;
-                if (!demo && Host.CanInstallDriver && S.DriverInstalledByOhman) link = "Remove";
-            } else { title = "Hardware driver not detected"; sub = E.DriverWhy; link = "Troubleshoot"; driverState = DriverState.Broken; }
+                if (!demo && Host.CanInstallDriver && S.DriverInstalledByOhman) link = L.T("Remove");
+            } else { title = L.T("Hardware driver not detected"); sub = L.TranslateMessage(E.DriverWhy); link = L.T("Troubleshoot"); driverState = DriverState.Broken; }
             string key = title + "|" + (name ?? "") + sub + "|" + (link ?? "") + "|" + showSwitch;
             if (key != driverRowFor) {
                 driverRowFor = key;
@@ -2067,9 +2077,9 @@ namespace Ohman {
                 Ui.Tip(btnDriver,
                     !Host.CanInstallDriver ? null
                     : driverState == DriverState.NotInstalled || driverState == DriverState.Outdated
-                        ? "Same driver FanControl, LibreHardwareMonitor and a dozen other hardware tools install. Removable any time."
+                        ? L.T("Same driver FanControl, LibreHardwareMonitor and a dozen other hardware tools install. Removable any time.")
                     : driverState == DriverState.Ready
-                        ? "Safe, " + Program.DisplayName + " falls back to the temperature the system reports."
+                        ? L.T("Safe, ") + Program.DisplayName + " falls back to the temperature the system reports."
                     : null);
                 tgDriver.IsVisible = showSwitch;
             }
@@ -2080,8 +2090,8 @@ namespace Ohman {
             if (nudge != null) {
                 txtDriverNudge.Text = nudge;
                 bool restart = S.DriverRestartPending;
-                txtDriverNudgeSub.Text = restart ? "The driver is installed and waits for a restart" : E.CpuBlind ? "The system gives one fixed number for this CPU, so the fans hold a safe speed. The driver reads the real one." : "Your firmware refuses fan levels through BIOS commands. " + Program.DisplayName + " can set them through a driver.";
-                btnDriverNudge.Text = restart ? "Restart now" : "Install driver";
+                txtDriverNudgeSub.Text = restart ? L.T("The driver is installed and waits for a restart") : E.CpuBlind ? "The system gives one fixed number for this CPU, so the fans hold a safe speed. The driver reads the real one." : L.T("Your firmware refuses fan levels through BIOS commands. ") + Program.DisplayName + L.T(" can set them through a driver.");
+                btnDriverNudge.Text = restart ? L.T("Restart now") : L.T("Install driver");
                 btnDriverNudge.IsVisible = restart || Host.CanInstallDriver;
                 if (!restart && !Host.CanInstallDriver) txtDriverNudgeSub.Text += " It is not loaded: " + Host.InstallHint + " says why.";
             }
@@ -2127,7 +2137,7 @@ namespace Ohman {
         }
         void OpenUrl(string url) {
             try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
-            catch (Exception ex) { ShowToast("Cannot open " + url + ": " + ex.Message, true); }
+            catch (Exception ex) { ShowToast(L.T("Cannot open ") + url + ": " + ex.Message, true); }
         }
         void DriverAction() {
             // On the state, not on the words: comparing against btnDriver.Text made the label load-bearing, and
@@ -2141,17 +2151,17 @@ namespace Ohman {
             else if (driverState == DriverState.Ready) Slow(delegate { E.RemoveDriver(); });
         }
         void InstallDriver() {
-            if (E.Hw.IsDemo) { ShowToast("Simulated hardware: nothing to install", true); return; }
+            if (E.Hw.IsDemo) { ShowToast(L.T("Simulated hardware: nothing to install"), true); return; }
             if (E.DriverBusy) return;
             // No confirmation: pressing Install is the consent. Windows wants nothing here either, since the app
             // is already elevated and hands that token to the installer. What the dialog said is on the tooltip.
             Slow(delegate { E.InstallDriver(); });
         }
         void DriverCheck() {
-            btnDriver.Text = "checking…";
+            btnDriver.Text = L.T("checking…");
             Slow(delegate {
                 string d;
-                try { d = Support.DriverReport(E); } catch (Exception ex) { d = "driver check failed: " + ex.Message; }
+                try { d = Support.DriverReport(E); } catch (Exception ex) { d = L.T("driver check failed: ") + ex.Message; }
                 Log.Write(d);
                 Dispatcher.BeginInvoke((Action)delegate {
                     driverRowFor = "?";
@@ -2161,7 +2171,7 @@ namespace Ohman {
                     txtDiag.Text = d.TrimEnd();
                     txtDiag.IsVisible = true;
                     Remeasure(cur);
-                    ShowToast(copied ? "Copied - paste it into a GitHub issue or Discord" : "See below", false);
+                    ShowToast(copied ? L.T("Copied - paste it into a GitHub issue or Discord") : L.T("See below"), false);
                 });
             });
         }
@@ -2173,7 +2183,7 @@ namespace Ohman {
         /// <summary>Restart the machine: logind's, which an ordinary user at the seat is allowed to ask for.</summary>
         void Reboot() {
             try { Process.Start(new ProcessStartInfo("systemctl", "reboot") { CreateNoWindow = true, UseShellExecute = false }); }
-            catch (Exception ex) { ShowToast("Restart failed: " + ex.Message, true); }
+            catch (Exception ex) { ShowToast(L.T("Restart failed: ") + ex.Message, true); }
         }
 
         /// <summary>The rail button and the Settings link both end here. The row is near the bottom of a page that
@@ -2198,16 +2208,75 @@ namespace Ohman {
         }
         void OpenReleases() {
             try { Process.Start(new ProcessStartInfo(Update.ReleasesUrl) { UseShellExecute = true }); }
-            catch (Exception ex) { ShowToast("Cannot open the releases page: " + ex.Message, true); }
+            catch (Exception ex) { ShowToast(L.T("Cannot open the releases page: ") + ex.Message, true); }
         }
         void DoUpdate() {
             string err;
-            if (!E.StartUpdate(out err)) { ShowToast("Could not install the update: " + err, true); return; }
+            if (!E.StartUpdate(out err)) { ShowToast(L.T("Could not install the update: ") + err, true); return; }
             // The replacement is already starting and is waiting on the single-instance mutex for this process to
             // end, so the fans are handed straight over: no reason to raise the parting level for a gap that is
             // about a second long.
             quietExit = true;
             ExitApp();
+        }
+
+        void ApplyLang(bool refresh) {
+            TranslateTree(this);
+            langSeg = new Seg(L.LangLabels, null, null, Seg.Kind.Row);
+            F<Border>("LangSegHost").Child = langSeg;
+            langSeg.Picked += delegate(int i) {
+                if (i < 0 || i >= L.LangCodes.Length) return;
+                E.SetLang(L.LangCodes[i]);
+                ApplyLang(true);
+            };
+            if (refresh) {
+                Refresh();
+                UpdateFooter();
+                if (benchPage != null) benchPage.Render();
+            }
+        }
+
+        void TranslateTree(ILogical node) {
+            if (node == null) return;
+            var fe = node as Control;
+            if (fe != null) {
+                object rawTip = ToolTip.GetTip(fe);
+                if (rawTip is string) {
+                    string tip = (string)rawTip;
+                    string orig;
+                    if (!xamlTips.TryGetValue(fe, out orig)) { orig = tip; xamlTips[fe] = orig; }
+                    Ui.Tip(fe, L.T(orig));
+                }
+            }
+            var tb = node as TextBlock;
+            if (tb != null) {
+                if (tb.Inlines == null || tb.Inlines.Count <= 1) {
+                    string orig;
+                    if (!xamlOrig.TryGetValue(tb, out orig)) { orig = tb.Text; xamlOrig[tb] = orig; }
+                    if (!string.IsNullOrEmpty(orig)) tb.Text = L.T(orig);
+                } else {
+                    var inlines = new List<Inline>();
+                    foreach (var inl in tb.Inlines) inlines.Add(inl);
+                    foreach (var inl in inlines) {
+                        var run = inl as Run;
+                        if (run != null) {
+                            string orig;
+                            if (!xamlOrig.TryGetValue(run, out orig)) { orig = run.Text; xamlOrig[run] = orig; }
+                            if (!string.IsNullOrEmpty(orig)) run.Text = L.T(orig);
+                        }
+                    }
+                }
+            } else {
+                var cc = node as ContentControl;
+                if (cc != null && cc.Content is string && !(cc is Window)) {
+                    string orig;
+                    if (!xamlOrig.TryGetValue(cc, out orig)) { orig = (string)cc.Content; xamlOrig[cc] = orig; }
+                    if (!string.IsNullOrEmpty(orig)) cc.Content = L.T(orig);
+                }
+            }
+            var children = new List<ILogical>();
+            foreach (var child in node.LogicalChildren) if (child != null) children.Add(child);
+            foreach (var child in children) TranslateTree(child);
         }
 
         void ApplyModeAsync(int idx) {
@@ -2216,7 +2285,7 @@ namespace Ohman {
         }
         void SelectMode(int idx, bool animate) {
             modeSeg.Select(idx, animate && IsVisible);
-            txtHomeTitle.Text = Engine.ModeNames[idx];
+            txtHomeTitle.Text = L.T(Engine.ModeNames[idx]);
             if (shownMode != idx) { shownMode = idx; SetAccent(idx, animate && IsVisible); SetAppIcon(idx); try { tray.Icon = icons[idx]; } catch { } }
         }
 
@@ -2233,7 +2302,7 @@ namespace Ohman {
                 if (E.PowerRefused) powerRow.IsVisible = false;      // the firmware said no; see ApplyPowerCore
                 gpuRow.IsVisible = E.P.HasGpuPower;   // a later answer to 0x21 brings it in
                 GpuLevel g = E.EffectiveGpu;
-                string gpuName = g == GpuLevel.Max ? "GPU max" : g == GpuLevel.Boost ? "GPU boost" : "GPU base";
+                string gpuName = g == GpuLevel.Max ? L.T("GPU max") : g == GpuLevel.Boost ? L.T("GPU boost") : L.T("GPU base");
                 // Two ways this number lies. 0 means the firmware does not implement 0x23 at all. And on a board
                 // nobody has measured, the scale is unknown: one 8BCD sits at 50 and above around the clock while
                 // the laptop is cool to the touch. We already refuse to let that sensor drive the fans there
@@ -2241,11 +2310,12 @@ namespace Ohman {
                 // Same rule as the chassis reading: a board whose firmware never reported a base TDP has no
                 // wattage to show, and CurrentTdp there is a leftover slider offset with nothing under it.
                 txtHomeStatus.Text = (E.P.HasGpuPower ? gpuName : E.P.HasPowerGain ? E.CurrentTdp + " W" : "")
-                    + (ShowChassis(lastBiosTemp) ? " · ambient " + lastBiosTemp + "°" : "");
-                fanLinks.SetText(2, S.Fan == FanMode.Custom ? "Curve" : "Manual");
+                    + (ShowChassis(lastBiosTemp) ? L.T(" · ambient ") + lastBiosTemp + "°" : "");
+                fanLinks.SetText(2, S.Fan == FanMode.Custom ? L.T("Curve") : L.T("Manual"));
                 fanLinks.Select(S.Fan == FanMode.Auto ? 0 : S.Fan == FanMode.Max ? 1 : 2, IsVisible);
                 if (pollSeg != null) pollSeg.Select(S.PollMs <= 500 ? 0 : S.PollMs <= 1000 ? 1 : 2, IsVisible && cur == Page.Settings);
-                if (gpuSeg != null) { gpuSeg.Select(S.GpuAuto ? 3 : (int)g, IsVisible && cur == Page.Settings); txtGpuSub.Text = S.GpuAuto ? "Follows the mode" : g == GpuLevel.Max ? "Custom TGP + PPAB" : g == GpuLevel.Boost ? "PPAB" : "Base TGP"; }
+                if (langSeg != null) langSeg.Select(Math.Max(0, Array.IndexOf(L.LangCodes, S.Lang)), IsVisible && cur == Page.Settings);
+                if (gpuSeg != null) { gpuSeg.Select(S.GpuAuto ? 3 : (int)g, IsVisible && cur == Page.Settings); txtGpuSub.Text = S.GpuAuto ? L.T("Follows the mode") : g == GpuLevel.Max ? L.T("Custom TGP + PPAB") : g == GpuLevel.Boost ? L.T("PPAB") : L.T("Base TGP"); }
                 RefreshLighting();
                 if (cur == Page.Fans) RefreshFans(true);
                 keySeg.Select(Choice.Of(S.Key), IsVisible && cur == Page.Settings);
@@ -2255,7 +2325,7 @@ namespace Ohman {
                 tgTrayTemp.IsChecked = S.TrayTemp;
                 tgBenchPill.IsChecked = S.BenchPill;
                 tgLightPage.IsChecked = !S.HideLight;
-                txtLightPageSub.Text = !S.HideLight && E.Light == null ? "Back when Ohman next starts" : "Turn off for a white-only backlight. Fn still switches it";
+                txtLightPageSub.Text = !S.HideLight && E.Light == null ? L.T("Back when Ohman next starts") : L.T("Turn off for a white-only backlight. Fn still switches it");
                 tgGuard.IsChecked = S.Guard;
                 GuardText();          // the limits, the release points and whether the chassis counts all change after start
                 tgUpdateAuto.IsChecked = S.UpdateOnLaunch;
@@ -2264,13 +2334,13 @@ namespace Ohman {
                 foreach (var m in trayHz) m.Checked = (int)m.Tag == hzNow;
                 int gfx = E.GpuModePending >= 0 ? E.GpuModePending : E.GpuMode;
                 if (gfxSeg != null) for (int i = 0; i < gfxSeg.Count; i++) if ((int)gfxSeg.Tags[i] == gfx) gfxSeg.Select(i, IsVisible && cur == Page.Settings);
-                txtGfxSub.Text = E.GpuModePending >= 0 && E.GpuModePending != E.GpuMode ? Engine.GpuModeNames[E.GpuModePending] + " after the next restart" : "Takes effect after a restart";
+                txtGfxSub.Text = E.GpuModePending >= 0 && E.GpuModePending != E.GpuMode ? L.T(Engine.GpuModeNames[E.GpuModePending]) + L.T(" after the next restart") : L.T("Takes effect after a restart");
                 UpdateKeyStatus();
                 UpdateUpdateRow();
                 UpdateDriverRow();
                 tgSuppress.IsChecked = S.SuppressOgh;
                 tgHotkeys.IsChecked = S.Hotkeys;
-                string omen = S.Key == KeyAction.Show ? Program.DisplayName : S.Key == KeyAction.Cycle ? "cycles" : S.Key == KeyAction.MaxFan ? "max fan" : S.Key == KeyAction.Run ? "runs a command" : null;
+                string omen = S.Key == KeyAction.Show ? Program.DisplayName : S.Key == KeyAction.Cycle ? L.T("cycles") : S.Key == KeyAction.MaxFan ? L.T("max fan") : S.Key == KeyAction.Run ? L.T("runs a command") : null;
                 string hk = HotkeyTable.Summary(E.GetHotkeys(), omen);
                 // Where the session offers no global shortcuts the line says so instead of listing keys that do nothing.
                 if (!GlobalKeys.Available && screenshotPath == null) hk = "Not in this session: " + GlobalKeys.Why + (omen != null ? " · Fn+F12 " + omen : "");
@@ -2281,12 +2351,12 @@ namespace Ohman {
                 demoBadge.IsVisible = E.Hw.IsDemo && screenshotPath == null;
                 bool err = (!E.BiosOk || E.ReadOnly) && !E.Hw.IsDemo;
                 errBanner.IsVisible = err;
-                if (err) txtErr.Text = !E.BiosOk ? "BIOS interface unavailable: " + E.LastError
-                    : E.Desktop ? "Desktops aren't supported (board " + E.Board + "). Read-only: nothing is written to the firmware, which stays in charge."
-                    : "Unsupported laptop (board " + E.Board + "). Read-only: nothing is written to the firmware. Run " + Program.FileStem + " --support and open a GitHub issue to add it.";
+                if (err) txtErr.Text = !E.BiosOk ? L.T("BIOS interface unavailable: ") + E.LastError
+                    : E.Desktop ? L.T("Desktops aren't supported (board ") + E.Board + "). Read-only: nothing is written to the firmware, which stays in charge."
+                    : L.T("Unsupported laptop (board ") + E.Board + "). Read-only: nothing is written to the firmware. Run " + Program.FileStem + " --support and open a GitHub issue to add it.";
                 bool firstHere = E.Generic && !E.Hw.IsDemo && !S.InfoDismissed && !Platforms.Reported(E.Board);
                 infoBanner.IsVisible = firstHere;
-                if (firstHere) txtInfo.Text = "You're the first to try this on your laptop. If it works, tell us on Discord or Reddit and we'll mark it verified.";
+                if (firstHere) txtInfo.Text = L.T("You're the first to try this on your laptop. If it works, tell us on Discord or Reddit and we'll mark it verified.");
                 RefreshTray();
                 TrayTip();
                 UpdateFooter();
@@ -2296,8 +2366,8 @@ namespace Ohman {
         void UpdateFooter() {
             txtFoot.Foreground = Ui.Foot;
             if (E.Hw.IsDemo && screenshotPath == null) { dotHb.Fill = Ui.Brush(Ui.Warn); txtFoot.Text = "Demo · simulated hardware"; return; }
-            if (!E.BiosOk) { dotHb.Fill = Ui.Brush(Ui.Danger); txtFoot.Text = "Firmware unavailable"; return; }
-            if (E.GuardActive) { dotHb.Fill = Ui.Brush(Ui.Danger); txtFoot.Foreground = Ui.Brush(Ui.Danger); txtFoot.Text = "Thermal guard · ambient " + E.GuardChassis + "°"; return; }
+            if (!E.BiosOk) { dotHb.Fill = Ui.Brush(Ui.Danger); txtFoot.Text = L.T("Firmware unavailable"); return; }
+            if (E.GuardActive) { dotHb.Fill = Ui.Brush(Ui.Danger); txtFoot.Foreground = Ui.Brush(Ui.Danger); txtFoot.Text = L.T("Thermal guard · ambient ") + E.GuardChassis + "°"; return; }
             double age = (DateTime.Now - E.LastHeartbeat).TotalSeconds;
             bool fresh = E.LastHeartbeat != DateTime.MinValue && age < E.S.HeartbeatSec * 2.5;
             dotHb.Fill = Ui.Brush(fresh ? Ui.Ok : Ui.Warn);
@@ -2311,7 +2381,7 @@ namespace Ohman {
             E.NoteCpuSource(s);
             E.CpuTemp = s.CpuTemp;
             E.CpuTempNow = s.CpuTempNow;
-            if (!double.IsNaN(s.CpuTemp)) { int d = (int)Math.Round(s.CpuTemp); if (d != cpuTipFor) { cpuTipFor = d; Ui.Tip(chipCpu, "CPU is " + d + "\u00b0 right now"); } }
+            if (!double.IsNaN(s.CpuTemp)) { int d = (int)Math.Round(s.CpuTemp); if (d != cpuTipFor) { cpuTipFor = d; Ui.Tip(chipCpu, L.T("CPU is ") + d + L.T("\u00b0 right now")); } }
             // a sleeping GPU makes no heat; its last reading is from before it slept and must not drive the fans (#95)
             E.GpuTemp = s.GpuAsleep ? double.NaN : s.GpuTemp;
             E.GpuAsleep = s.GpuAsleep;
@@ -2340,10 +2410,10 @@ namespace Ohman {
             if (s.CpuFromDriver != cpuTipFromDriver) {
                 cpuTipFromDriver = s.CpuFromDriver;
                 var big = bigCpu.Parent as Control;
-                if (big != null) Ui.Tip(big, s.CpuFromDriver ? "Die temperature, read from the CPU itself" : null);
+                if (big != null) Ui.Tip(big, s.CpuFromDriver ? L.T("Die temperature, read from the CPU itself") : null);
             }
             subGpu.Text = "GPU" + (double.IsNaN(s.GpuLoad) ? "" : " · " + s.GpuLoad.ToString("0") + "%") + (double.IsNaN(s.GpuWatts) ? "" : " · " + s.GpuWatts.ToString("0") + " W");
-            txtFootRight.Text = s.BatteryPercent >= 0 && s.BatteryPercent <= 100 ? (s.OnBattery ? "Battery " : "AC · ") + s.BatteryPercent + "%" : "";
+            txtFootRight.Text = s.BatteryPercent >= 0 && s.BatteryPercent <= 100 ? (s.OnBattery ? L.T("Battery ") : L.T("AC · ")) + s.BatteryPercent + "%" : "";
         }
         IBrush TempBrush(double t) { return double.IsNaN(t) ? Ui.TextB : t >= E.GuardCpuHot ? Ui.Brush(Ui.Danger) : t >= E.P.Guard.WarnAt ? Ui.Brush(Ui.Warn) : Ui.TextB; }
         /// <summary>What the wattage is measured against, for the tooltip on it. Null without the driver: the
@@ -2368,7 +2438,7 @@ namespace Ohman {
                     if (f != null) {
                         lastFans = f;
                         benchPage.OnFans(f);   // BENCH
-                        if (t >= 0) { lastChassis = t; if (t != chassisTipFor) { chassisTipFor = t; Ui.Tip(chipChassis, "Chassis is " + t + "\u00b0 right now"); } }
+                        if (t >= 0) { lastChassis = t; if (t != chassisTipFor) { chassisTipFor = t; Ui.Tip(chipChassis, L.T("Chassis is ") + t + L.T("\u00b0 right now")); } }
                         bigFan1.Text = Level(f[0]);
                         bigFan2.Text = Level(f[1]);
                         UpdateFanStatus();
@@ -2377,8 +2447,8 @@ namespace Ohman {
                     if (t >= 0 && t != lastBiosTemp) {
                         lastBiosTemp = t;
                         GpuLevel g = E.EffectiveGpu;
-                        txtHomeStatus.Text = (E.P.HasGpuPower ? (g == GpuLevel.Max ? "GPU max" : g == GpuLevel.Boost ? "GPU boost" : "GPU base") : E.P.HasPowerGain ? E.CurrentTdp + " W" : "")
-                            + (ShowChassis(t) ? " · ambient " + t + "°" : "");
+                        txtHomeStatus.Text = (E.P.HasGpuPower ? (g == GpuLevel.Max ? L.T("GPU max") : g == GpuLevel.Boost ? L.T("GPU boost") : L.T("GPU base")) : E.P.HasPowerGain ? E.CurrentTdp + " W" : "")
+                            + (ShowChassis(t) ? L.T(" · ambient ") + t + "°" : "");
                     }
                     reading = false;
                 });
@@ -2398,16 +2468,16 @@ namespace Ohman {
         /// read that as the mode itself sending the fans to max (#98).</summary>
         string ModeDetail(int idx) {
             FanMode f = E.S.Modes[Math.Max(0, Math.Min(2, idx))].Fan;
-            return ModeSubs[idx] + (f == FanMode.Max ? " · max fan" : f == FanMode.Manual ? " · manual fans" : "");
+            return ModeSubs[idx] + (f == FanMode.Max ? L.T(" · max fan") : f == FanMode.Manual ? L.T(" · manual fans") : "");
         }
         void CycleWithFlash() {
             int next = (E.ModeIndex + 1) % 3;
-            Flash(Engine.ModeNames[next] + " mode", ModeDetail(next), next);
+            Flash(L.T(Engine.ModeNames[next]) + L.T(" mode"), ModeDetail(next), next);
             ApplyModeAsync(next);
         }
         void ToggleMaxWithFlash() {
             bool on = E.S.Fan != FanMode.Max;
-            Flash(on ? "Max fan" : "Fans auto", on ? "Both fans to full speed" : "Back to the firmware curve", -1);
+            Flash(on ? L.T("Max fan") : L.T("Fans auto"), on ? L.T("Both fans to full speed") : L.T("Back to the firmware curve"), -1);
             Bg(delegate { E.ToggleMaxFan(); });
         }
 
@@ -2518,7 +2588,7 @@ namespace Ohman {
             if (!hotkeysOpen) StopListening();
             // A pencil to open, a tick to close: the same spot, one glyph, no words to wrap the sub-line around.
             btnHotkeys.Content = PencilGlyph(hotkeysOpen);
-            Ui.Tip(btnHotkeys, hotkeysOpen ? "Done" : "Change the shortcuts: click one, then press the keys you want. Esc keeps the old one, Backspace removes it.");
+            Ui.Tip(btnHotkeys, hotkeysOpen ? L.T("Done") : L.T("Change the shortcuts: click one, then press the keys you want. Esc keeps the old one, Backspace removes it."));
             txtHotkeysSub.IsVisible = !hotkeysOpen;   // the panel is the sub-line, in full
             if (hotkeysOpen) BuildHotkeyPanel();
             hotkeyPanel.IsVisible = hotkeysOpen;
@@ -2542,12 +2612,12 @@ namespace Ohman {
                 var cell = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right, Cursor = Cursors.Hand, Background = Brushes.Transparent };
                 Grid.SetRow(cell, i); Grid.SetColumn(cell, 1);
                 if (listening == i) {
-                    Border cap = KeyCap("Press keys…", accent);
+                    Border cap = KeyCap(L.T("Press keys…"), accent);
                     listeningCap = (TextBlock)cap.Child;
                     Pulse(cap, true);
                     cell.Children.Add(cap);
                 } else if (b[i].IsEmpty) {
-                    cell.Children.Add(KeyCap("none", Ui.Desc));
+                    cell.Children.Add(KeyCap(L.T("none"), Ui.Desc));
                 } else {
                     Border cap = KeyCap(b[i].ToString(), hotkeyBusy[i] ? Ui.Brush(Ui.Warn) : null);
                     // Amber is the whole signal; the words are on hover, where they cost no width.
@@ -2560,7 +2630,7 @@ namespace Ohman {
                 g.Children.Add(cell);
             }
             if (E.HotkeysCustomised) {
-                var reset = new WpfTextBlock { Text = "Reset all", FontFamily = Ui.UiFont, FontSize = 12.5, Foreground = accent, Cursor = Cursors.Hand, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
+                var reset = new WpfTextBlock { Text = L.T("Reset all"), FontFamily = Ui.UiFont, FontSize = 12.5, Foreground = accent, Cursor = Cursors.Hand, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
                 Grid.SetRow(reset, b.Length); Grid.SetColumn(reset, 1);
                 Ui.LeftUp(reset, delegate { StopListening(); UnregisterHotkeys(); E.ResetHotkeys(); if (HotkeysOn) RegisterHotkeys(); BuildHotkeyPanel(); });
                 g.Children.Add(reset);
@@ -2607,7 +2677,7 @@ namespace Ohman {
             if (key == Key.Back) { E.SetHotkey(action, Hotkey.None); StopListening(); return; }
             Hotkey h;
             if (!FromKey(key, heldMods, out h)) { ShowHeldModifiers(); return; }   // a modifier on its own: show it, keep waiting
-            if (!h.Valid) { ShowToast("Hold Ctrl, Alt, Shift or Win with it, or use an F-key", true); return; }
+            if (!h.Valid) { ShowToast(L.T("Hold Ctrl, Alt, Shift or Win with it, or use an F-key"), true); return; }
             string[] before = E.SnapshotHotkeys();
             E.SetHotkey(action, h);
             listening = -1;
@@ -2620,7 +2690,7 @@ namespace Ohman {
                 UnregisterHotkeys();
                 E.RestoreHotkeys(before);          // including any action the new key was taken from
                 if (HotkeysOn) RegisterHotkeys();
-                ShowToast(h + " is already used by another program", true);
+                ShowToast(h + L.T(" is already used by another program"), true);
             }
             BuildHotkeyPanel();
         }
@@ -2634,13 +2704,13 @@ namespace Ohman {
             if ((m & KeyModifiers.Alt) != 0) mods |= Hotkey.Alt;
             if ((m & KeyModifiers.Shift) != 0) mods |= Hotkey.Shift;
             if ((m & KeyModifiers.Meta) != 0) mods |= Hotkey.Win;
-            if (mods == 0) { listeningCap.Text = "Press keys\u2026"; return; }
+            if (mods == 0) { listeningCap.Text = L.T("Press keys\u2026"); return; }
             string t = new Hotkey(mods, 'X').ToString();
             listeningCap.Text = t.Substring(0, t.Length - 1) + "\u2026";
         }
 
         // ---------- the thermal guard's rule, as a sentence ----------
-        static string HoldText(int s) { return s % 60 == 0 && s >= 60 ? (s / 60) + " min" : s + " s"; }
+        static string HoldText(int s) { return s % 60 == 0 && s >= 60 ? (s / 60) + L.T(" min") : s + L.T(" s"); }
         static TextBlock Word(string t) { return new WpfTextBlock { Text = t, FontFamily = Ui.UiFont, FontSize = 12.5, Foreground = Ui.Desc, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) }; }
         static string[] Degrees(int lo, int hi) { var r = new string[hi - lo + 1]; for (int i = 0; i < r.Length; i++) r[i] = (lo + i) + "\u00b0"; return r; }
         /// <summary>"When CPU [95°] or chassis [62°], turn fans [Max] for (dial) 1 min". The words are the sub-line's
@@ -2662,14 +2732,14 @@ namespace Ohman {
             if (E.GuardLevel > 0 && !levels.Contains(E.GuardLevel)) { levels.Add(E.GuardLevel); levels.Sort(); levels.Reverse(); levels.Remove(0); levels.Insert(0, 0); }
             guardLevels = levels.ToArray();
             var names = new string[guardLevels.Length];
-            for (int i = 0; i < names.Length; i++) names[i] = guardLevels[i] == 0 ? "max" : E.Rpm(guardLevels[i]);
-            chipFans = new ValueLink { Items = names, ToolTip = "A stalled fan always gets max, whatever this says" };
+            for (int i = 0; i < names.Length; i++) names[i] = guardLevels[i] == 0 ? L.T("max") : E.Rpm(guardLevels[i]);
+            chipFans = new ValueLink { Items = names, ToolTip = L.T("A stalled fan always gets max, whatever this says") };
             var holdList = new System.Collections.Generic.List<int>(HoldChoices);
             if (!holdList.Contains(E.GuardHoldSeconds)) { holdList.Add(E.GuardHoldSeconds); holdList.Sort(); }
             holdChoices = holdList.ToArray();
             var holds = new string[holdChoices.Length];
             for (int i = 0; i < holds.Length; i++) holds[i] = HoldText(holdChoices[i]);
-            chipHold = new ValueLink { Items = holds, ToolTip = "How long it holds on after both readings are back under" };
+            chipHold = new ValueLink { Items = holds, ToolTip = L.T("How long it holds on after both readings are back under") };
             foreach (ValueLink v in new[] { chipCpu, chipChassis, chipFans, chipHold }) v.Editable = guardOpen;
             Action changed = delegate { if (syncing) return; guardDebounce.Stop(); guardDebounce.Start(); };
             chipCpu.Changed += delegate { changed(); };
@@ -2679,11 +2749,11 @@ namespace Ohman {
             // Word by word, so the line runs up to the pencil before it breaks.
             foreach (string w in "When CPU".Split(' ')) guardLine.Children.Add(Word(w));
             guardLine.Children.Add(chipCpu);
-            foreach (string w in "or chassis".Split(' ')) guardLine.Children.Add(Word(w));
+            foreach (string w in L.T("or chassis").Split(' ')) guardLine.Children.Add(Word(w));
             guardLine.Children.Add(chipChassis);
-            foreach (string w in "turn fans".Split(' ')) guardLine.Children.Add(Word(w));
+            foreach (string w in L.T("turn fans").Split(' ')) guardLine.Children.Add(Word(w));
             guardLine.Children.Add(chipFans);
-            guardLine.Children.Add(Word("for"));
+            guardLine.Children.Add(Word(L.T("for")));
             guardLine.Children.Add(chipHold);
         }
         /// <summary>The controls from the settings, inside Synced so their Changed does not write them back.</summary>
@@ -2708,7 +2778,7 @@ namespace Ohman {
         }
         /// <summary>A global hotkey was pressed (WM_HOTKEY in the WPF window's Hook). id is the action.</summary>
         void OnHotkey(int id) {
-            if (id >= 0 && id <= 2) { Flash(Engine.ModeNames[id] + " mode", ModeDetail(id), id); ApplyModeAsync(id); }
+            if (id >= 0 && id <= 2) { Flash(L.T(Engine.ModeNames[id]) + L.T(" mode"), ModeDetail(id), id); ApplyModeAsync(id); }
             else if (id == (int)HotkeyAction.MaxFan) ToggleMaxWithFlash();
             else if (id == (int)HotkeyAction.Cycle) CycleWithFlash();
             else if (id == (int)HotkeyAction.Benchmark) ToggleBench();   // BENCH
@@ -2771,7 +2841,7 @@ namespace Ohman {
             else if (page == "bench") { if (Program.BenchPose != null) bench.Pose(Program.BenchPose); Navigate(Page.Bench, false); if (Program.BenchPose != null) benchPage.Pose(Program.BenchPose); }   // BENCH
             Morph(false);
             if (Program.BenchSelfTest && E.Hw.IsDemo) BenchSelfTest();   // BENCH
-            if (Program.JustUpdated) ShowToast("Updated to " + Program.Version, false);
+            if (Program.JustUpdated) ShowToast(L.T("Updated to ") + Program.Version, false);
             if (Program.FlashTest) Flash("Performance mode", ModeDetail(2), 2);
             if (screenshotPath == null) return;
             var started = DateTime.Now;
@@ -2904,7 +2974,7 @@ namespace Ohman {
         // ---------- transient status: a small strip over the bottom of the page ----------
         void ShowToast(string msg, bool err) {
             if (E.GuardActive && !err) return;
-            txtToast.Text = msg;
+            txtToast.Text = L.TranslateMessage(msg);
             txtToast.Foreground = err ? Ui.Brush(Ui.Danger) : Ui.TextB;
             Ui.Fade(toast, 0.92, 140);
             if (toastTimer == null) {
@@ -2934,7 +3004,7 @@ namespace Ohman {
             try { ok = Autostart.Set(on); } catch (Exception ex) { Log.Write("autostart: " + ex.Message); }
             Log.Write("autostart " + on + " ok=" + ok);
             autostart = on && ok;
-            if (!E.S.FirstRun) Dispatcher.BeginInvoke((Action)delegate { ShowToast(ok ? (on ? "Starts at login" : "Autostart removed") : "Could not change the autostart entry", !ok); });
+            if (!E.S.FirstRun) Dispatcher.BeginInvoke((Action)delegate { ShowToast(ok ? (on ? "Starts at login" : L.T("Autostart removed")) : "Could not change the autostart entry", !ok); });
         }
     }
 }

@@ -35,6 +35,104 @@ namespace Ohman {
             return IsZh ? zh : en;
         }
 
+        public static string[] All(string[] en) {
+            if (!IsZh || en == null) return en;
+            var res = new string[en.Length];
+            for (int i = 0; i < en.Length; i++) res[i] = T(en[i]);
+            return res;
+        }
+
+        public static string TranslateMessage(string msg) {
+            if (!IsZh || string.IsNullOrEmpty(msg)) return msg;
+            string exact;
+            if (Zh.TryGetValue(msg, out exact)) return exact;
+            if (msg.Contains("\n")) {
+                var lines = msg.Replace("\r\n", "\n").Split('\n');
+                for (int i = 0; i < lines.Length; i++) {
+                    string line = lines[i];
+                    if (line.StartsWith("  - ")) lines[i] = "  - " + TranslateMessage(line.Substring(4));
+                    else if (line.Length > 0) lines[i] = TranslateMessage(line);
+                }
+                return string.Join("\n", lines);
+            }
+            if (msg.StartsWith("Max fan off · ")) return F("Max fan off · {0}", T(msg.Substring("Max fan off · ".Length)));
+            if (msg.StartsWith("put the refresh rate back to ") && msg.EndsWith(" Hz"))
+                return F("put the refresh rate back to {0} Hz", msg.Substring(29, msg.Length - 32));
+            if (msg.StartsWith("Applied ") && msg.Contains(" · +") && msg.EndsWith(" W")) {
+                int mid = msg.IndexOf(" · +");
+                return F("Applied {0} · +{1} W", T(msg.Substring(8, mid - 8)), msg.Substring(mid + 4, msg.Length - mid - 6));
+            }
+            if (msg.StartsWith("Driver installed, but it could not be opened: "))
+                return F("Driver installed, but it could not be opened: {0}", TranslateMessage(msg.Substring(46)));
+            if (msg.StartsWith("Driver install failed: "))
+                return F("Driver install failed: {0}", TranslateMessage(msg.Substring(23)));
+            if (msg.StartsWith("Could not remove the driver: "))
+                return F("Could not remove the driver: {0}", msg.Substring(29));
+            if (msg.StartsWith("Thermal guard is holding the fans; ") && msg.EndsWith(" resumes when cool"))
+                return F("Thermal guard is holding the fans; {0} resumes when cool", T(msg.Substring(35, msg.Length - 53)));
+            if (msg.StartsWith("Fans ") && msg.Contains(" / ")) {
+                int slash = msg.IndexOf(" / ");
+                return F("Fans {0} / {1}", msg.Substring(5, slash - 5), msg.Substring(slash + 3));
+            }
+            if (msg.StartsWith("Power gain +") && msg.Contains(" W · ") && msg.EndsWith(" W budget")) {
+                int mid = msg.IndexOf(" W · ");
+                return F("Power gain +{0} W · {1} W budget", msg.Substring(12, mid - 12), msg.Substring(mid + 5, msg.Length - mid - 14));
+            }
+            if (msg.StartsWith("GPU ")) return F("GPU {0}", T(msg.Substring(4)));
+            if (msg.StartsWith("Plugged in → ")) return F("Plugged in → {0}", T(msg.Substring(13)));
+            if (msg.StartsWith("The OMEN key now belongs to ")) return F("The OMEN key now belongs to {0}", msg.Substring(28));
+            if (msg.StartsWith("OMEN key bound to event ")) return "OMEN 键已绑定到事件 " + msg.Substring(24);
+            if (msg.EndsWith(" zones")) return F("{0} zones", msg.Substring(0, msg.Length - 6));
+            return msg;
+        }
+
+        public static string[] Arr(string[] en) {
+            if (!IsZh || en == null) return en;
+            string[] r = new string[en.Length];
+            for (int i = 0; i < en.Length; i++) r[i] = T(en[i]);
+            return r;
+        }
+
+        public static string Msg(string en) {
+            if (!IsZh || string.IsNullOrEmpty(en)) return en;
+            string zh;
+            if (Zh.TryGetValue(en, out zh)) return zh;
+            if (en.StartsWith("Max fan off · ", StringComparison.Ordinal)) return "强冷已关闭 · " + en.Substring(14);
+            if (en.StartsWith("Applied ", StringComparison.Ordinal)) {
+                int dot = en.IndexOf(" · +", StringComparison.Ordinal);
+                if (dot > 8) return "已应用 " + T(en.Substring(8, dot - 8)) + en.Substring(dot);
+            }
+            if (en.StartsWith("Fans ", StringComparison.Ordinal) && en.Contains(" / ")) return "风扇 " + en.Substring(5);
+            if (en.StartsWith("Power gain +", StringComparison.Ordinal)) {
+                int dot = en.IndexOf(" · ", StringComparison.Ordinal);
+                if (dot > 12) return "功耗增益 " + en.Substring(11, dot - 11) + " · 总预算 " + en.Substring(dot + 3).Replace(" budget", "");
+            }
+            if (en.StartsWith("GPU ", StringComparison.Ordinal)) return "显卡功率 " + T(en.Substring(4));
+            if (en.StartsWith("Plugged in → ", StringComparison.Ordinal)) return "接通电源 → " + T(en.Substring(13));
+            if (en.StartsWith("The OMEN key now belongs to ", StringComparison.Ordinal)) return "OMEN 键现已归属 " + en.Substring(28);
+            if (en.StartsWith("OMEN key bound to event ", StringComparison.Ordinal)) return "OMEN 键已绑定到事件 " + en.Substring(24);
+            if (en.StartsWith("Driver installed, but it could not be opened: ", StringComparison.Ordinal)) return "驱动已安装，但无法打开：" + Msg(en.Substring(46));
+            if (en.StartsWith("Driver install failed: ", StringComparison.Ordinal)) return "驱动安装失败：" + Msg(en.Substring(23));
+            if (en.StartsWith("Could not remove the driver: ", StringComparison.Ordinal)) return "无法卸载驱动：" + Msg(en.Substring(29));
+            if (en.StartsWith("Thermal guard is holding the fans; ", StringComparison.Ordinal)) {
+                int idx = en.IndexOf(" resumes when cool", StringComparison.Ordinal);
+                if (idx > 35) return "过热保护正在控制风扇；降温后将恢复" + T(en.Substring(35, idx - 35));
+            }
+            if (en.StartsWith("put the refresh rate back to ", StringComparison.Ordinal)) return "已将屏幕刷新率恢复为 " + en.Substring(29);
+            return en;
+        }
+
+        public static string Multiline(string en) {
+            if (!IsZh || string.IsNullOrEmpty(en)) return en;
+            string[] lines = en.Replace("\r\n", "\n").Split('\n');
+            for (int i = 0; i < lines.Length; i++) {
+                string line = lines[i];
+                if (line.StartsWith("  - ", StringComparison.Ordinal)) lines[i] = "  - " + Msg(line.Substring(4));
+                else lines[i] = Msg(line);
+            }
+            return string.Join(Environment.NewLine, lines);
+        }
+
         static readonly Dictionary<string, string> Zh = new Dictionary<string, string>(StringComparer.Ordinal) {
             { "Segoe UI", "Segoe UI, Microsoft YaHei UI" },
             { "Consolas", "Consolas, Microsoft YaHei UI" },
@@ -129,6 +227,7 @@ namespace Ohman {
             { "Exit Ohman", "退出 Ohman" },
             { "Hide (keeps running in the tray) · Esc", "隐藏到托盘（后台继续运行）· Esc" },
             { "Language", "语言" },
+            { "Auto follows the system display language", "自动跟随系统显示语言" },
             { "Auto follows the Windows display language", "自动跟随 Windows 显示语言" },
             { "Eco", "节能" },
             { "Performance", "狂暴" },

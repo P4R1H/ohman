@@ -814,7 +814,7 @@
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <StackPanel VerticalAlignment="Center" Margin="0,0,18,0">
                   <TextBlock Text="Language" Style="{StaticResource Row}"/>
-                  <TextBlock Text="Auto follows the Windows display language" Style="{StaticResource RowSub}"/>
+                  <TextBlock Text="Auto follows the system display language" Style="{StaticResource RowSub}"/>
                 </StackPanel>
                 <Border x:Name="LangSegHost" Grid.Column="1" VerticalAlignment="Center"/>
               </Grid>

@@ -546,7 +546,7 @@ namespace Ohman {
             else {
                 bool modeBefore = false;
                 foreach (var o in Runs()) if (o.Id != r.Id && string.Equals(o.Exe, r.Exe, StringComparison.OrdinalIgnoreCase) && o.ModeIndex == r.ModeIndex && o.Started < r.Started) { modeBefore = true; break; }
-                text = modeBefore ? L.T("first in this setup") : L.F("first {0} run", Engine.ModeNames[r.ModeIndex]);
+                text = modeBefore ? L.T("first in this setup") : L.F("first {0} run", L.T(Engine.ModeNames[r.ModeIndex]));
                 c = Ui.Col("#EDEAE8"); own = true;
             }
             string k = text + "|" + rest + "|" + c;
@@ -888,7 +888,7 @@ namespace Ohman {
             for (int i = 0; i < dots.Children.Count; i++) ((Ellipse)dots.Children[i]).Fill = i == gi ? acc : Ui.Brush(Ink.Dot);
 
             // header
-            if (state == "Result") { title.Text = shown.Game; Status(Engine.ModeNames[shown.ModeIndex] + (shown.Res.Length > 0 ? " · " + shown.Res + (shown.Hz > 0 ? " " + shown.Hz + " Hz" : "") : ""), Ui.ModeColor(shown.ModeIndex)); }
+            if (state == "Result") { title.Text = shown.Game; Status(L.T(Engine.ModeNames[shown.ModeIndex]) + (shown.Res.Length > 0 ? " · " + shown.Res + (shown.Hz > 0 ? " " + shown.Hz + " Hz" : "") : ""), Ui.ModeColor(shown.ModeIndex)); }
             else if (v.Phase == BenchPhase.Waiting) { title.Text = L.T("Benchmark"); Status(L.T("waiting for a game"), Ui.Accent.Color); }
             else if (!idle) {
                 title.Text = v.Game;
@@ -1550,7 +1550,7 @@ namespace Ohman {
             var hl = new StackPanel();
             var modeLine = new StackPanel { Orientation = Orientation.Horizontal };
             modeLine.Children.Add(Diamond(14, acc, 12));
-            modeLine.Children.Add(T(Engine.ModeNames[r.ModeIndex] + L.T(" mode") + (chips ? "" : " · " + r.Local.ToString(L.T("d MMM yyyy"), CultureInfo.InvariantCulture)), 22, Sub, false));
+            modeLine.Children.Add(T(L.T(Engine.ModeNames[r.ModeIndex]) + L.T(" mode") + (chips ? "" : " · " + r.Local.ToString(L.T("d MMM yyyy"), CultureInfo.InvariantCulture)), 22, Sub, false));
             hl.Children.Add(modeLine);
             var game = T(r.Game, gameSize, Text, true); game.Margin = new Thickness(0, 8, 0, 0); game.TextTrimming = TextTrimming.CharacterEllipsis; game.MaxWidth = 760; game.HorizontalAlignment = HorizontalAlignment.Left;
             hl.Children.Add(game);
