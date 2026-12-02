@@ -11,6 +11,7 @@ namespace Ohman {
         public static readonly string[] LangCodes = { "auto", "en", "zh-CN" };
         public static readonly string[] LangLabelsEn = { "Auto", "English", "简体中文" };
         public static readonly string[] LangLabelsZh = { "自动", "English", "简体中文" };
+        public static readonly string[] KeyLabelsZh = { "切模式", "面板", "强冷", "运行", "关闭" };
         public static string[] LangLabels { get { return IsZh ? LangLabelsZh : LangLabelsEn; } }
 
         public static bool IsZh {
@@ -228,7 +229,10 @@ namespace Ohman {
             { "Hide (keeps running in the tray) · Esc", "隐藏到托盘（后台继续运行）· Esc" },
             { "Language", "语言" },
             { "Auto follows the system display language", "自动跟随系统显示语言" },
-            { "?\\n\\nThe change is written to the firmware now and takes effect after a restart.\\n\\nRestart now?", "？\\n\\n更改将立即写入固件，重启后生效。\\n\\n是否立即重启？" },
+            { "Panel", "面板" },
+            { "Run", "运行" },
+            { "first in this setup", "此配置首次测试" },
+            { "?\n\nThe change is written to the firmware now and takes effect after a restart.\n\nRestart now?", "？\n\n更改将立即写入固件，重启后生效。\n\n是否立即重启？" },
             { "Auto follows the Windows display language", "自动跟随 Windows 显示语言" },
             { "Eco", "节能" },
             { "Performance", "狂暴" },

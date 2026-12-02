@@ -655,7 +655,7 @@ namespace Ohman {
         }
 
         void BuildSettings() {
-            keySeg = new Seg(L.All(Choice.Key), new[] { L.T("Next mode"), L.T("Open this window"), L.T("Toggle max fan"), L.T("Start a command of your choice"), null }, null, Seg.Kind.Compact);
+            keySeg = new Seg(L.Pick(Choice.Key, L.KeyLabelsZh), new[] { L.T("Next mode"), L.T("Open this window"), L.T("Toggle max fan"), L.T("Start a command of your choice"), null }, null, Seg.Kind.Compact);
             F<Border>("KeySegHost").Child = keySeg;
             keySeg.Picked += delegate(int i) {
                 KeyAction a = Choice.KeyActions[i];
@@ -2141,11 +2141,18 @@ namespace Ohman {
                     }
                 }
             } else {
-                var cc = node as ContentControl;
-                if (cc != null && cc.Content is string && !(cc is Window)) {
+                var tr = node as Tracked;
+                if (tr != null) {
                     string orig;
-                    if (!xamlOrig.TryGetValue(cc, out orig)) { orig = (string)cc.Content; xamlOrig[cc] = orig; }
-                    if (!string.IsNullOrEmpty(orig)) cc.Content = L.T(orig);
+                    if (!xamlOrig.TryGetValue(tr, out orig)) { orig = tr.Text; xamlOrig[tr] = orig; }
+                    if (!string.IsNullOrEmpty(orig)) { tr.Text = L.T(orig); tr.InvalidateMeasure(); tr.InvalidateVisual(); }
+                } else {
+                    var cc = node as ContentControl;
+                    if (cc != null && cc.Content is string && !(cc is Window)) {
+                        string orig;
+                        if (!xamlOrig.TryGetValue(cc, out orig)) { orig = (string)cc.Content; xamlOrig[cc] = orig; }
+                        if (!string.IsNullOrEmpty(orig)) cc.Content = L.T(orig);
+                    }
                 }
             }
             var children = new List<DependencyObject>();
