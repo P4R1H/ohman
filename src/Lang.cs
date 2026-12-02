@@ -228,6 +228,7 @@ namespace Ohman {
             { "Hide (keeps running in the tray) · Esc", "隐藏到托盘（后台继续运行）· Esc" },
             { "Language", "语言" },
             { "Auto follows the system display language", "自动跟随系统显示语言" },
+            { "?\\n\\nThe change is written to the firmware now and takes effect after a restart.\\n\\nRestart now?", "？\\n\\n更改将立即写入固件，重启后生效。\\n\\n是否立即重启？" },
             { "Auto follows the Windows display language", "自动跟随 Windows 显示语言" },
             { "Eco", "节能" },
             { "Performance", "狂暴" },

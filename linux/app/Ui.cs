@@ -1135,7 +1135,7 @@ namespace Ohman {
                 if (gfxMenu.DropDownItems.Count > 0) gfxMenu.DropDownItems.Add(new NativeMenuItemSeparator());
                 foreach (int mode in gfxModes) {
                     int m = mode;
-                    var it = Item(Engine.GpuModeNames[m] + L.T(" graphics"), delegate { SwitchGraphics(m); }); it.Tag = m;
+                    var it = Item(L.T(Engine.GpuModeNames[m]) + L.T(" graphics"), delegate { SwitchGraphics(m); }); it.Tag = m;
                     trayGfx.Add(it);
                     gfxMenu.DropDownItems.Add(it);
                 }
@@ -1182,7 +1182,7 @@ namespace Ohman {
         void SwitchGraphics(int m) {
             int current = E.GpuModePending >= 0 ? E.GpuModePending : E.GpuMode;
             if (m == current) return;
-            var answer = MessageBox.Show(IsVisible ? (Window)this : null, L.T("Switch graphics to ") + Engine.GpuModeNames[m] + "?\n\nThe change is written to the firmware now and takes effect after a restart.\n\nRestart now?",
+            var answer = MessageBox.Show(IsVisible ? (Window)this : null, L.T("Switch graphics to ") + L.T(Engine.GpuModeNames[m]) + L.T("?\n\nThe change is written to the firmware now and takes effect after a restart.\n\nRestart now?"),
                 Program.DisplayName, MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
             if (answer == MessageBoxResult.Cancel) { Refresh(); return; }
             if (!E.SetGpuMode(m)) { Refresh(); return; }
@@ -1539,8 +1539,8 @@ namespace Ohman {
                 kbdBig.Repaint();
             };
             // The last choice hands the keyboard to Windows Dynamic Lighting; it is only listed where that exists.
-            string[] lightNames = Choice.Light;
-            if (!Host.HasDynamicLighting) { lightNames = new string[Choice.Light.Length - 1]; Array.Copy(Choice.Light, lightNames, lightNames.Length); }
+            string[] lightNames = L.All(Choice.Light);
+            if (!Host.HasDynamicLighting) { lightNames = new string[lightNames.Length - 1]; Array.Copy(L.All(Choice.Light), lightNames, lightNames.Length); }
             kbdModes = new LinkSeg(lightNames, 22, 13.5, 4, new[] { null, null, L.T("The zone colours pulse"), L.T("Every zone through the spectrum together"), L.T("The spectrum travels across the zones"), L.T("Hand the keyboard to Windows Dynamic Lighting") });
             F<Border>("KbdModeHost").Child = kbdModes;
             if (E.Light.Inert)

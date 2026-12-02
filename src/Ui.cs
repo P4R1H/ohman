@@ -1061,7 +1061,7 @@ namespace Ohman {
                 gfxMenu.DropDownItems.Add(new WF.ToolStripSeparator());
                 foreach (int mode in gfxModes) {
                     int m = mode;
-                    var it = Item(Engine.GpuModeNames[m] + L.T(" graphics"), delegate { SwitchGraphics(m); }); it.Tag = m;
+                    var it = Item(L.T(Engine.GpuModeNames[m]) + L.T(" graphics"), delegate { SwitchGraphics(m); }); it.Tag = m;
                     trayGfx.Add(it);
                     gfxMenu.DropDownItems.Add(it);
                 }
@@ -1102,7 +1102,7 @@ namespace Ohman {
         void SwitchGraphics(int m) {
             int current = E.GpuModePending >= 0 ? E.GpuModePending : E.GpuMode;
             if (m == current) return;
-            var answer = MessageBox.Show(L.T("Switch graphics to ") + Engine.GpuModeNames[m] + L.T("?\n\nThe change is written now and takes effect after a restart, the same way OMEN Gaming Hub does it.\n\nRestart now?"),
+            var answer = MessageBox.Show(L.T("Switch graphics to ") + L.T(Engine.GpuModeNames[m]) + L.T("?\n\nThe change is written now and takes effect after a restart, the same way OMEN Gaming Hub does it.\n\nRestart now?"),
                 Program.DisplayName, MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
             if (answer == MessageBoxResult.Cancel) { Refresh(); return; }
             if (!E.SetGpuMode(m)) { Refresh(); return; }
