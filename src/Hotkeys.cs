@@ -86,7 +86,9 @@ namespace Ohman {
     /// Opening the panel is the OMEN key's job and the tray's, not a shortcut's.</summary>
     public static class HotkeyTable {
         public const int Count = 6;
-        public static readonly string[] Names = { "Eco", "Balanced", "Performance", "Max fan", "Cycle modes", "Benchmark" };
+        static readonly string[] NamesEn = { "Eco", "Balanced", "Performance", "Max fan", "Cycle modes", "Benchmark" };
+        static readonly string[] NamesZh = { "节能模式", "均衡模式", "狂暴模式", "强冷风扇", "循环切换模式", "性能测试" };
+        public static string[] Names { get { return L.Pick(NamesEn, NamesZh); } }
         public static readonly string[] Keys = { "Eco", "Balanced", "Performance", "MaxFan", "Cycle", "Benchmark" };
         public static readonly Hotkey[] Defaults = {
             CtrlAlt('E'), CtrlAlt('B'), CtrlAlt('P'), CtrlAlt('M'),
@@ -109,17 +111,17 @@ namespace Ohman {
             Hotkey e = b[0], m = b[1], p = b[2];
             bool folded = !e.IsEmpty && !m.IsEmpty && !p.IsEmpty && e.Mods == m.Mods && m.Mods == p.Mods
                 && Hotkey.KeyName(e.Vk).Length == 1 && Hotkey.KeyName(m.Vk).Length == 1 && Hotkey.KeyName(p.Vk).Length == 1;
-            if (folded) add(e.Mods, Hotkey.KeyName(e.Vk) + "/" + Hotkey.KeyName(m.Vk) + "/" + Hotkey.KeyName(p.Vk) + " modes");
+            if (folded) add(e.Mods, L.F("{0} modes", Hotkey.KeyName(e.Vk) + "/" + Hotkey.KeyName(m.Vk) + "/" + Hotkey.KeyName(p.Vk)));
             else {
-                if (!e.IsEmpty) add(e.Mods, Hotkey.KeyName(e.Vk) + " eco");
-                if (!m.IsEmpty) add(m.Mods, Hotkey.KeyName(m.Vk) + " balanced");
-                if (!p.IsEmpty) add(p.Mods, Hotkey.KeyName(p.Vk) + " performance");
+                if (!e.IsEmpty) add(e.Mods, L.F("{0} eco", Hotkey.KeyName(e.Vk)));
+                if (!m.IsEmpty) add(m.Mods, L.F("{0} balanced", Hotkey.KeyName(m.Vk)));
+                if (!p.IsEmpty) add(p.Mods, L.F("{0} performance", Hotkey.KeyName(p.Vk)));
             }
-            if (!b[3].IsEmpty) add(b[3].Mods, Hotkey.KeyName(b[3].Vk) + " max fan");
-            if (!b[4].IsEmpty) add(b[4].Mods, Hotkey.KeyName(b[4].Vk) + " cycles");
-            if (!b[5].IsEmpty) add(b[5].Mods, Hotkey.KeyName(b[5].Vk) + " benchmark");
+            if (!b[3].IsEmpty) add(b[3].Mods, L.F("{0} max fan", Hotkey.KeyName(b[3].Vk)));
+            if (!b[4].IsEmpty) add(b[4].Mods, L.F("{0} cycles", Hotkey.KeyName(b[4].Vk)));
+            if (!b[5].IsEmpty) add(b[5].Mods, L.F("{0} benchmark", Hotkey.KeyName(b[5].Vk)));
             if (omenKey != null) add(uint.MaxValue, omenKey);
-            if (order.Count == 0) return "No shortcuts set";
+            if (order.Count == 0) return L.T("No shortcuts set");
             var parts = new System.Collections.Generic.List<string>();
             foreach (uint mods in order) {
                 if (mods == uint.MaxValue) { parts.Add("Fn+F12 " + items[mods][0]); continue; }
