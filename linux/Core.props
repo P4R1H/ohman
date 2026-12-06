@@ -22,7 +22,7 @@
     <Src>$(MSBuildThisFileDirectory)../src/</Src>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="$(Src)Meta.cs;$(Src)App.cs;$(Src)Choice.cs;$(Src)Platform.cs;$(Src)Hardware.cs;$(Src)Ec.cs;$(Src)Cpu.cs" />
+    <Compile Include="$(Src)Meta.cs;$(Src)Lang.cs;$(Src)App.cs;$(Src)Choice.cs;$(Src)Platform.cs;$(Src)Hardware.cs;$(Src)Ec.cs;$(Src)Cpu.cs" />
     <Compile Include="$(Src)Lighting.cs;$(Src)Hid.cs;$(Src)McuKeyboard.cs;$(Src)Keyboard.cs;$(Src)Hotkeys.cs;$(Src)Sensors.cs;$(Src)Update.cs;$(Src)Engine.cs;$(Src)Scenario.cs;$(Src)Bench.cs" />
     <Compile Include="$(Src)linux/*.cs" />
     <!-- Game names for the benchmark (third_party\CapFrameX, MIT), under the name build.cmd gives it on Windows. -->

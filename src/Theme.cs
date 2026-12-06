@@ -38,7 +38,7 @@ namespace Ohman {
         public static Color Mix(Color c, Color towards, double t) {
             return Color.FromRgb((byte)(c.R + (towards.R - c.R) * t), (byte)(c.G + (towards.G - c.G) * t), (byte)(c.B + (towards.B - c.B) * t));
         }
-        public static FontFamily UiFont = new FontFamily("Segoe UI"), MonoFont = new FontFamily("Consolas");
+        public static FontFamily UiFont = new FontFamily("Segoe UI, Microsoft YaHei UI"), MonoFont = new FontFamily("Consolas, Microsoft YaHei UI");
         public static readonly Brush Card = Brush("#161311"), Sunken = Brush("#0F0D0B"), Pill = Brush("#201C19"), Line = Brush("#2C2825"),
             TextB = Brush("#EDEAE8"), TextHi = Brush("#F4F1EF"), SegText = Brush("#A8A3A0"), Hex = Brush("#A29D99"),
             Sub = Brush("#96918D"), Desc = Brush("#908B87"), Status = Brush("#8A8581"), Axis = Brush("#847F7B"), Foot = Brush("#7E7976"), Section = Brush("#787370");
@@ -68,8 +68,8 @@ namespace Ohman {
                     }
                 }
                 var uri = new Uri(dir.TrimEnd('\\') + "\\");
-                UiFont = new FontFamily(uri, "./#IBM Plex Sans, Segoe UI");
-                MonoFont = new FontFamily(uri, "./#IBM Plex Mono, Consolas");
+                UiFont = new FontFamily(uri, "./#IBM Plex Sans, Segoe UI, Microsoft YaHei UI");
+                MonoFont = new FontFamily(uri, "./#IBM Plex Mono, Consolas, Microsoft YaHei UI");
                 Log.Write("fonts: " + dir);
             } catch (Exception ex) { Log.Write("fonts: " + ex.Message + " (using Segoe UI)"); }
         }

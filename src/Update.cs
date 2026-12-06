@@ -193,13 +193,13 @@ namespace Ohman {
 
         /// <summary>"3 days ago", "2 hours ago", "just now", the design's phrasing for the last check.</summary>
         public static string Ago(DateTime when) {
-            if (when == DateTime.MinValue) return "never checked";
+            if (when == DateTime.MinValue) return L.T("never checked");
             var d = DateTime.Now - when;
-            if (d.TotalMinutes < 2) return "checked just now";
-            if (d.TotalHours < 1) return "checked " + (int)d.TotalMinutes + " min ago";
-            if (d.TotalHours < 24) return "checked " + (int)d.TotalHours + (d.TotalHours < 2 ? " hour ago" : " hours ago");
+            if (d.TotalMinutes < 2) return L.T("checked just now");
+            if (d.TotalHours < 1) return L.F("checked {0} min ago", (int)d.TotalMinutes);
+            if (d.TotalHours < 24) return L.F(d.TotalHours < 2 ? "checked {0} hour ago" : "checked {0} hours ago", (int)d.TotalHours);
             int days = (int)d.TotalDays;
-            return "checked " + days + (days == 1 ? " day ago" : " days ago");
+            return L.F(days == 1 ? "checked {0} day ago" : "checked {0} days ago", days);
         }
     }
 }

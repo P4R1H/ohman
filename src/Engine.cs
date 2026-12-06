@@ -93,6 +93,7 @@ namespace Ohman {
         public int MaxStopAfterMin = 0;             // leave max fan after this many minutes (0 = never)
         public bool ManualLinked = true;            // the two manual sliders move together
         public long UpdateChecked = 0;              // ticks of the last successful update check
+        public string Lang = "auto";                // "auto", "en", "zh-CN"
         public string CheckedFrom = "";             // the build that did that check; a different one means the cache is not ours
         public string LatestVersion = "";           // newest release tag GitHub reported
         public int WinX = -1, WinY = -1;
@@ -214,6 +215,7 @@ namespace Ohman {
                         case "UpdateChecked": { long l; if (long.TryParse(v, out l)) s.UpdateChecked = l; break; }
                         case "CheckedFrom": s.CheckedFrom = v; break;
                         case "PollMs": { int pm; if (int.TryParse(v, out pm) && pm >= 500 && pm <= 5000) s.PollMs = pm; break; }
+                        case "Lang": if (v == "auto" || v == "en" || v == "zh-CN") { s.Lang = v; L.Mode = v; } break;
                         case "TookWinLighting": if (bool.TryParse(v, out b)) s.TookWinLighting = b; break;
                         case "PerKeyReset": if (bool.TryParse(v, out b)) s.PerKeyReset = b; break;
                         case "McuLightChosen": if (bool.TryParse(v, out b)) s.McuLightChosen = b; break;
@@ -309,6 +311,7 @@ namespace Ohman {
                 sb.AppendLine("EcoOnBattery=" + EcoOnBattery);
                 sb.AppendLine("SyncWinPower=" + SyncWinPower);
                 sb.AppendLine("HeartbeatSec=" + HeartbeatSec);
+                sb.AppendLine("Lang=" + Lang);
                 sb.AppendLine("Light=" + Light);
                 sb.AppendLine("LightColors=" + LightColors);
                 sb.AppendLine("LightLevel=" + LightLevel);
@@ -1853,6 +1856,7 @@ namespace Ohman {
         }
 
         public void SetKey(KeyAction a) { S.Key = a; S.Save(); Changed(); }
+        public void SetLang(string lang) { S.Lang = lang; L.Mode = lang; S.Save(); Changed(); }
         public void SetKeyCommand(string cmd) { S.KeyCommand = (cmd ?? "").Trim(); S.Save(); Changed(); }
         public void SetHotkeys(bool on) { S.Hotkeys = on; S.Save(); Changed(); }
 

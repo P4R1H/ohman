@@ -28,8 +28,8 @@ namespace Ohman {
         /// <summary>Zone indices in left-to-right reading order, for chips and legends.</summary>
         public static int[] DisplayOrder(int zones) { return zones == 4 ? new[] { ZoneLeft, ZoneMiddle, ZoneRight, ZoneWasd } : new[] { 0 }; }
         public static string ZoneName(int zones, int zone) {
-            if (zones != 4) return "Keyboard";
-            return zone == ZoneLeft ? "Left" : zone == ZoneMiddle ? "Middle" : zone == ZoneRight ? "Right" : "WASD";
+            if (zones != 4) return L.T("Keyboard");
+            return zone == ZoneLeft ? L.T("Left") : zone == ZoneMiddle ? L.T("Middle") : zone == ZoneRight ? L.T("Right") : "WASD";
         }
         /// <summary>A compact laptop keyboard (the Transcend 14 shape); with numpad adds the 4-column block on the right.</summary>
         public static List<KeyDef> Build(bool numpad, int zones) {

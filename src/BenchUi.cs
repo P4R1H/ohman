@@ -216,7 +216,7 @@ namespace Ohman {
             clickable = click;
             Cursor = click ? Cursors.Hand : Cursors.Arrow;
             value.TextDecorations = click ? Dotted() : null;
-            ToolTip = click ? "Click to change" : null;
+            ToolTip = click ? L.T("Click to change") : null;
         }
         static TextDecorationCollection dotted;
         static TextDecorationCollection Dotted() {
@@ -281,7 +281,9 @@ namespace Ohman {
         const string IcoPad = "M6.5 8.5 H17.5 A4 4 0 0 1 21.5 12.5 V14.5 A3 3 0 0 1 16.4 16.6 L15 15.2 H9 L7.6 16.6 A3 3 0 0 1 2.5 14.5 V12.5 A4 4 0 0 1 6.5 8.5 Z M7.5 11 V14 M6 12.5 H9 M15.5 12 H15.6 M17.5 13.5 H17.6";
         const string IcoTrash = "M5 7 H19 M10 7 V5 H14 V7 M7 7 L8 19 H16 L17 7 M10.5 10.5 V15.5 M13.5 10.5 V15.5";
         const string IcoPencil = "M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z";
-        static readonly string[] GraphNames = { "FPS", "CPU temperature", "GPU temperature", "CPU power", "GPU power", "CPU clock", "GPU load", "Fans" };
+        static readonly string[] GraphNamesEn = { "FPS", "CPU temperature", "GPU temperature", "CPU power", "GPU power", "CPU clock", "GPU load", "Fans" };
+        static readonly string[] GraphNamesZh = { "FPS", "CPU 温度", "GPU 温度", "CPU 功耗", "GPU 功耗", "CPU 频率", "GPU 占用", "风扇转速" };
+        static string[] GraphNames { get { return L.Pick(GraphNamesEn, GraphNamesZh); } }
 
         readonly Engine E;
         readonly Bench B;
@@ -297,7 +299,7 @@ namespace Ohman {
         static TextBlock MaxW(TextBlock t, double w) { t.MaxWidth = w; return t; }
         readonly StepSeg[] steps = { new StepSeg(), new StepSeg(), new StepSeg() };
         readonly Grid meta = new Grid { Margin = new Thickness(0, 12, 0, 0) };
-        readonly Border settingsBtn = new Border { Background = Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = "The game's own settings for this run: click to edit" };
+        readonly Border settingsBtn = new Border { Background = Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = L.T("The game's own settings for this run: click to edit") };
         readonly TextBlock settingsText = Ink.Sans(12.5, Ui.SegText);
         readonly TextBox settingsBox = new TextBox();
         readonly Grid board = new Grid { Margin = new Thickness(0, 12, 0, 0) };
@@ -319,7 +321,7 @@ namespace Ohman {
         readonly TextBlock heroDelta = Ink.Mono(10.5, Ui.Foot);
         readonly TextBlock ftLine = Ink.Mono(10.5, Ui.Foot);
         readonly Border waitTile = new Border { BorderBrush = Ink.LineB, BorderThickness = new Thickness(0, 0, 0, 1), Height = 98 };
-        readonly MiniTile tCpu = new MiniTile("CPU"), tGpu = new MiniTile("GPU"), tPow = new MiniTile("POWER"), tFan = new MiniTile("FANS");
+        readonly MiniTile tCpu = new MiniTile("CPU"), tGpu = new MiniTile("GPU"), tPow = new MiniTile(L.T("POWER")), tFan = new MiniTile(L.T("FANS"));
         // ---- the bottom ----
         readonly Grid bottom = new Grid();
         readonly ActionButton main = new ActionButton(), side = new ActionButton();
@@ -497,8 +499,8 @@ namespace Ohman {
             var nav = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
             for (int i = 0; i < GraphNames.Length; i++) dots.Children.Add(new Ellipse { Width = 5, Height = 5, Margin = new Thickness(3, 0, 3, 0), Fill = Ui.Brush(Ink.Dot) });
             nav.Children.Add(dots);
-            nav.Children.Add(Arrow("M15 5 L8 12 L15 19", -1, "Previous graph (Left arrow)"));
-            nav.Children.Add(Arrow("M9 5 L16 12 L9 19", 1, "Next graph (Right arrow)"));
+            nav.Children.Add(Arrow("M15 5 L8 12 L15 19", -1, L.T("Previous graph (Left arrow)")));
+            nav.Children.Add(Arrow("M9 5 L16 12 L9 19", 1, L.T("Next graph (Right arrow)")));
             hdr.Children.Add(nav);
             sp.Children.Add(hdr);
             chart.Height = 96; chart.Margin = new Thickness(0, 8, 0, 0);
@@ -540,11 +542,11 @@ namespace Ohman {
             recent.Set(before, r != null || liveFps > 0, r != null ? Ui.ModeColor(r.ModeIndex) : mode);
             string text, rest = ""; Color c = Ink.Ref; bool own = false;
             if (r == null) { text = note; }
-            else if (prev != null) { double d = r.AvgFps - prev.AvgFps; text = Ink.Delta(d) + " fps"; rest = " vs " + prev.Day; c = Ink.DeltaColor(d); own = true; }
+            else if (prev != null) { double d = r.AvgFps - prev.AvgFps; text = Ink.Delta(d) + " fps"; rest = L.T(" vs ") + prev.Day; c = Ink.DeltaColor(d); own = true; }
             else {
                 bool modeBefore = false;
                 foreach (var o in Runs()) if (o.Id != r.Id && string.Equals(o.Exe, r.Exe, StringComparison.OrdinalIgnoreCase) && o.ModeIndex == r.ModeIndex && o.Started < r.Started) { modeBefore = true; break; }
-                text = modeBefore ? "first in this setup" : "first " + Engine.ModeNames[r.ModeIndex] + " run";
+                text = modeBefore ? L.T("first in this setup") : L.F("first {0} run", L.T(Engine.ModeNames[r.ModeIndex]));
                 c = Ui.Col("#EDEAE8"); own = true;
             }
             string k = text + "|" + rest + "|" + c;
@@ -586,7 +588,7 @@ namespace Ohman {
             ftLine.Inlines.Clear();
             if (graphTag.Length > 0) ftLine.Inlines.Add(new Run(graphTag + "  ") { Foreground = Ui.Accent });
             if (g0 == 0 && ftAs.Length > 0) {
-                ftLine.Inlines.Add(new Run("frame time "));
+                ftLine.Inlines.Add(new Run(L.T("frame time ")));
                 ftLine.Inlines.Add(new Run(ftAs) { Foreground = Ui.TextB });
                 ftLine.Inlines.Add(new Run(ftBs));
                 return;
@@ -607,8 +609,8 @@ namespace Ohman {
             var sp = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             var pad = new WPath { Data = Ink.Geo(IcoPad), Stroke = Ui.Accent, StrokeThickness = 1.5, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round, Width = 30, Height = 30, Stretch = Stretch.Uniform, Margin = new Thickness(0, 0, 14, 0) };
             var col = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            col.Children.Add(Ink.Sans(14, Ui.TextB)); ((TextBlock)col.Children[0]).Text = "Switch to your game";
-            var l2 = Ink.Sans(12.5, Ui.Sub); l2.Text = "It starts once a game in front is drawing"; l2.Margin = new Thickness(0, 4, 0, 0);
+            col.Children.Add(Ink.Sans(14, Ui.TextB)); ((TextBlock)col.Children[0]).Text = L.T("Switch to your game");
+            var l2 = Ink.Sans(12.5, Ui.Sub); l2.Text = L.T("It starts once a game in front is drawing"); l2.Margin = new Thickness(0, 4, 0, 0);
             col.Children.Add(l2);
             sp.Children.Add(pad); sp.Children.Add(col);
             waitTile.Child = sp;
@@ -630,11 +632,11 @@ namespace Ohman {
             runsView.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var hdr = new Grid();
             var left = new StackPanel { Orientation = Orientation.Horizontal };
-            var back = new Border { Width = 24, Height = 24, Margin = new Thickness(-6, 0, 8, 0), Background = Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = "Back",
+            var back = new Border { Width = 24, Height = 24, Margin = new Thickness(-6, 0, 8, 0), Background = Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = L.T("Back"),
                 Child = new WPath { Data = Ink.Geo("M15 5 L8 12 L15 19"), Stroke = Ui.SegText, StrokeThickness = 2.4, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round, Width = 12, Height = 12, Stretch = Stretch.Uniform } };
             // on the press, and handled: the header is a drag strip, and DragMove would swallow the release
             back.MouseLeftButtonDown += delegate(object o, MouseButtonEventArgs e) { e.Handled = true; showRuns = false; Render(); };
-            var t = new TextBlock { Text = "Runs", FontFamily = Ui.UiFont, FontSize = 15, FontWeight = FontWeights.SemiBold, Foreground = Ui.TextB, VerticalAlignment = VerticalAlignment.Center };
+            var t = new TextBlock { Text = L.T("Runs"), FontFamily = Ui.UiFont, FontSize = 15, FontWeight = FontWeights.SemiBold, Foreground = Ui.TextB, VerticalAlignment = VerticalAlignment.Center };
             left.Children.Add(back); left.Children.Add(t);
             runsTotal.HorizontalAlignment = HorizontalAlignment.Right;
             hdr.Children.Add(left); hdr.Children.Add(runsTotal);
@@ -646,8 +648,8 @@ namespace Ohman {
             tiles.ColumnDefinitions.Add(new ColumnDefinition()); tiles.ColumnDefinitions.Add(new ColumnDefinition());
             tiles.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); tiles.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var line = new Border { BorderBrush = Ink.LineB, BorderThickness = new Thickness(0, 1, 0, 0), IsHitTestVisible = false }; Grid.SetColumnSpan(line, 2); Grid.SetRowSpan(line, 2);
-            tiles.Children.Add(BigTile("BEST", bestBig, bestSub, true, 0));
-            tiles.Children.Add(BigTile("LAST", lastBig, lastSub, false, 1));
+            tiles.Children.Add(BigTile(L.T("BEST"), bestBig, bestSub, true, 0));
+            tiles.Children.Add(BigTile(L.T("LAST"), lastBig, lastSub, false, 1));
             var bars = new Border { BorderBrush = Ink.LineB, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(0, 10, 0, 8), Child = runBars };
             Grid.SetRow(bars, 1); Grid.SetColumnSpan(bars, 2);
             tiles.Children.Add(bars); tiles.Children.Add(line);
@@ -658,9 +660,9 @@ namespace Ohman {
             Grid.SetRow(rowScroll, 3); runsView.Children.Add(rowScroll);
             var fb = new Border { BorderBrush = Ink.LineB, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(0, 12, 0, 0) };
             var fg = new Grid();
-            var key = Ink.Mono(11, Ui.Foot); key.Text = "fps avg / 1% low";
-            var export = Ink.Mono(11, Ui.Accent); export.Text = "Export CSV"; export.Cursor = Cursors.Hand; export.HorizontalAlignment = HorizontalAlignment.Right;
-            export.ToolTip = "Every run as a spreadsheet, in Documents\\Ohman";
+            var key = Ink.Mono(11, Ui.Foot); key.Text = L.T("fps avg / 1% low");
+            var export = Ink.Mono(11, Ui.Accent); export.Text = L.T("Export CSV"); export.Cursor = Cursors.Hand; export.HorizontalAlignment = HorizontalAlignment.Right;
+            export.ToolTip = L.T("Every run as a spreadsheet, in Documents\\Ohman");
             export.MouseLeftButtonUp += delegate { ExportCsv(); };
             fg.Children.Add(key); fg.Children.Add(export);
             fb.Child = fg;
@@ -743,10 +745,10 @@ namespace Ohman {
             // header: back, title, the size it will be
             var hdr = new Grid { Background = Brushes.Transparent };
             var left = new StackPanel { Orientation = Orientation.Horizontal };
-            var back = new Border { Width = 24, Height = 24, Margin = new Thickness(-6, 0, 8, 0), Background = Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = "Back",
+            var back = new Border { Width = 24, Height = 24, Margin = new Thickness(-6, 0, 8, 0), Background = Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = L.T("Back"),
                 Child = new WPath { Data = Ink.Geo("M15 5 L8 12 L15 19"), Stroke = Ui.SegText, StrokeThickness = 2.4, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round, Width = 12, Height = 12, Stretch = Stretch.Uniform } };
             back.MouseLeftButtonDown += delegate(object o, MouseButtonEventArgs e) { e.Handled = true; shareOpen = false; Render(); };
-            var t = new TextBlock { Text = "Share", FontFamily = Ui.UiFont, FontSize = 15, FontWeight = FontWeights.SemiBold, Foreground = Ui.TextB, VerticalAlignment = VerticalAlignment.Center };
+            var t = new TextBlock { Text = L.T("Share"), FontFamily = Ui.UiFont, FontSize = 15, FontWeight = FontWeights.SemiBold, Foreground = Ui.TextB, VerticalAlignment = VerticalAlignment.Center };
             left.Children.Add(back); left.Children.Add(t);
             shareSize.HorizontalAlignment = HorizontalAlignment.Right;
             hdr.Children.Add(left); hdr.Children.Add(shareSize);
@@ -758,15 +760,15 @@ namespace Ohman {
             Grid.SetRow(well, 1); shareView.Children.Add(well);
             // Layout, the way Home says Fans: a word on the left, the choices on the right
             var lr = new Grid { Margin = new Thickness(0, 22, 0, 0) };
-            var ll = Ink.Sans(14, Ui.TextB); ll.Text = "Layout";
-            shareLayout = new LinkSeg(Card.Layouts, 18, 13, 3, new[] { "The numbers and one graph, 1080 x 1350", "All eight graphs, 1080 x 1350", "The numbers and one graph, 1080 x 1080" });
+            var ll = Ink.Sans(14, Ui.TextB); ll.Text = L.T("Layout");
+            shareLayout = new LinkSeg(Card.Layouts, 18, 13, 3, new[] { L.T("The numbers and one graph, 1080 x 1350"), L.T("All eight graphs, 1080 x 1350"), L.T("The numbers and one graph, 1080 x 1080") });
             shareLayout.HorizontalAlignment = HorizontalAlignment.Right; shareLayout.VerticalAlignment = VerticalAlignment.Center;
             shareLayout.Picked += delegate(int i) { E.S.ShareLayout = i; try { E.S.Save(); } catch { } Render(); };
             lr.Children.Add(ll); lr.Children.Add(shareLayout);
             Grid.SetRow(lr, 2); shareView.Children.Add(lr);
             // Graph: which of the eight goes on the card (Graphs has all of them)
             var gr = new Grid { Margin = new Thickness(0, 18, 0, 0) };
-            var gl = Ink.Sans(14, Ui.TextB); gl.Text = "Graph";
+            var gl = Ink.Sans(14, Ui.TextB); gl.Text = L.T("Graph");
             var gp = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
             shareGraphName.Margin = new Thickness(0, 0, 4, 0);
             gp.Children.Add(shareGraphName);
@@ -800,8 +802,8 @@ namespace Ohman {
             shareGraphName.Text = RunGraph.Names[shareGraph];
             Size sz = Card.SizeOf(layout);
             shareSize.Text = sz.Width + " × " + sz.Height + " PNG";
-            copyBtn.Set("Copy", "to the clipboard", null, false, acc, true, acc);
-            saveBtn.Set("Save", null, null, false, acc, false, acc);
+            copyBtn.Set(L.T("Copy"), L.T("to the clipboard"), null, false, acc, true, acc);
+            saveBtn.Set(L.T("Save"), null, null, false, acc, false, acc);
             string key = shown.Id + "|" + layout + "|" + shareGraph + "|" + shown.Settings;
             if (key == shareKey && shareBmp != null) return;
             try {
@@ -813,8 +815,8 @@ namespace Ohman {
         }
         void CopyCard() {
             if (shareBmp == null) return;
-            try { Clipboard.SetImage(shareBmp); var h = Toast; if (h != null) h("Copied: paste it anywhere", false); }
-            catch (Exception ex) { Log.Write("share: clipboard " + ex.Message); var h = Toast; if (h != null) h("Could not copy: " + ex.Message, true); }
+            try { Clipboard.SetImage(shareBmp); var h = Toast; if (h != null) h(L.T("Copied: paste it anywhere"), false); }
+            catch (Exception ex) { Log.Write("share: clipboard " + ex.Message); var h = Toast; if (h != null) h(L.T("Could not copy: ") + ex.Message, true); }
         }
         void SaveCard() {
             if (shareBmp == null || shown == null) return;
@@ -825,8 +827,8 @@ namespace Ohman {
                 string path = SafeFile.WriteNew(dir, Clean(shown.Game) + " " + shown.Local.ToString("yyyy-MM-dd HHmm", CultureInfo.InvariantCulture), ".png", png.ToArray());
                 Log.Write("share card saved: " + Support.Scrub(path));
                 try { Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + path + "\"") { UseShellExecute = true }); } catch { }
-                var h = Toast; if (h != null) h("Saved to " + Short(dir), false);
-            } catch (Exception ex) { Log.Write("share: " + ex); var h = Toast; if (h != null) h("Could not save: " + ex.Message, true); }
+                var h = Toast; if (h != null) h(L.T("Saved to ") + Short(dir), false);
+            } catch (Exception ex) { Log.Write("share: " + ex); var h = Toast; if (h != null) h(L.T("Could not save: ") + ex.Message, true); }
         }
         /// <summary>A known folder that exists and is a full path; an empty answer would otherwise turn into a folder
         /// next to wherever Ohman was started from, which for the logon task is System32.</summary>
@@ -851,8 +853,8 @@ namespace Ohman {
                 Buffer.BlockCopy(pre, 0, data, 0, pre.Length); Buffer.BlockCopy(body, 0, data, pre.Length, body.Length);
                 string path = SafeFile.WriteNew(dir, "runs " + DateTime.Now.ToString("yyyy-MM-dd HHmm", CultureInfo.InvariantCulture), ".csv", data);
                 try { Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + path + "\"") { UseShellExecute = true }); } catch { }
-                var h = Toast; if (h != null) h(all.Count + " runs saved to " + Short(dir), false);
-            } catch (Exception ex) { var h = Toast; if (h != null) h("Export failed: " + ex.Message, true); }
+                var h = Toast; if (h != null) h(L.F("{0} runs saved to {1}", all.Count, Short(dir)), false);
+            } catch (Exception ex) { var h = Toast; if (h != null) h(L.T("Export failed: ") + ex.Message, true); }
         }
 
         // ---------- data ----------
@@ -886,52 +888,52 @@ namespace Ohman {
             for (int i = 0; i < dots.Children.Count; i++) ((Ellipse)dots.Children[i]).Fill = i == gi ? acc : Ui.Brush(Ink.Dot);
 
             // header
-            if (state == "Result") { title.Text = shown.Game; Status(Engine.ModeNames[shown.ModeIndex] + (shown.Res.Length > 0 ? " · " + shown.Res + (shown.Hz > 0 ? " " + shown.Hz + " Hz" : "") : ""), Ui.ModeColor(shown.ModeIndex)); }
-            else if (v.Phase == BenchPhase.Waiting) { title.Text = "Benchmark"; Status("waiting for a game", Ui.Accent.Color); }
+            if (state == "Result") { title.Text = shown.Game; Status(L.T(Engine.ModeNames[shown.ModeIndex]) + (shown.Res.Length > 0 ? " · " + shown.Res + (shown.Hz > 0 ? " " + shown.Hz + " Hz" : "") : ""), Ui.ModeColor(shown.ModeIndex)); }
+            else if (v.Phase == BenchPhase.Waiting) { title.Text = L.T("Benchmark"); Status(L.T("waiting for a game"), Ui.Accent.Color); }
             else if (!idle) {
                 title.Text = v.Game;
-                if (v.Paused) Status("paused", Ink.Warn);
-                else if (v.Phase == BenchPhase.Warming) Status("warming up " + Ink.Clock(v.WarmSec), Ui.Accent.Color);
-                else if (v.Phase == BenchPhase.Countdown) Status("measuring in " + Math.Max(1, Math.Ceiling(v.CountLeft)), Ui.Accent.Color);
-                else Status("measuring · " + Ink.Clock(v.MeasureTarget - v.MeasuredSec) + " left", Ui.Accent.Color);
+                if (v.Paused) Status(L.T("paused"), Ink.Warn);
+                else if (v.Phase == BenchPhase.Warming) Status(L.T("warming up ") + Ink.Clock(v.WarmSec), Ui.Accent.Color);
+                else if (v.Phase == BenchPhase.Countdown) Status(L.T("measuring in ") + Math.Max(1, Math.Ceiling(v.CountLeft)), Ui.Accent.Color);
+                else Status(L.F("measuring · {0} left", Ink.Clock(v.MeasureTarget - v.MeasuredSec)), Ui.Accent.Color);
             } else {
-                title.Text = "Benchmark";
+                title.Text = L.T("Benchmark");
                 var lr = LastRun();
-                if (note.Length > 0) Status("ended · " + note, Ink.Warn);
-                else Status(lr == null ? "no runs yet" : "last · " + lr.Game, Color.FromArgb(0, 0, 0, 0));
+                if (note.Length > 0) Status(L.T("ended · ") + note, Ink.Warn);
+                else Status(lr == null ? L.T("no runs yet") : L.T("last · ") + lr.Game, Color.FromArgb(0, 0, 0, 0));
             }
 
             // strip
             string wv = Bench.WarmNames[v.WarmChoice], mv = Bench.MeasureNames[v.MeasureChoice];
             if (idle && state != "Result") {
-                steps[0].Set("warm up", wv, 0, "", true, acc);
-                steps[1].Set("measure", mv, 0, "", true, acc);
-                steps[2].Set("card", "", 0, "dim", false, acc);
+                steps[0].Set(L.T("warm up"), wv, 0, "", true, acc);
+                steps[1].Set(L.T("measure"), mv, 0, "", true, acc);
+                steps[2].Set(L.T("card"), "", 0, "dim", false, acc);
             } else if (state == "Result") {
-                steps[0].Set("warmed", Ink.Clock(shown.WarmSec), 1, "dim", false, acc);
+                steps[0].Set(L.T("warmed"), Ink.Clock(shown.WarmSec), 1, "dim", false, acc);
                 steps[1].Set(shown.Ended.Length > 0 ? "measured" : "measured", Ink.Clock(shown.MeasuredSec), 1, "dim", false, acc);
-                steps[2].Set("card", "ready", 1, "on", false, acc);
+                steps[2].Set(L.T("card"), L.T("ready"), 1, "on", false, acc);
             } else if (v.Phase == BenchPhase.Waiting) {
-                steps[0].Set("warm up", "waiting", 0, "on", false, acc);
-                steps[1].Set("measure", mv, 0, "", false, acc);
-                steps[2].Set("card", "", 0, "dim", false, acc);
+                steps[0].Set(L.T("warm up"), L.T("waiting"), 0, "on", false, acc);
+                steps[1].Set(L.T("measure"), mv, 0, "", false, acc);
+                steps[2].Set(L.T("card"), "", 0, "dim", false, acc);
             } else if (v.Phase == BenchPhase.Warming || v.Phase == BenchPhase.Countdown) {
                 bool cd = v.Phase == BenchPhase.Countdown;
                 double cap = v.WarmChoice == 1 ? 120 : 300;
-                steps[0].Set(cd ? "warmed" : v.Paused ? "paused" : "warm up", Ink.Clock(v.WarmSec), cd ? 1 : v.WarmSec / cap, v.Paused && !cd ? "warn" : cd ? "dim" : "on", false, acc);
-                steps[1].Set("measure", cd ? "in " + Math.Max(1, Math.Ceiling(v.CountLeft)) : mv, 0, cd && v.Paused ? "warn" : "", false, acc);
-                steps[2].Set("card", "", 0, "dim", false, acc);
+                steps[0].Set(cd ? L.T("warmed") : v.Paused ? L.T("paused") : L.T("warm up"), Ink.Clock(v.WarmSec), cd ? 1 : v.WarmSec / cap, v.Paused && !cd ? "warn" : cd ? "dim" : "on", false, acc);
+                steps[1].Set(L.T("measure"), cd ? L.T("in ") + Math.Max(1, Math.Ceiling(v.CountLeft)) : mv, 0, cd && v.Paused ? "warn" : "", false, acc);
+                steps[2].Set(L.T("card"), "", 0, "dim", false, acc);
             } else {
-                steps[0].Set("warmed", Ink.Clock(v.WarmSec), 1, "dim", false, acc);
-                steps[1].Set(v.Paused ? "paused" : "measuring", Ink.Clock(v.MeasuredSec), v.MeasuredSec / Math.Max(1, v.MeasureTarget), v.Paused ? "warn" : "on", false, acc);
-                steps[2].Set("card", v.Phase == BenchPhase.Finishing ? "making" : "", 0, "dim", false, acc);
+                steps[0].Set(L.T("warmed"), Ink.Clock(v.WarmSec), 1, "dim", false, acc);
+                steps[1].Set(v.Paused ? L.T("paused") : L.T("measuring"), Ink.Clock(v.MeasuredSec), v.MeasuredSec / Math.Max(1, v.MeasureTarget), v.Paused ? "warn" : "on", false, acc);
+                steps[2].Set(L.T("card"), v.Phase == BenchPhase.Finishing ? L.T("making") : "", 0, "dim", false, acc);
             }
 
             // meta (result only)
             meta.Visibility = state == "Result" ? Visibility.Visible : Visibility.Collapsed;
             if (state == "Result") {
                 if (settingsBox.Visibility != Visibility.Visible) {
-                    settingsText.Text = shown.Settings.Length > 0 ? shown.Settings : "Add the game's settings";
+                    settingsText.Text = shown.Settings.Length > 0 ? shown.Settings : L.T("Add the game's settings");
                     settingsText.Foreground = shown.Settings.Length > 0 ? Ui.SegText : Ui.Foot;
                 }
             }
@@ -968,8 +970,8 @@ namespace Ohman {
             if (state == "First" || state == "Fetching") {
                 bool busy = v.Phase == BenchPhase.Fetching;
                 Grid.SetColumnSpan(main, 2); side.Visibility = Visibility.Collapsed;
-                main.Set(busy ? "Downloading PresentMon…" : "Get PresentMon", (PresentMon.Size / 1e6).ToString("0.0", CultureInfo.InvariantCulture) + " MB · Intel, signed", IcoDown, false, acc, false, acc);
-                main.ToolTip = "Intel's open-source frame counter (MIT). Downloaded once from its GitHub release, checked before every run.";
+                main.Set(busy ? L.T("Downloading PresentMon…") : L.T("Get PresentMon"), (PresentMon.Size / 1e6).ToString("0.0", CultureInfo.InvariantCulture) + L.T(" MB · Intel, signed"), IcoDown, false, acc, false, acc);
+                main.ToolTip = L.T("Intel's open-source frame counter (MIT). Downloaded once from its GitHub release, checked before every run.");
                 main.Enabled = !busy;
                 if (!busy && v.Error.Length > 0) main.Warn(v.Error.Length > 34 ? v.Error.Substring(0, 34) + "…" : v.Error);
                 main.Tag = "fetch";
@@ -978,21 +980,21 @@ namespace Ohman {
             Grid.SetColumnSpan(main, 1); side.Visibility = Visibility.Visible; main.Enabled = true; main.ToolTip = null;
             if (state == "Ready") {
                 Hotkey hk = StopHotkey();
-                main.Set("Start", !hk.IsEmpty ? hk.ToString() : "", IcoPlay, true, acc, false, acc);
+                main.Set(L.T("Start"), !hk.IsEmpty ? hk.ToString() : "", IcoPlay, true, acc, false, acc);
                 if (v.Error.Length > 0) main.Warn(v.Error.Length > 34 ? v.Error.Substring(0, 34) + "…" : v.Error);
                 main.Tag = "start";
                 int n = Runs().Count;
                 side.Set(n.ToString(CultureInfo.InvariantCulture), null, IcoList, false, Ui.SegText, false, acc);
-                side.ToolTip = "Past runs";
+                side.ToolTip = L.T("Past runs");
                 side.Enabled = n > 0;
                 side.Tag = "runs";
                 return;
             }
             if (state == "Result") {
-                main.Set("Share card", "pick a layout", null, false, acc, true, acc);
+                main.Set(L.T("Share card"), L.T("pick a layout"), null, false, acc, true, acc);
                 main.Tag = "share";
                 bool latest = IsLatest(shown);
-                side.Set(latest ? "Run again" : "Back", null, null, false, acc, false, acc);
+                side.Set(latest ? L.T("Run again") : L.T("Back"), null, null, false, acc, false, acc);
                 side.ToolTip = null;
                 side.Enabled = true;
                 side.Tag = latest ? "again" : "back";
@@ -1001,18 +1003,18 @@ namespace Ohman {
             // running: a line and links
             if (v.Phase == BenchPhase.Waiting) {
                 Hotkey hk = StopHotkey();
-                footL.Text = !hk.IsEmpty ? hk + " in the game stops it" : "Ohman stays in the tray meanwhile";
-                Link("Cancel", delegate { B.Stop(); });
+                footL.Text = !hk.IsEmpty ? L.F("{0} in the game stops it", hk) : L.T("Ohman stays in the tray meanwhile");
+                Link(L.T("Cancel"), delegate { B.Stop(); });
             } else if (v.Phase == BenchPhase.Warming) {
-                footL.Text = v.WarmChoice == 0 ? "until temperatures settle · cap 5:00" : "counts only while the game is in front";
-                Link("Skip", delegate { B.SkipWarm(); });
-                Link("Stop", delegate { B.Stop(); });
+                footL.Text = v.WarmChoice == 0 ? L.T("until temperatures settle · cap 5:00") : L.T("counts only while the game is in front");
+                Link(L.T("Skip"), delegate { B.SkipWarm(); });
+                Link(L.T("Stop"), delegate { B.Stop(); });
             } else if (v.Phase == BenchPhase.Countdown) {
-                footL.Text = "hands on the game";
-                Link("Stop", delegate { B.Stop(); });
+                footL.Text = L.T("hands on the game");
+                Link(L.T("Stop"), delegate { B.Stop(); });
             } else {
-                footL.Text = v.Paused ? Ink.Clock(v.MeasuredSec) + " of " + Ink.Clock(v.MeasureTarget) + " · resumes in the game" : v.Frames.ToString("N0", CultureInfo.InvariantCulture) + " frames so far";
-                if (v.Phase == BenchPhase.Measuring) Link("Stop", delegate { B.Stop(); });
+                footL.Text = v.Paused ? L.F("{0} of {1} · resumes in the game", Ink.Clock(v.MeasuredSec), Ink.Clock(v.MeasureTarget)) : L.F("{0} frames so far", v.Frames.ToString("N0", CultureInfo.InvariantCulture));
+                if (v.Phase == BenchPhase.Measuring) Link(L.T("Stop"), delegate { B.Stop(); });
             }
         }
         // The footer's links, rebuilt only when the set changes: the page renders every second, and a link replaced
@@ -1048,24 +1050,24 @@ namespace Ohman {
                     Graph(col(b => b.Fps), Ui.ModeColor(r.ModeIndex), 10, Ink.F0(r.AvgFps), "", r.Low1, double.IsNaN(r.Low1) ? "—" : Ink.F0(r.Low1), "1% low",
                         double.IsNaN(r.Low01) ? "0.1% low —" : Ink.F0(r.Low01) + " 0.1% low");
                     chart.Ref = r.Low1; subAv.Foreground = Ui.Brush(Ui.ModeColor(r.ModeIndex)); break;
-                case 1: Graph(col(b => b.CpuT), Ink.Cpu, 6, Ink.F0(r.CpuTAvg), "°C", r.CpuTMax, Ink.F0(r.CpuTMax), "peak", Ink.F0(r.CpuTEnd) + " at the end"); chart.Ref = r.CpuTMax; break;
-                case 2: Graph(col(b => b.GpuT), Ink.Gpu, 6, Ink.F0(r.GpuTAvg), "°C", r.GpuTMax, Ink.F0(r.GpuTMax), "peak", Ink.F0(r.GpuTEnd) + " at the end"); chart.Ref = r.GpuTMax; break;
-                case 3: Graph(col(b => b.CpuW), Ink.Cpu, 8, Ink.F0(r.CpuWAvg), " W", double.NaN, Ink.F0(r.CpuWMax), "peak", ""); break;
-                case 4: Graph(col(b => b.GpuW), Ink.Gpu, 8, Ink.F0(r.GpuWAvg), " W", double.NaN, Ink.F0(r.GpuWMax), "peak", double.IsNaN(r.PowerLimitedPct) ? "" : "power limit " + Ink.F0(r.PowerLimitedPct) + "%"); break;
-                case 5: Graph(col(b => b.CpuMhz / 1000), Ink.Cpu, 0.4, Ink.F1(r.CpuMhzAvg / 1000), " GHz", double.NaN, Ink.F1(r.CpuMhzMax / 1000), "peak", ""); break;
+                case 1: Graph(col(b => b.CpuT), Ink.Cpu, 6, Ink.F0(r.CpuTAvg), "°C", r.CpuTMax, Ink.F0(r.CpuTMax), L.T("peak"), L.F("{0} at the end", Ink.F0(r.CpuTEnd))); chart.Ref = r.CpuTMax; break;
+                case 2: Graph(col(b => b.GpuT), Ink.Gpu, 6, Ink.F0(r.GpuTAvg), "°C", r.GpuTMax, Ink.F0(r.GpuTMax), L.T("peak"), L.F("{0} at the end", Ink.F0(r.GpuTEnd))); chart.Ref = r.GpuTMax; break;
+                case 3: Graph(col(b => b.CpuW), Ink.Cpu, 8, Ink.F0(r.CpuWAvg), " W", double.NaN, Ink.F0(r.CpuWMax), L.T("peak"), ""); break;
+                case 4: Graph(col(b => b.GpuW), Ink.Gpu, 8, Ink.F0(r.GpuWAvg), " W", double.NaN, Ink.F0(r.GpuWMax), L.T("peak"), double.IsNaN(r.PowerLimitedPct) ? "" : L.T("power limit ") + Ink.F0(r.PowerLimitedPct) + "%"); break;
+                case 5: Graph(col(b => b.CpuMhz / 1000), Ink.Cpu, 0.4, Ink.F1(r.CpuMhzAvg / 1000), " GHz", double.NaN, Ink.F1(r.CpuMhzMax / 1000), L.T("peak"), ""); break;
                 case 6: Graph(col(b => b.GpuLoad), Ink.Gpu, 10, Ink.F0(r.GpuLoadAvg), "%", double.NaN, Ink.F1(r.GpuMhzAvg / 1000), "GHz", ""); break;
                 default: {
                     var fx = RunGraph.Of(r, 7);
                     Func<double, string> fv = delegate(double lv) { double x = RunStore.FanValue(r, lv); return rpl > 0 ? Ink.K(x) : Ink.F0(x); };
                     Graph(fx.Values, Ink.Fan, fx.MinSpan, rpl > 0 ? Ink.K(RunStore.FanValue(r, Math.Max(Nz(r.Fan1Avg), Nz(r.Fan2Avg)))) : fx.Big, rpl > 0 ? "" : "%", double.NaN,
-                        fv(r.Fan1Avg), "CPU fan", fv(r.Fan2Avg) + " GPU fan");
+                        fv(r.Fan1Avg), L.T("CPU fan"), fv(r.Fan2Avg) + L.T(" GPU fan"));
                     break;
                 }
             }
             if (g0 != 0) subAv.Foreground = Ui.TextB;
             chart.Repaint();
             // frame time
-            FtLine(Ink.F1(r.FtP50) + " ms", " · p99 " + Ink.F1(r.FtP99) + " · stutter " + Ink.F1(r.StutterPct) + "%");
+            FtLine(Ink.F1(r.FtP50) + " ms", " · p99 " + Ink.F1(r.FtP99) + L.T(" · stutter ") + Ink.F1(r.StutterPct) + "%");
             Hero(Ink.F0(r.AvgFps), double.IsNaN(r.Low1) ? "—" : Ink.F0(r.Low1), double.IsNaN(r.Low01) ? "—" : Ink.F0(r.Low01), r, null, double.NaN, Ui.ModeColor(r.ModeIndex), "");
             UnderLine(g0);
             Tiles(r.CpuTAvg, r.CpuTMax, r.CpuWAvg, r.CpuMhzAvg, r.GpuTAvg, r.GpuTMax, r.GpuWAvg, r.GpuMhzAvg, r.FpsPerWatt,
@@ -1081,7 +1083,7 @@ namespace Ohman {
         void LiveBoard(BenchView v) {
             int g0 = Cur();
             chartLabel.Text = GraphNames[g0];
-            graphTag = v.Phase == BenchPhase.Warming && g0 == 1 ? "settling" : v.Phase == BenchPhase.Idle || v.Phase == BenchPhase.Fetching || v.Phase == BenchPhase.Waiting ? "live" : "";
+            graphTag = v.Phase == BenchPhase.Warming && g0 == 1 ? L.T("settling") : v.Phase == BenchPhase.Idle || v.Phase == BenchPhase.Fetching || v.Phase == BenchPhase.Waiting ? L.T("live") : "";
             chart.Marks.Clear(); chart.Ref = double.NaN; chart.Lo = chart.Hi = double.NaN; chart.Slots = 100;
             bool measuring = v.Phase == BenchPhase.Measuring || v.Phase == BenchPhase.Finishing;
             var live = v.Live ?? new BenchSample[0];
@@ -1099,10 +1101,10 @@ namespace Ohman {
                     if (measuring) {
                         var so = SoFar();
                         Graph(vals, Ui.Accent.Color, 10, so == null ? Ink.F0(v.LiveFps) : Ink.F0(so.AvgFps), "", double.NaN,
-                            so == null || double.IsNaN(so.Low1) ? "" : Ink.F0(so.Low1), so == null || double.IsNaN(so.Low1) ? "average so far" : "1% low", so == null || double.IsNaN(so.Low1) ? "" : "so far");
+                            so == null || double.IsNaN(so.Low1) ? "" : Ink.F0(so.Low1), so == null || double.IsNaN(so.Low1) ? L.T("average so far") : "1% low", so == null || double.IsNaN(so.Low1) ? "" : L.T("so far"));
                         if (so != null) chart.Ref = so.Low1;
                     } else Graph(vals, Ui.Accent.Color, 10, v.Phase == BenchPhase.Warming || v.Phase == BenchPhase.Countdown ? Ink.F0(v.LiveFps) : "--", "", double.NaN,
-                        "", v.Phase == BenchPhase.Warming || v.Phase == BenchPhase.Countdown ? "now, not counted" : "needs a game", "");
+                        "", v.Phase == BenchPhase.Warming || v.Phase == BenchPhase.Countdown ? L.T("now, not counted") : L.T("needs a game"), "");
                     subAv.Foreground = Ui.Accent;
                     break;
                 case 1:
@@ -1110,24 +1112,24 @@ namespace Ohman {
                         vals = v.WarmTemps ?? new double[0];
                         chart.Slots = Math.Max(100, vals.Length);
                         double sl = v.WarmSlope;
-                        Graph(vals, Ink.Cpu, 6, Ink.F0(lastOf(vals)), "°C", double.NaN, double.IsNaN(sl) ? "" : sl.ToString("+0.0;−0.0", CultureInfo.InvariantCulture) + "°", double.IsNaN(sl) ? "settling" : "a minute",
-                            double.IsNaN(sl) ? "" : Math.Abs(sl) < 1.0 ? "settled" : Math.Abs(sl) < 2.5 ? "nearly settled" : sl > 0 ? "still rising" : "still falling");
+                        Graph(vals, Ink.Cpu, 6, Ink.F0(lastOf(vals)), "°C", double.NaN, double.IsNaN(sl) ? "" : sl.ToString("+0.0;−0.0", CultureInfo.InvariantCulture) + "°", double.IsNaN(sl) ? L.T("settling") : L.T("a minute"),
+                            double.IsNaN(sl) ? "" : Math.Abs(sl) < 1.0 ? L.T("settled") : Math.Abs(sl) < 2.5 ? L.T("nearly settled") : sl > 0 ? L.T("still rising") : L.T("still falling"));
                     } else {
                         vals = measuring ? liveOf(b => b.CpuT) : ringOf(x => x.CpuTemp);
-                        Graph(vals, Ink.Cpu, 6, Ink.F0(lastOf(vals)), "°C", double.NaN, Ink.F0(peak(vals)), "peak", s == null || double.IsNaN(s.CpuWatts) ? "" : Ink.F0(s.CpuWatts) + " W now");
+                        Graph(vals, Ink.Cpu, 6, Ink.F0(lastOf(vals)), "°C", double.NaN, Ink.F0(peak(vals)), L.T("peak"), s == null || double.IsNaN(s.CpuWatts) ? "" : L.F("{0} W now", Ink.F0(s.CpuWatts)));
                     }
                     break;
-                case 2: vals = measuring ? liveOf(b => b.GpuT) : ringOf(x => x.GpuTemp); Graph(vals, Ink.Gpu, 6, Ink.F0(lastOf(vals)), "°C", double.NaN, Ink.F0(peak(vals)), "peak", ""); break;
-                case 3: vals = measuring ? liveOf(b => b.CpuW) : ringOf(x => x.CpuWatts); Graph(vals, Ink.Cpu, 8, Ink.F0(lastOf(vals)), " W", double.NaN, Ink.F0(peak(vals)), "peak", s == null || double.IsNaN(s.Pl1) ? "" : "limit " + Ink.F0(s.Pl1) + " W"); break;
-                case 4: vals = measuring ? liveOf(b => b.GpuW) : ringOf(x => x.GpuWatts); Graph(vals, Ink.Gpu, 8, Ink.F0(lastOf(vals)), " W", double.NaN, Ink.F0(peak(vals)), "peak", ""); break;
-                case 5: vals = measuring ? liveOf(b => b.CpuMhz / 1000) : ringOf(x => x.CpuMhz / 1000); Graph(vals, Ink.Cpu, 0.4, Ink.F1(lastOf(vals)), " GHz", double.NaN, Ink.F1(peak(vals)), "peak", ""); break;
+                case 2: vals = measuring ? liveOf(b => b.GpuT) : ringOf(x => x.GpuTemp); Graph(vals, Ink.Gpu, 6, Ink.F0(lastOf(vals)), "°C", double.NaN, Ink.F0(peak(vals)), L.T("peak"), ""); break;
+                case 3: vals = measuring ? liveOf(b => b.CpuW) : ringOf(x => x.CpuWatts); Graph(vals, Ink.Cpu, 8, Ink.F0(lastOf(vals)), " W", double.NaN, Ink.F0(peak(vals)), L.T("peak"), s == null || double.IsNaN(s.Pl1) ? "" : L.T("limit ") + Ink.F0(s.Pl1) + " W"); break;
+                case 4: vals = measuring ? liveOf(b => b.GpuW) : ringOf(x => x.GpuWatts); Graph(vals, Ink.Gpu, 8, Ink.F0(lastOf(vals)), " W", double.NaN, Ink.F0(peak(vals)), L.T("peak"), ""); break;
+                case 5: vals = measuring ? liveOf(b => b.CpuMhz / 1000) : ringOf(x => x.CpuMhz / 1000); Graph(vals, Ink.Cpu, 0.4, Ink.F1(lastOf(vals)), " GHz", double.NaN, Ink.F1(peak(vals)), L.T("peak"), ""); break;
                 case 6: vals = measuring ? liveOf(b => b.GpuLoad) : ringOf(x => x.GpuLoad); Graph(vals, Ink.Gpu, 10, Ink.F0(lastOf(vals)), "%", double.NaN, s == null ? "--" : Ink.F1(s.GpuMhz / 1000), "GHz", ""); break;
                 default: {
                     if (measuring) vals = liveOf(b => rpm(Math.Max(b.Fan1, b.Fan2)));
                     else { vals = new double[fanRing.Count]; for (int i = 0; i < fanRing.Count; i++) vals[i] = rpm(Math.Max(fanRing[i][0], fanRing[i][1])); }
                     double fa = fans == null ? double.NaN : rpm(fans[0]), f2 = fans == null ? double.NaN : rpm(fans[1]);
                     Func<double, string> fk = delegate(double x) { return rpl > 0 ? Ink.K(x) : Ink.F0(x); };
-                    Graph(vals, Ink.Fan, rpl > 0 ? 400 : 8, fk(lastOf(vals)), rpl > 0 ? "" : "%", double.NaN, fk(fa), "CPU fan", fk(f2) + " GPU fan");
+                    Graph(vals, Ink.Fan, rpl > 0 ? 400 : 8, fk(lastOf(vals)), rpl > 0 ? "" : "%", double.NaN, fk(fa), L.T("CPU fan"), fk(f2) + L.T(" GPU fan"));
                     break;
                 }
             }
@@ -1139,15 +1141,15 @@ namespace Ohman {
             if (measuring) {
                 var so = SoFar();
                 if (so == null) FtLine("", "");
-                else FtLine(Ink.F1(so.P50) + " ms", " · p99 " + Ink.F1(so.P99) + " · stutter " + Ink.F1(so.StutterPct) + "%");
+                else FtLine(Ink.F1(so.P50) + " ms", " · p99 " + Ink.F1(so.P99) + L.T(" · stutter ") + Ink.F1(so.StutterPct) + "%");
                 // under 30 frames there is no average yet: the number is the rate right now, grey like the warm-up's
                 double avg = so == null ? v.LiveFps : so.AvgFps;
                 Hero(Ink.F0(avg), so == null || double.IsNaN(so.Low1) ? "--" : Ink.F0(so.Low1), so == null || double.IsNaN(so.Low01) ? "--" : Ink.F0(so.Low01), null, LiveSetup(v),
-                    so == null ? double.NaN : avg, Ui.Accent.Color, so == null ? "counting frames" : "so far");
+                    so == null ? double.NaN : avg, Ui.Accent.Color, so == null ? L.T("counting frames") : L.T("so far"));
             } else {
                 soFar = null; soFarFt = null; soFarAt = 0;
                 FtLine("", "");
-                string note = warming ? "warming up, not counted" : v.Phase == BenchPhase.Waiting ? "waiting for a game" : "your runs show up here";
+                string note = warming ? L.T("warming up, not counted") : v.Phase == BenchPhase.Waiting ? L.T("waiting for a game") : L.T("your runs show up here");
                 Hero(warming && v.LiveFps > 0 ? Ink.F0(v.LiveFps) : "--", "--", "--", null, LiveSetup(v), double.NaN, Ui.Accent.Color, note);
             }
             heroFps.Foreground = measuring && SoFar() != null ? Ui.TextB : Ui.Sub;      // not counted yet, so not the run's number
@@ -1181,17 +1183,17 @@ namespace Ohman {
             Func<double, string> watts = delegate(double w) { return double.IsNaN(w) ? "" : Ink.F0(w) + " W"; };
             Func<string[], string> join = delegate(string[] parts) { var l = new List<string>(); foreach (string x in parts) if (!string.IsNullOrEmpty(x)) l.Add(x); return string.Join(" · ", l.ToArray()); };
             // a run says peak and watts; live says watts and clock: the same words the Home page uses, in its order
-            tCpu.Set(Ink.F0(ct), "°C", ct / 100, Ink.Cpu, 0, Ink.Cpu, run ? join(new[] { "CPU", double.IsNaN(cmax) ? "" : "peak " + Ink.F0(cmax), watts(cw) }) : join(new[] { "CPU", watts(cw), ghz(cmhz) }));
-            string g = run ? join(new[] { "GPU", double.IsNaN(gmax) ? "" : "peak " + Ink.F0(gmax), watts(gw) }) : join(new[] { "GPU", watts(gw), ghz(gmhz) });
-            tGpu.Set(Ink.F0(gt), "°C", gt / 100, Ink.Gpu, 0, Ink.Gpu, g == "GPU" ? "GPU · not read" : g);
+            tCpu.Set(Ink.F0(ct), "°C", ct / 100, Ink.Cpu, 0, Ink.Cpu, run ? join(new[] { "CPU", double.IsNaN(cmax) ? "" : L.T("peak ") + Ink.F0(cmax), watts(cw) }) : join(new[] { "CPU", watts(cw), ghz(cmhz) }));
+            string g = run ? join(new[] { "GPU", double.IsNaN(gmax) ? "" : L.T("peak ") + Ink.F0(gmax), watts(gw) }) : join(new[] { "GPU", watts(gw), ghz(gmhz) });
+            tGpu.Set(Ink.F0(gt), "°C", gt / 100, Ink.Gpu, 0, Ink.Gpu, g == "GPU" ? L.T("GPU · not read") : g);
             double total = double.IsNaN(cw) ? gw : double.IsNaN(gw) ? cw : cw + gw;
             double scale = Math.Max(150, double.IsNaN(total) ? 0 : total * 1.15);
             tPow.Set(Ink.F0(total), " W", (double.IsNaN(cw) ? 0 : cw) / scale, Ink.Cpu, (double.IsNaN(gw) ? 0 : gw) / scale, Ink.Gpu,
                 run && !double.IsNaN(fpw) ? "CPU + GPU · " + Ink.F2(fpw) + " fps/W" : "CPU " + Ink.F0(cw) + " + GPU " + Ink.F0(gw));
             double top = Math.Max(fan1, fan2);       // a run passes its averages unrounded, so the tile and the card agree
             if (rpl > 0) tFan.Set(top < 0 ? "--" : (top * rpl).ToString("0", CultureInfo.InvariantCulture), " rpm", top < 0 ? 0 : top / (double)Math.Max(1, ceil), Ink.Fan, 0, Ink.Fan,
-                "Fans · of " + (ceil * rpl).ToString(CultureInfo.InvariantCulture) + " rpm");
-            else tFan.Set(top < 0 ? "--" : Ink.F0(100.0 * top / Math.Max(1, ceil)), "%", top < 0 ? 0 : top / (double)Math.Max(1, ceil), Ink.Fan, 0, Ink.Fan, "Fans · of top speed");
+                L.T("Fans · of ") + (ceil * rpl).ToString(CultureInfo.InvariantCulture) + " rpm");
+            else tFan.Set(top < 0 ? "--" : Ink.F0(100.0 * top / Math.Max(1, ceil)), "%", top < 0 ? 0 : top / (double)Math.Max(1, ceil), Ink.Fan, 0, Ink.Fan, L.T("Fans · of top speed"));
         }
 
         // ---------- the Runs view ----------
@@ -1199,7 +1201,7 @@ namespace Ohman {
             var all = Runs();
             var gamesSeen = new List<string>();
             foreach (var r in all) if (!gamesSeen.Contains(r.Game)) gamesSeen.Add(r.Game);
-            runsTotal.Text = all.Count + (all.Count == 1 ? " run" : " runs") + " · " + gamesSeen.Count + (gamesSeen.Count == 1 ? " game" : " games");
+            runsTotal.Text = L.IsZh ? all.Count + " 次测试 · " + gamesSeen.Count + " 款游戏" : all.Count + (all.Count == 1 ? " run" : " runs") + " · " + gamesSeen.Count + (gamesSeen.Count == 1 ? " game" : " games");
             if (runsGame == null || !gamesSeen.Contains(runsGame)) runsGame = gamesSeen.Count > 0 ? gamesSeen[0] : null;
             gameLinks.Children.Clear();
             foreach (string g in gamesSeen) {
@@ -1215,9 +1217,9 @@ namespace Ohman {
             if (mine.Count == 0) { bestBig.Text = lastBig.Text = "--"; bestSub.Text = lastSub.Text = ""; runRows.Children.Clear(); runBars.Set(new List<BenchRun>()); return; }
             BenchRun best = mine[0]; foreach (var r in mine) if (r.AvgFps > best.AvgFps) best = r;
             BenchRun last = mine[0];
-            SetBig(bestBig, bestSub, best, "Best", " · " + best.Day, null);
+            SetBig(bestBig, bestSub, best, L.T("Best"), " · " + best.Day, null);
             var prev = Previous(last);
-            SetBig(lastBig, lastSub, last, "Last", "", prev == null ? null : (double?)(last.AvgFps - prev.AvgFps));
+            SetBig(lastBig, lastSub, last, L.T("Last"), "", prev == null ? null : (double?)(last.AvgFps - prev.AvgFps));
             runBars.Set(mine);
             runRows.Children.Clear();
             foreach (var r in mine) runRows.Children.Add(Row(r));   // the list scrolls
@@ -1261,23 +1263,23 @@ namespace Ohman {
             g.Children.Add(nums); g.Children.Add(mid); g.Children.Add(d);
             // Delete (#85): a bin on hover where the delta sits; one click asks, the second deletes. No dialog over a game.
             var binIcon = new WPath { Data = Ink.Geo(IcoTrash), Stroke = Ui.Foot, StrokeThickness = 1.6, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round, Width = 14, Height = 14, Stretch = Stretch.Uniform };
-            var binAsk = Ink.Mono(11, Ui.Brush(Ink.WarnText)); binAsk.Text = "delete"; binAsk.Visibility = Visibility.Collapsed;
+            var binAsk = Ink.Mono(11, Ui.Brush(Ink.WarnText)); binAsk.Text = L.T("delete"); binAsk.Visibility = Visibility.Collapsed;
             var binBox = new Grid(); binBox.Children.Add(binIcon); binBox.Children.Add(binAsk);
-            var bin = new Border { Child = binBox, Background = Brushes.Transparent, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Padding = new Thickness(6, 8, 0, 8), Visibility = Visibility.Collapsed, ToolTip = "Delete this run" };
+            var bin = new Border { Child = binBox, Background = Brushes.Transparent, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Padding = new Thickness(6, 8, 0, 8), Visibility = Visibility.Collapsed, ToolTip = L.T("Delete this run") };
             bool armed = false;
             int armedAt = 0;
             bin.MouseLeftButtonUp += delegate(object o, MouseButtonEventArgs e) {
                 e.Handled = true;                               // the row under it would open the run
-                if (!armed) { armed = true; armedAt = Environment.TickCount; binIcon.Visibility = Visibility.Collapsed; binAsk.Visibility = Visibility.Visible; bin.ToolTip = "Click again to delete"; return; }
+                if (!armed) { armed = true; armedAt = Environment.TickCount; binIcon.Visibility = Visibility.Collapsed; binAsk.Visibility = Visibility.Visible; bin.ToolTip = L.T("Click again to delete"); return; }
                 if (unchecked(Environment.TickCount - armedAt) < 500) return;   // a double-click is one click, not the answer to the ask
                 var h = Toast;
                 if (RunStore.Delete(r)) {
                     if (shown != null && shown.Id == r.Id) shown = null;
                     if (lastRun != null && lastRun.Id == r.Id) lastRun = null;
                     runs = null;
-                    if (h != null) h("Run deleted", false);
+                    if (h != null) h(L.T("Run deleted"), false);
                 }
-                else if (h != null) h("Could not delete this run", true);
+                else if (h != null) h(L.T("Could not delete this run"), true);
                 Render();
             };
             Grid.SetColumn(bin, 1); Grid.SetColumnSpan(bin, 2); g.Children.Add(bin);   // "delete" is wider than the delta column
@@ -1436,7 +1438,8 @@ namespace Ohman {
     /// the number not mean what it seems to. Never the user's or the PC's name. Three layouts: Summary (the numbers
     /// and one graph, 1080 x 1350), Graphs (all eight, 1080 x 1350) and Square (1080 x 1080).</summary>
     static class Card {
-        public static readonly string[] Layouts = { "Summary", "Graphs", "Square" };
+        static readonly string[] LayoutsEn = { "Summary", "Graphs", "Square" }, LayoutsZh = { "摘要", "全图表", "方形" };
+        public static string[] Layouts { get { return L.Pick(LayoutsEn, LayoutsZh); } }
         public static Size SizeOf(int layout) { return layout == 2 ? new Size(1080, 1080) : new Size(1080, 1350); }
         static readonly Brush Bg = Ui.Brush("#0F0D0B"), Panel = Ui.Brush("#161311"), Text = Ui.Brush("#EDEAE8"), Sub = Ui.Brush("#96918D"), Dim = Ui.Brush("#A8A3A0"), Line = Ui.Brush("#2C2825");
 
@@ -1466,19 +1469,19 @@ namespace Ohman {
             var acc = Ui.Brush(Ui.ModeColor(r.ModeIndex));
             Top(dock, Header(r, prev, 72, 26, true));
             var nums = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 40, 0, 0) };
-            nums.Children.Add(Big(Ink.F0(r.AvgFps), 232, Text, "AVERAGE FPS"));
+            nums.Children.Add(Big(Ink.F0(r.AvgFps), 232, Text, L.T("AVERAGE FPS")));
             nums.Children.Add(Big(double.IsNaN(r.Low1) ? "—" : Ink.F0(r.Low1), 108, acc, "1% LOW"));
             nums.Children.Add(Big(double.IsNaN(r.Low01) ? "—" : Ink.F0(r.Low01), 108, Dim, "0.1% LOW"));
             Top(dock, nums);
             Top(dock, ChartPanel(r, RunGraph.Of(r, graph), 196, true, new Thickness(0, 40, 0, 0)));
             var grid = new System.Windows.Controls.Primitives.UniformGrid { Columns = 3, Margin = new Thickness(0, 40, 0, 0) };
-            grid.Children.Add(Pair(Ink.F0(r.CpuTAvg), "°", double.IsNaN(r.CpuTMax) ? "" : "peak " + Ink.F0(r.CpuTMax) + "°", "CPU temperature"));
-            grid.Children.Add(Pair(Ink.F0(r.GpuTAvg), "°", double.IsNaN(r.GpuTMax) ? "" : "peak " + Ink.F0(r.GpuTMax) + "°", "GPU temperature"));
-            grid.Children.Add(Pair(Ink.F0(r.TotalW), " W", "", "CPU + GPU power"));
-            grid.Children.Add(Pair(Ink.F2(r.FpsPerWatt), "", "", "Frames per watt"));
-            grid.Children.Add(Pair(Ink.F1(r.StutterPct), "%", "", "Time in stutters"));
+            grid.Children.Add(Pair(Ink.F0(r.CpuTAvg), "°", double.IsNaN(r.CpuTMax) ? "" : L.T("peak ") + Ink.F0(r.CpuTMax) + "°", L.T("CPU temperature")));
+            grid.Children.Add(Pair(Ink.F0(r.GpuTAvg), "°", double.IsNaN(r.GpuTMax) ? "" : L.T("peak ") + Ink.F0(r.GpuTMax) + "°", L.T("GPU temperature")));
+            grid.Children.Add(Pair(Ink.F0(r.TotalW), " W", "", L.T("CPU + GPU power")));
+            grid.Children.Add(Pair(Ink.F2(r.FpsPerWatt), "", "", L.T("Frames per watt")));
+            grid.Children.Add(Pair(Ink.F1(r.StutterPct), "%", "", L.T("Time in stutters")));
             var fans = RunGraph.Of(r, 7);
-            grid.Children.Add(Pair(fans.Big, fans.Unit == "%" ? "%" : " rpm", "", "Fans, average"));
+            grid.Children.Add(Pair(fans.Big, fans.Unit == "%" ? "%" : " rpm", "", L.T("Fans, average")));
             Top(dock, grid);
             dock.Children.Add(Footer(r, false));
         }
@@ -1496,7 +1499,7 @@ namespace Ohman {
                 if (i < 4) grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(14) });
             }
             // FPS: the graph that matters, larger, built like the others so the type is the same everywhere
-            var fp = Mini(RunGraph.Of(r, 0), "1% low " + (double.IsNaN(r.Low1) ? "—" : Ink.F0(r.Low1)) + " · 0.1% low " + (double.IsNaN(r.Low01) ? "—" : Ink.F0(r.Low01)) + " · stutter " + Ink.F1(r.StutterPct) + "%", true);
+            var fp = Mini(RunGraph.Of(r, 0), "1% low " + (double.IsNaN(r.Low1) ? "—" : Ink.F0(r.Low1)) + " · 0.1% low " + (double.IsNaN(r.Low01) ? "—" : Ink.F0(r.Low01)) + L.T(" · stutter ") + Ink.F1(r.StutterPct) + "%", true);
             Grid.SetColumnSpan(fp, 3); grid.Children.Add(fp);
             // the rest, small: CPU down the left, GPU down the right, the fans across the bottom
             for (int g = 1; g < 8; g++) {
@@ -1530,7 +1533,7 @@ namespace Ohman {
             var acc = Ui.Brush(Ui.ModeColor(r.ModeIndex));
             Top(dock, Header(r, prev, 64, 24, false));
             var nums = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 36, 0, 0) };
-            nums.Children.Add(Big(Ink.F0(r.AvgFps), 220, Text, "AVERAGE FPS"));
+            nums.Children.Add(Big(Ink.F0(r.AvgFps), 220, Text, L.T("AVERAGE FPS")));
             nums.Children.Add(Big(double.IsNaN(r.Low1) ? "—" : Ink.F0(r.Low1), 120, acc, "1% LOW"));
             Top(dock, nums);
             var foot = Footer(r, false);
@@ -1547,7 +1550,7 @@ namespace Ohman {
             var hl = new StackPanel();
             var modeLine = new StackPanel { Orientation = Orientation.Horizontal };
             modeLine.Children.Add(Diamond(14, acc, 12));
-            modeLine.Children.Add(T(Engine.ModeNames[r.ModeIndex] + " mode" + (chips ? "" : " · " + r.Local.ToString("d MMM yyyy", CultureInfo.InvariantCulture)), 22, Sub, false));
+            modeLine.Children.Add(T(L.T(Engine.ModeNames[r.ModeIndex]) + L.T(" mode") + (chips ? "" : " · " + r.Local.ToString(L.T("d MMM yyyy"), CultureInfo.InvariantCulture)), 22, Sub, false));
             hl.Children.Add(modeLine);
             var game = T(r.Game, gameSize, Text, true); game.Margin = new Thickness(0, 8, 0, 0); game.TextTrimming = TextTrimming.CharacterEllipsis; game.MaxWidth = 760; game.HorizontalAlignment = HorizontalAlignment.Left;
             hl.Children.Add(game);
@@ -1559,10 +1562,10 @@ namespace Ohman {
             if (setup.Count > 0) hl.Children.Add(st);
             if (chips) {
                 var c = new WrapPanel { Margin = new Thickness(0, 16, 0, 0) };
-                c.Children.Add(Chip(r.Local.ToString("d MMM yyyy", CultureInfo.InvariantCulture), Dim));
+                c.Children.Add(Chip(r.Local.ToString(L.T("d MMM yyyy"), CultureInfo.InvariantCulture), Dim));
                 if (prev != null) {
                     double d = r.AvgFps - prev.AvgFps;
-                    c.Children.Add(Chip(Ink.Delta(d) + " fps vs " + prev.Day, Ui.Brush(Ink.DeltaColor(d))));
+                    c.Children.Add(Chip(Ink.Delta(d) + L.T(" fps vs ") + prev.Day, Ui.Brush(Ink.DeltaColor(d))));
                 }
                 foreach (string f in r.Flags) c.Children.Add(Chip(f, Ui.Brush(Ink.WarnText)));
                 hl.Children.Add(c);
@@ -1580,7 +1583,7 @@ namespace Ohman {
             var panel = new Border { Background = Panel, CornerRadius = new CornerRadius(20), Padding = new Thickness(32, 26, 32, 26), Margin = margin };
             var dp = new DockPanel();
             var ph = new Grid();
-            string over = x.Name + " over " + Ink.Clock(r.MeasuredSec) + " measured" + (r.WarmSec >= 1 ? ", after " + Ink.Clock(r.WarmSec) + " warm-up" : "");
+            string over = r.WarmSec >= 1 ? L.F("{0} · {1} measured (after {2} warm-up)", x.Name, Ink.Clock(r.MeasuredSec), Ink.Clock(r.WarmSec)) : L.F("{0} · {1} measured", x.Name, Ink.Clock(r.MeasuredSec));
             ph.Children.Add(T(over, 22, Text, false));
             var right = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
             if (x.Name == "FPS") {
@@ -1589,7 +1592,7 @@ namespace Ohman {
                 right.Children.Add(new Line { X1 = 0, Y1 = 1.5, X2 = 20, Y2 = 1.5, Stroke = Sub, StrokeThickness = 3, StrokeDashArray = new DoubleCollection { 1.2, 1.2 }, Width = 20, Height = 3, Margin = new Thickness(22, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center });
                 right.Children.Add(T("1% low", 18, Sub, false));
             } else {
-                var t = M("avg " + x.Big + x.Unit.Trim() + (x.Peak.Length > 0 ? " · " + x.Peak : ""), 18, Sub);
+                var t = M(L.T("avg ") + x.Big + x.Unit.Trim() + (x.Peak.Length > 0 ? " · " + x.Peak : ""), 18, Sub);
                 t.VerticalAlignment = VerticalAlignment.Center;
                 right.Children.Add(t);
             }
@@ -1607,10 +1610,10 @@ namespace Ohman {
             var fb = new Border { BorderBrush = Line, BorderThickness = new Thickness(0, 1.5, 0, 0), Padding = new Thickness(0, 24, 0, 0), Child = foot, VerticalAlignment = VerticalAlignment.Bottom };
             var fl = new StackPanel();
             var m1 = new List<string>(); foreach (string s in new[] { r.Model, r.Gpu, r.Cpu }) if (!string.IsNullOrEmpty(s)) m1.Add(s);
-            var m2 = new List<string> { r.OnAc ? "AC" : "battery" };
-            if (span) m2.Add(Ink.Clock(r.MeasuredSec) + " measured");
-            if (r.GpuDriver.Length > 0) m2.Add("driver " + r.GpuDriver);
-            m2.Add(r.Frames.ToString("N0", CultureInfo.InvariantCulture) + " frames");
+            var m2 = new List<string> { r.OnAc ? L.T("AC") : L.T("battery") };
+            if (span) m2.Add(Ink.Clock(r.MeasuredSec) + L.T(" measured"));
+            if (r.GpuDriver.Length > 0) m2.Add(L.T("driver ") + r.GpuDriver);
+            m2.Add(r.Frames.ToString("N0", CultureInfo.InvariantCulture) + L.T(" frames"));
             m2.Add("Ohman " + r.App);
             var a1 = M(string.Join(" · ", m1.ToArray()), 17, Sub); a1.TextTrimming = TextTrimming.CharacterEllipsis; a1.MaxWidth = 700; a1.HorizontalAlignment = HorizontalAlignment.Left;
             var a2 = M(string.Join(" · ", m2.ToArray()), 17, Sub); a2.Margin = new Thickness(0, 8, 0, 0); a2.TextTrimming = TextTrimming.CharacterEllipsis; a2.MaxWidth = 700; a2.HorizontalAlignment = HorizontalAlignment.Left;
