@@ -247,8 +247,14 @@ namespace Ohman {
             r.Temps(80, 70, 46); r.Tick('f', 5); r.Tick('f', 5);
             r.Step("curve floor 30"); e.SetCurveFloor(30); r.State();
 
-            r.Step("thermal guard");
-            r.Temps(97, 85, 50); r.Tick('g', 10); r.Tick('g', 10); r.State();
+            r.Step("thermal guard: fans already near max, CPU at its limit for a minute: nothing to add");
+            e.SetFan(FanMode.Manual, e.P.Curve.Ceiling, e.P.Curve.Ceiling, false);
+            r.Temps(99, 85, 50); for (int i = 0; i < 7; i++) r.Tick('g', 10);
+            r.State();
+            r.Step("thermal guard: a quiet level, CPU at its limit for a minute");
+            e.SetFan(FanMode.Manual, 30, 30, false);
+            for (int i = 0; i < 7; i++) r.Tick('g', 10);
+            r.State();
             r.Tick('f', 5); r.Tick('h', 5);
             r.Step("fan: manual while the guard holds"); e.SetFan(FanMode.Manual, 28, 28, false); r.State();
             r.Temps(60, 55, 44);
@@ -256,7 +262,8 @@ namespace Ohman {
             r.State();
 
             r.Step("guard holding a level instead of max"); e.SetGuardLimits(e.GuardCpuHot, e.GuardChassisHot, 40, e.GuardHoldSeconds);
-            r.Temps(97, 85, 50); r.Tick('g', 10); r.Tick('g', 10); r.State();
+            r.Temps(99, 85, 50); for (int i = 0; i < 7; i++) r.Tick('g', 10);
+            r.State();
             r.Step("guard switched off while engaged"); e.SetGuard(false); r.State();
             e.SetGuard(true);
 

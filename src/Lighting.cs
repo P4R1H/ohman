@@ -98,6 +98,11 @@ namespace Ohman {
 
         BiosLighting(int kbdType, LightKind k, int z) { KbdType = kbdType; kind = k; zones = z; }
 
+        /// <summary>The colour-table slot of each of Ohman's zones on this board, or null when slot i is zone i
+        /// (Platforms.ZoneSlots). Only a four-zone table is reordered.</summary>
+        public int[] Slots;
+        int SlotOf(int zone) { return Slots != null && zones == 4 && Slots.Length == 4 && zone < 4 ? Slots[zone] : zone; }
+
         /// <summary>Asks the firmware what keyboard this is. Read-only. Null when there is nothing to control.</summary>
         public static BiosLighting Detect() {
             // There are two independent questions here and we used to ask only one of them.
@@ -183,7 +188,7 @@ namespace Ohman {
         public Rgb[] GetColors() {
             var d = Table();
             var c = new Rgb[zones];
-            for (int i = 0; i < zones; i++) c[i] = new Rgb(d[COLOR_OFFSET + 3 * i], d[COLOR_OFFSET + 3 * i + 1], d[COLOR_OFFSET + 3 * i + 2]);
+            for (int i = 0; i < zones; i++) { int t = SlotOf(i); c[i] = new Rgb(d[COLOR_OFFSET + 3 * t], d[COLOR_OFFSET + 3 * t + 1], d[COLOR_OFFSET + 3 * t + 2]); }
             return c;
         }
 
@@ -191,7 +196,7 @@ namespace Ohman {
             var d = Table();                                     // read-modify-write, exactly as OGH does; bytes 0..24 are left alone
             var buf = new byte[128];
             Array.Copy(d, buf, Math.Min(d.Length, 128));
-            for (int i = 0; i < zones && i < c.Length; i++) { buf[COLOR_OFFSET + 3 * i] = c[i].R; buf[COLOR_OFFSET + 3 * i + 1] = c[i].G; buf[COLOR_OFFSET + 3 * i + 2] = c[i].B; }
+            for (int i = 0; i < zones && i < c.Length; i++) { int t = SlotOf(i); buf[COLOR_OFFSET + 3 * t] = c[i].R; buf[COLOR_OFFSET + 3 * t + 1] = c[i].G; buf[COLOR_OFFSET + 3 * t + 2] = c[i].B; }
             Bios.Call(CMD, OP_COLOR_SET, buf, 4);
         }
 

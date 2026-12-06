@@ -58,6 +58,12 @@ namespace Ohman {
         int zoneFirst;
         bool zoneMoved;
         double zoneBusy;
+        // Seconds of CPU load spent with the zone under 40 C. A zone that never moves is caught by zoneBusy; one that
+        // drifts a degree is not, and an 8C78 without the driver read 28 C from a zone like that while HWiNFO had the
+        // cores at 84 (#174), so its fans followed the curve's idle end through a full load. No laptop CPU is under
+        // 40 C after two minutes of real work. Once proven, it stays out until Ohman restarts.
+        double zoneColdBusy;
+        const double ZoneColdSeconds = 120;
         DateTime zoneTick = DateTime.MinValue;
 
         // what was found at start
@@ -282,9 +288,13 @@ namespace Ohman {
                     else if (s.AcpiDeciKelvin != zoneFirst) zoneMoved = true;
                     s.AcpiMoved = zoneMoved;
                     s.AcpiDead = !zoneMoved && s.AcpiDeciKelvin < ZoneColdBelow && (zoneBusy >= ZoneBusySeconds || s.AcpiDeciKelvin == DeadZoneHint);
+                    // Before it is proven, a warm reading starts the count again. After, it stays out for the session: a
+                    // board sensor warms past 40 over a long game while the CPU is at 90, and that is not the CPU either.
+                    if (s.AcpiDeciKelvin >= ZoneColdBelow && zoneColdBusy < ZoneColdSeconds) zoneColdBusy = 0;
+                    s.AcpiCold = !s.AcpiDead && zoneColdBusy >= ZoneColdSeconds;
                 }
                 s.CpuFromDriver = !double.IsNaN(die);
-                s.CpuTempNow = s.CpuFromDriver ? die : s.AcpiDead ? double.NaN : s.AcpiTemp;
+                s.CpuTempNow = s.CpuFromDriver ? die : s.AcpiDead || s.AcpiCold ? double.NaN : s.AcpiTemp;
                 if (s.CpuFromDriver != tempFromDriver) { tempFromDriver = s.CpuFromDriver; recentCount = 0; }
                 s.CpuTemp = Steady(s.CpuTempNow);
                 if (!disagreementLogged && s.CpuFromDriver && !double.IsNaN(s.AcpiTemp) && Math.Abs(s.CpuTemp - s.AcpiTemp) > 15) {
@@ -295,6 +305,8 @@ namespace Ohman {
                 DateTime tickAt = DateTime.UtcNow;
                 if (!zoneMoved && zoneFirst != 0 && zoneTick != DateTime.MinValue && s.CpuLoad >= ZoneBusyLoad)
                     zoneBusy += Math.Min(10, (tickAt - zoneTick).TotalSeconds);
+                if (zoneFirst != 0 && zoneTick != DateTime.MinValue && s.CpuLoad >= ZoneBusyLoad && s.AcpiDeciKelvin > 0 && s.AcpiDeciKelvin < ZoneColdBelow)
+                    zoneColdBusy += Math.Min(10, (tickAt - zoneTick).TotalSeconds);
                 zoneTick = tickAt;
                 s.CpuMhz = !double.IsNaN(driverMhz) ? driverMhz : CpuMhz();
                 try {

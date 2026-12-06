@@ -528,9 +528,8 @@ namespace Ohman {
             Choose(chipCpu, iCpu - 2, "settings: guard CPU limit");
             Check(Until(delegate { return E.GuardCpuHot == cpu0 - 2; }), "settings: the guard's CPU limit is " + (cpu0 - 2) + "° in the engine");
             Settle(250);
-            Check(Txt(G<TextBlock>("txtGuardNote")).EndsWith("above " + (cpu0 - 2) + "° CPU") && Txt(G<TextBlock>("txtGuardRelease")).Contains("under " + E.GuardCpuSafe + "°"), "settings: the sentences that quote the limit follow (\"" + Txt(G<TextBlock>("txtGuardRelease")) + "\")");
-            Choose(chipCh, iCh + 1, "settings: guard chassis limit");
-            Check(Until(delegate { return E.GuardChassisHot == ch0 + 1; }), "settings: the guard's chassis limit is " + (ch0 + 1) + "°");
+            Check(Txt(G<TextBlock>("txtGuardNote")).EndsWith("above " + (cpu0 - 2) + "° for a minute") && Txt(G<TextBlock>("txtGuardRelease")).Contains("under " + E.GuardCpuSafe + "°"), "settings: the sentences that quote the limit follow (\"" + Txt(G<TextBlock>("txtGuardRelease")) + "\")");
+            Check(!G<WrapPanel>("guardLine").Children.Contains(chipCh), "settings: the guard sentence has no chassis limit (the chassis is not a trigger)");
             Choose(chipFans, iFans == 0 ? 1 : 0, "settings: guard fan level");
             int[] levels = G<int[]>("guardLevels");
             Check(Until(delegate { return E.GuardLevel == levels[iFans == 0 ? 1 : 0]; }), "settings: the guard's fan level is " + levels[iFans == 0 ? 1 : 0]);
@@ -540,7 +539,6 @@ namespace Ohman {
             Settle(250);
             Check(StateText.Contains("GuardCpu=" + (cpu0 - 2)), "settings: the rule is in the settings file");
             Choose(chipCpu, iCpu, "settings: guard CPU limit back");
-            Choose(chipCh, iCh, "settings: guard chassis limit back");
             Choose(chipFans, iFans, "settings: guard fan level back");
             Choose(chipHold, iHold, "settings: guard hold time back");
             Check(Until(delegate { return E.GuardCpuHot == cpu0 && E.GuardChassisHot == ch0 && E.GuardLevel == lvl0 && E.GuardHoldSeconds == hold0; }), "settings: the rule is as it was");

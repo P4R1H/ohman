@@ -348,7 +348,7 @@ After changing `install.sh` or `uninstall.sh`, run them for real without root an
 machine:
 
 ```
-linux/packaging/test-real.sh ohman-1.4.2-linux-x64      # an unpacked release
+linux/packaging/test-real.sh ohman-1.4.3-linux-x64      # an unpacked release
 ```
 
 It runs both scripts in their real mode inside a user namespace, with stand-ins for `dkms`, `systemctl`,

@@ -872,12 +872,12 @@ namespace Ohman {
             var g = E.P.Guard;
             SyncGuardLine();
             txtMaxCoolSub.Text = "Below " + g.MaxFanCoolBelow + "° for " + (g.MaxFanCoolSeconds / 60) + " minutes";
-            txtGuardNote.Text = Program.DisplayName + " forces " + (E.GuardLevel > 0 ? "at least " + E.Rpm(E.GuardLevel) : "max fan") + " above " + E.GuardCpuHot + "° CPU";
+            txtGuardNote.Text = Program.DisplayName + " forces " + (E.GuardLevel > 0 ? "at least " + E.Rpm(E.GuardLevel) : "max fan") + " when the CPU stays above " + E.GuardCpuHot + "° for a minute";
         }
         /// <summary>Switching the safety net off is the one thing in here that asks twice, wherever it is switched off from.</summary>
         bool ConfirmGuardOff() {
             return MessageBox.Show(IsVisible ? (Window)this : null,
-                "Turn the thermal guard off?\n\nThe guard forces both fans to maximum when the CPU passes " + E.P.Guard.CpuHot + "°, the chassis sensor passes " + E.P.Guard.ChassisHot + "°, or the fans read stalled while the machine is warm. With it off, nothing in " + Program.DisplayName + " will step in.\n\nTurn it off?",
+                "Turn the thermal guard off?\n\nThe guard forces both fans to maximum when the CPU stays above " + E.GuardCpuHot + "° for a minute while the fans are quiet, or the fans read stalled while the machine is warm. With it off, nothing in " + Program.DisplayName + " will step in.\n\nTurn it off?",
                 Program.DisplayName, MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
         }
         void BuildIcons() {
@@ -2172,7 +2172,7 @@ namespace Ohman {
             txtFoot.Foreground = Ui.Foot;
             if (E.Hw.IsDemo && screenshotPath == null) { dotHb.Fill = Ui.Brush(Ui.Warn); txtFoot.Text = "Demo · run as administrator"; return; }
             if (!E.BiosOk) { dotHb.Fill = Ui.Brush(Ui.Danger); txtFoot.Text = "Firmware unavailable"; return; }
-            if (E.GuardActive) { dotHb.Fill = Ui.Brush(Ui.Danger); txtFoot.Foreground = Ui.Brush(Ui.Danger); txtFoot.Text = "Thermal guard · ambient " + E.GuardChassis + "°"; return; }
+            if (E.GuardActive) { dotHb.Fill = Ui.Brush(Ui.Danger); txtFoot.Foreground = Ui.Brush(Ui.Danger); txtFoot.Text = "Thermal guard · CPU " + (double.IsNaN(E.CpuTemp) ? "?" : E.CpuTemp.ToString("0")) + "°"; return; }
             double age = (DateTime.Now - E.LastHeartbeat).TotalSeconds;
             bool fresh = E.LastHeartbeat != DateTime.MinValue && age < E.S.HeartbeatSec * 2.5;
             dotHb.Fill = Ui.Brush(fresh ? Ui.Ok : Ui.Warn);
@@ -2523,7 +2523,7 @@ namespace Ohman {
             holdChoices = holdList.ToArray();
             var holds = new string[holdChoices.Length];
             for (int i = 0; i < holds.Length; i++) holds[i] = HoldText(holdChoices[i]);
-            chipHold = new ValueLink { Items = holds, ToolTip = "How long it holds on after both readings are back under" };
+            chipHold = new ValueLink { Items = holds, ToolTip = "How long it holds on after the CPU is back under" };
             foreach (ValueLink v in new[] { chipCpu, chipChassis, chipFans, chipHold }) v.Editable = guardOpen;
             Action changed = delegate { if (syncing) return; guardDebounce.Stop(); guardDebounce.Start(); };
             chipCpu.Changed += delegate { changed(); };
@@ -2533,8 +2533,7 @@ namespace Ohman {
             // Word by word, so the line runs up to the pencil before it breaks.
             foreach (string w in "When CPU".Split(' ')) guardLine.Children.Add(Word(w));
             guardLine.Children.Add(chipCpu);
-            foreach (string w in "or chassis".Split(' ')) guardLine.Children.Add(Word(w));
-            guardLine.Children.Add(chipChassis);
+            foreach (string w in "for a minute,".Split(' ')) guardLine.Children.Add(Word(w));
             foreach (string w in "turn fans".Split(' ')) guardLine.Children.Add(Word(w));
             guardLine.Children.Add(chipFans);
             guardLine.Children.Add(Word("for"));
@@ -2557,7 +2556,7 @@ namespace Ohman {
             // The time only starts once both readings are under the release points, which sit below the limits.
             // Each number named: an owner who had lowered the chassis limit could not tell that the 32° was the chassis point
             // their sensor barely reaches at idle (#127). A chassis limit not armed yet does not hold anything, so it is left out.
-            txtGuardRelease.Text = "Lets go once the CPU is under " + E.GuardCpuSafe + "°" + (E.GuardChassisArmed ? " and the chassis under " + E.GuardChassisSafe + "°" : "");
+            txtGuardRelease.Text = "Lets go once the CPU is under " + E.GuardCpuSafe + "°";
             txtGuardRelease.Visibility = guardLine.Visibility;
         }
         IntPtr Hook(IntPtr h, int msg, IntPtr wp, IntPtr lp, ref bool handled) {

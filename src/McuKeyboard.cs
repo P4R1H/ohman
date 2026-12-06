@@ -518,8 +518,12 @@ namespace Ohman {
                     try { Send(r, g, b, on); failures = 0; retryAfter = DateTime.MinValue; }
                     catch (Exception ex) {
                         failures++;
-                        if (failures == 1 || failures % 20 == 0) Log.Write("mcu keyboard: " + ex.Message + (failures > 1 ? " (" + failures + " in a row)" : ""));
-                        if (failures >= 3) retryAfter = DateTime.Now.AddSeconds(5);
+                        // A keyboard that answers EC FA refuses on purpose, and asking again every 5 s does not change
+                        // its mind: an OMEN 17 (8A1A) refused the same map page 1800 times in two and a half hours
+                        // (#161). The wait doubles from 5 s to a minute, so a keyboard that was only busy (after sleep)
+                        // is never left on the wrong colours for long, and any write that works resets it.
+                        if (failures >= 3) retryAfter = DateTime.Now.AddSeconds(Math.Min(60, 5 << Math.Min(4, failures - 3)));
+                        if (failures <= 3 || (failures & (failures - 1)) == 0) Log.Write("mcu keyboard: " + ex.Message + (failures > 1 ? " (" + failures + " in a row" + (failures >= 3 ? "; next try in " + (int)(retryAfter - DateTime.Now).TotalSeconds + " s" : "") + ")" : ""));
                     }
                 }
             }

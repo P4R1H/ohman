@@ -1128,10 +1128,11 @@ namespace Ohman {
                 S.DeadZone = 0; S.Save();
                 Log.Write("cpu temperature: the ACPI zone moved after all; it is used again");
             }
-            bool blind = s.AcpiDead && !s.CpuFromDriver;
+            bool blind = (s.AcpiDead || s.AcpiCold) && !s.CpuFromDriver;
             if (blind == CpuBlind) return;
             CpuBlind = blind;
-            Log.Write(blind ? "cpu temperature: none without the driver; the fan curve holds at least its fallback level" : "cpu temperature: available again");
+            Log.Write(blind ? "cpu temperature: " + (s.AcpiCold ? "the ACPI zone stayed under 40 C through two minutes of load (" + s.AcpiTemp.ToString("0", CultureInfo.InvariantCulture) + " C) and is not the CPU, so there is " : "")
+                + "none without the driver; the fan curve holds at least its fallback level" : "cpu temperature: available again");
             Changed();
         }
         /// <summary>The curve target, lifted to the fallback while the CPU cannot be seen.</summary>
@@ -1942,6 +1943,7 @@ namespace Ohman {
         public double CpuTempNow = double.NaN;            // the single reading behind it, for the report when somebody says it jumps
         public int GuardChassis = -1;
         DateTime guardSafeSince = DateTime.MinValue;
+        int guardCpuHotTicks;              // consecutive ten-second ticks with the CPU over its limit and the fans not near max
         int guardHotTicks;                 // consecutive ten-second ticks that have judged the machine hot
         int guardWarmTicks;
         int guardIgnoredTicks;             // and, once engaged, consecutive ticks where max fan plainly did not arrive                // and, once engaged, consecutive ticks that are not yet cool
@@ -1950,7 +1952,21 @@ namespace Ohman {
 
         /// <summary>Turning the guard off releases it at once; turning it on lets the next tick judge the machine.</summary>
         // ---------- the guard's limits: the owner's where set, the profile's otherwise ----------
-        public int GuardCpuHot { get { return S.GuardCpu > 0 ? S.GuardCpu : P.Guard.CpuHot; } }
+        public int GuardCpuHot { get { return S.GuardCpu > 0 ? S.GuardCpu : GuardCpuDefault; } }
+        /// <summary>The profile's limit, or two under the CPU's own throttle point when the driver reports a lower
+        /// one: a part that throttles at 95 never reaches 98, and the guard would never engage on it at all. Asked
+        /// at most once a minute while unknown (AMD reports none, and the driver may not be there yet).</summary>
+        public int GuardCpuDefault {
+            get {
+                if (tjMaxSeen == 0 && Cpu != null && (DateTime.UtcNow - tjMaxAsked).TotalSeconds >= 60) {
+                    tjMaxAsked = DateTime.UtcNow;
+                    try { int tj = Cpu.Poll(false).TjMax; if (tj > 0) tjMaxSeen = tj; } catch { }
+                }
+                return tjMaxSeen > 0 && tjMaxSeen - 2 < P.Guard.CpuHot ? Math.Max(P.Guard.CpuSafe + 5, tjMaxSeen - 2) : P.Guard.CpuHot;
+            }
+        }
+        int tjMaxSeen;
+        DateTime tjMaxAsked;
         public int GuardChassisHot { get { return S.GuardChassis > 0 ? S.GuardChassis : P.Guard.ChassisHot; } }
         // Release sits the same distance under the limit that the profile's does, so moving a limit moves both.
         public int GuardCpuSafe { get { return GuardCpuHot - (P.Guard.CpuHot - P.Guard.CpuSafe); } }
@@ -1960,9 +1976,9 @@ namespace Ohman {
         /// before its scale is trusted; until then the CPU and the stall test carry the guard alone.</summary>
         public bool GuardChassisArmed { get { return P.Verified || chassisScaleKnown; } }
         public int GuardLevel { get { return S.GuardLevel; } }
+        /// <summary>chassis is accepted and ignored: the chassis sensor stopped being a trigger in 1.4.3.</summary>
         public void SetGuardLimits(int cpu, int chassis, int level, int hold) {
-            S.GuardCpu = cpu == P.Guard.CpuHot ? 0 : cpu;
-            S.GuardChassis = chassis == P.Guard.ChassisHot ? 0 : chassis;
+            S.GuardCpu = cpu == GuardCpuDefault ? 0 : cpu;
             S.GuardLevel = Math.Max(0, level);
             S.GuardHold = hold == P.Guard.SafeSeconds ? 0 : hold;
             S.Save();
@@ -1998,13 +2014,13 @@ namespace Ohman {
         public void SetGuard(bool on) {
             S.Guard = on;
             S.Save();
-            if (!on && GuardActive) { GuardActive = false; guardSafeSince = DateTime.MinValue; guardStalled = false; guardIgnoredTicks = guardHotTicks = guardWarmTicks = 0; curLevel1 = curLevel2 = -1; lock (applySync) { ApplyFanCore(); lastFanWrite = Now; } Log.Write("thermal guard switched off while engaged; fans back to " + S.Fan); }
+            if (!on && GuardActive) { GuardActive = false; guardSafeSince = DateTime.MinValue; guardStalled = false; guardIgnoredTicks = guardHotTicks = guardWarmTicks = guardCpuHotTicks = 0; curLevel1 = curLevel2 = -1; lock (applySync) { ApplyFanCore(); lastFanWrite = Now; } Log.Write("thermal guard switched off while engaged; fans back to " + S.Fan); }
             Changed();
         }
         void GuardTick() {
             if (!BiosOk || Simulated || ReadOnly || stopping) return;      // read-only boards: nothing to force, the firmware's own limits apply
             if (!S.Guard) {
-                if (GuardActive) { GuardActive = false; guardSafeSince = DateTime.MinValue; guardStalled = false; guardIgnoredTicks = guardHotTicks = guardWarmTicks = 0; curLevel1 = curLevel2 = -1; lock (applySync) { if (!stopping) { ApplyFanCore(); lastFanWrite = Now; } } Changed(); }
+                if (GuardActive) { GuardActive = false; guardSafeSince = DateTime.MinValue; guardStalled = false; guardIgnoredTicks = guardHotTicks = guardWarmTicks = guardCpuHotTicks = 0; curLevel1 = curLevel2 = -1; lock (applySync) { if (!stopping) { ApplyFanCore(); lastFanWrite = Now; } } Changed(); }
                 // Still read the fans. This is the only tick that runs with the window closed, and somebody
                 // running Ohman in the tray with the guard switched off has to be able to learn a ceiling too.
                 try { int[] idle; lock (applySync) idle = Hw.GetFanLevels(); NoteFanLevels(idle); } catch { }
@@ -2022,7 +2038,11 @@ namespace Ohman {
                 // Wait until it has read cool once; until then the CPU and the stall test carry the guard on their own.
                 if (c >= 0 && c < GuardChassisSafe) chassisScaleKnown = true;
                 bool chassisUsable = GuardChassisArmed;
-                bool hot = (cpuKnown && t >= GuardCpuHot) || (chassisUsable && c >= GuardChassisHot);
+                // The CPU alone, and only when Ohman is the reason the fans are quiet: not while they are already at or
+                // near the top (Max, or a curve or Manual level within ~600 rpm of the ceiling), and not while the
+                // firmware drives them (FansByBios), whose own curve is what the laptop runs without Ohman at all.
+                bool nearMax = S.Fan == FanMode.Max || Math.Max(curLevel1, curLevel2) >= P.Curve.Ceiling - 6;
+                bool hot = cpuKnown && t >= GuardCpuHot && !nearMax && !FansByBios;
                 // Stalled means fans that are ours to drive and are not turning. While the firmware has them (FansByBios:
                 // the display is off, or Auto on battery) a zero is its own decision, the same one it makes with Ohman
                 // closed, and several firmwares idle at 0 rpm well past StallCpu. Owner of an 8E41, display off, CPU at
@@ -2033,15 +2053,19 @@ namespace Ohman {
                 // laptop, three times in one evening. Sensors hands over a median now, so this is the second
                 // layer rather than the only one. Twenty seconds costs nothing, since the chips throttle
                 // themselves long before they come to harm and the chassis this guards does not heat up in ten.
-                if (hot || stalled) guardHotTicks++; else guardHotTicks = 0;
-                if ((hot || stalled) && !GuardActive && guardHotTicks >= 2) {
+                // Stalled fans: two ticks, twenty seconds. Heat: held for CpuHotSeconds, since a CPU at its limit for a
+                // few seconds is a CPU doing its job and the firmware throttles it long before it comes to harm.
+                if (stalled) guardHotTicks++; else guardHotTicks = 0;
+                if (hot) guardCpuHotTicks++; else guardCpuHotTicks = 0;
+                bool engage = (stalled && guardHotTicks >= 2) || (hot && guardCpuHotTicks * 10 >= P.Guard.CpuHotSeconds);
+                if (engage && !GuardActive) {
                     GuardActive = true;
                     guardStalled = stalled;
                     guardSafeSince = DateTime.MinValue;
                     Log.Write("THERMAL GUARD engaged: cpu=" + (cpuKnown ? t.ToString("0") : "?") + " ambient=" + c + " fans=" + f[0] + "/" + f[1] + (stalled ? " (stalled)" : ""));
                     // "ambient", matching the Home page. Same 0x23 index 1 either way; HP's own device library calls it
                     // Ambient and Ohman called it chassis for a year, so the two lines disagreed on screen.
-                    Fire(Toast, "Thermal guard: fans to max (CPU " + (cpuKnown ? t.ToString("0") + "°" : "?") + ", ambient " + c + "°)", true);
+                    Fire(Toast, stalled ? "Thermal guard: the fans are not turning, fans to max" : "Thermal guard: CPU at " + t.ToString("0") + "° for a minute, fans to max", true);
                     lock (applySync) { if (!stopping) GuardFans(); }
                     Changed();
                 } else if (GuardActive) {
@@ -2058,7 +2082,7 @@ namespace Ohman {
                         guardStalled = true;
                         lock (applySync) { if (!stopping) GuardFans(); }
                     }
-                    bool safe = (!cpuKnown || t < GuardCpuSafe) && (!chassisUsable || c < GuardChassisSafe);
+                    bool safe = !cpuKnown || t < GuardCpuSafe;
                     // One warm sample no longer restarts the minute. A sensor sitting a degree under its own
                     // threshold crosses it now and then, and requiring sixty unbroken seconds meant the guard
                     // could hold maximum fan on a machine that had already cooled, indefinitely.
@@ -2251,6 +2275,7 @@ namespace Ohman {
                 // Not !ReadOnly (see TryLight), but not a desktop either: there is no built-in keyboard for 0x20009 to light,
                 // and on 89B5 (#83) 1.3.0 rewrote its backlight byte at start on a machine it showed as read-only.
                 Light = Hw.IsDemo ? (ILighting)new DemoLighting() : (BiosOk && !Desktop ? BiosLighting.Detect() : null);
+                { var bios = Light as BiosLighting; if (bios != null) { bios.Slots = Platforms.ZoneSlots(Board); if (bios.Slots != null) Log.Write("keyboard lighting: this board's colour table lists the zones in its own order (zones 0-3 are slots " + string.Join(",", Array.ConvertAll(bios.Slots, x => x.ToString())) + "); the colours above are in table order"); } }
                 // A keyboard the firmware describes as white-only (BiosLighting.WhiteOnly) starts hidden, once. It
                 // goes through the owner's own switch rather than around it, so Settings > Keyboard lighting
                 // controls still brings the page back and that choice then stands.
@@ -2490,9 +2515,8 @@ namespace Ohman {
             // The limits the owner set, not only the profile's: three reports of the guard holding long after a game
             // (#101, #115, #127) could not say whether a lowered limit was the reason.
             // "chassis" as the Settings panel says it; the same 0x23 reading the Home page and the engage line call ambient.
-            sb.AppendLine("guard: " + (S.Guard ? "on" : "off") + "  engages at cpu " + GuardCpuHot + " or chassis " + GuardChassisHot
-                + (S.GuardCpu > 0 || S.GuardChassis > 0 ? " (set by the owner)" : "") + ", lets go under cpu " + GuardCpuSafe + " and chassis " + GuardChassisSafe
-                + (GuardChassisArmed ? "" : " (chassis not armed yet: the cpu alone decides)")
+            sb.AppendLine("guard: " + (S.Guard ? "on" : "off") + "  engages at cpu " + GuardCpuHot + " held " + P.Guard.CpuHotSeconds + " s with the fans below near-max, or stalled fans"
+                + (S.GuardCpu > 0 ? " (cpu limit set by the owner)" : "") + ", lets go under cpu " + GuardCpuSafe
                 + " for " + GuardHoldSeconds + " s, holds " + (GuardLevel > 0 ? "level " + GuardLevel : "max") + (GuardActive ? "  ENGAGED" : ""));
             sb.AppendLine("graphics: " + (GpuMode >= 0 && GpuMode < 4 ? GpuModeNames[GpuMode] : "unknown") + " (offered mask 0x" + Info.GpuModes.ToString("X2") + ")" + (GpuModePending >= 0 ? " -> " + GpuModeNames[GpuModePending] + " after restart" : ""));
             sb.AppendLine("lighting: " + (Light == null ? (LightHidden != null ? "hidden in Settings (" + LightHidden + ")" : "none") : Light.Describe + " mode=" + S.Light + " level=" + S.LightLevel + " colours=" + S.LightColors + " windowsControl=" + WinLighting.HasControl));

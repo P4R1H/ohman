@@ -57,9 +57,16 @@ namespace Ohman {
         // Raised from 90/56 engage and 78/48 release after owners reported it firing on machines that were
         // merely working. These are a backstop for a fan that has stopped or a chassis with nowhere to put its
         // heat, not a second opinion on the firmware's own curve, which already holds the silicon well below
-        // anything dangerous. 95 is still fifteen under the TjMax every part we have seen reports.
-        public int CpuHot = 95, ChassisHot = 62;        // engage at or above either
-        public int CpuSafe = 85, ChassisSafe = 54;      // release after SafeSeconds below both
+        // anything dangerous.
+        // Raised again from 95, and held for a minute, with the chassis sensor no longer a trigger at all (1.4.3).
+        // HX parts run at 95 to 100 C under a game by design and throttle themselves there, so a guard at 95 put the
+        // fans to max on machines doing exactly what they were built to; and the 0x23 "ambient" reading means a
+        // different thing on different boards, which owners reported as the fans ramping for no reason. What is
+        // left is what Ohman itself can cause: a quiet curve under real heat, and fans that are not turning. On a
+        // part whose TjMax is under 100, the limit drops to two under it (Engine.GuardCpuDefault).
+        public int CpuHot = 98, ChassisHot = 62;        // engage: the CPU at or above CpuHot for CpuHotSeconds (ChassisHot: display only)
+        public int CpuHotSeconds = 60;
+        public int CpuSafe = 85, ChassisSafe = 54;      // release after SafeSeconds with the CPU below CpuSafe (ChassisSafe: display only)
         public int SafeSeconds = 60;
         public int StallCpu = 75, StallLevelSum = 10;   // warm, but both fans reading under ~500 rpm
         public int MaxFanCoolBelow = 60, MaxFanCoolSeconds = 120;   // when a max-fan session hands itself back
@@ -314,8 +321,19 @@ namespace Ohman {
                                                    "8E71", "8A3D", "8D41",   // #130 #126 #125
                                                    "8C40",   // #142
                                                    "8D3F", "8D24",   // #136 #149
-                                                   "8E5F" };   // #139
+                                                   "8E5F",   // #139
+                                                   "8C2F", "88F9", "8C9D", "8BAC" };   // #131 #177 #175 #172 (8BAC on Linux)
         public static bool Reported(string board) { return Families.In(OwnerReported, board); }
+
+        /// <summary>Boards whose colour table lists the four zones in another order, as their owners measured it:
+        /// for each of Ohman's zones (right, middle, left, WASD, KeyboardLayouts.Zone*), the table slot that lights
+        /// it. Everywhere else slot i is zone i, which owners on many boards have confirmed. Null: that default.</summary>
+        static readonly Dictionary<string, int[]> ZoneSlotOrder = new Dictionary<string, int[]>(StringComparer.OrdinalIgnoreCase) {
+            // OMEN 16-ap1 (Microdia keyboard, type 1). Slots 0..3 light middle, WASD, left, right, each confirmed
+            // by eye with a distinct colour per slot (#176).
+            { "8F21", new[] { 3, 0, 2, 1 } },
+        };
+        public static int[] ZoneSlots(string board) { int[] o; return board != null && ZoneSlotOrder.TryGetValue(board, out o) ? o : null; }
 
         public static string BoardOverride;         // --board: test aid
         /// <summary>DMI baseboard product id, e.g. "8C58". Empty when unavailable.</summary>

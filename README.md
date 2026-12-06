@@ -8,6 +8,8 @@
 <a href="docs/research.md"><img alt="How the firmware works" src="https://img.shields.io/badge/How%20it%20works-21262D?style=for-the-badge"></a>
 </p>
 
+<p align="center">English · <a href="README.zh-CN.md">简体中文</a></p>
+
 Don't you love paying $2,500 for a laptop and still having ads pushed down your throat by mandatory software
 with no alternative? Ohman is the alternative. Modes, fan curves, power, graphics switching, keyboard
 lighting and a game benchmark in one 1.6 MB executable, replacing OMEN Gaming Hub and OMEN Light Studio and speaking the same
@@ -29,7 +31,7 @@ firmware interface, without any ads, services, or accounts. For Windows and [Lin
 | **Live** | CPU and GPU temperature, CPU package watts, fan speeds, load, clocks, chassis sensor, battery. CPU temperature on the tray icon. |
 | **Tray** | Modes, fan mode, the backlight, refresh rate and graphics, without opening the window. |
 | **OMEN key** | Opens the panel, cycles modes, toggles max fan, or runs a command of your choice. OGH's key handler is stopped, reversibly. Shift+F11 cycles modes; Ctrl+Alt+E/B/P/M/O for the rest. |
-| **Safety** | A thermal guard forces max fan on a hot CPU, a hot chassis or stalled fans. It can be switched off, with a warning. Levels between 1 and 1800 rpm are refused, because no fan holds them; 0 is allowed, and stops them. |
+| **Safety** | A thermal guard forces max fan when the CPU stays at its limit for a minute while the fans are quiet, or when the fans stall. It can be switched off, with a warning. Levels between 1 and 1800 rpm are refused, because no fan holds them; 0 is allowed, and stops them. |
 | **Updates** | A newer build is fetched in the background and waits. Restart into it when it suits you, from Settings or the rail. Nothing is installed behind your back. |
 | **Driver** | Optional. One click in Settings installs [PawnIO](https://pawnio.eu), the signed driver FanControl and LibreHardwareMonitor use. With it Ohman reads the CPU's own die temperature, power limits and throttle reasons, and on boards whose firmware refuses fan levels it sets them through the embedded controller instead. Without it, Ohman is exactly what it was. |
 | **Extras** | Starts with Windows without a UAC prompt, Eco on battery, Windows power-mode sync, and an on-screen flash when a key changes something. |
