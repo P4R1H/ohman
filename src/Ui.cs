@@ -189,6 +189,16 @@ namespace Ohman {
         [DllImport("user32.dll")] static extern uint MapVirtualKey(uint code, uint type);
         [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
         [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h, int id);
+        [StructLayout(LayoutKind.Sequential)] struct WinRect {
+            public int Left, Top, Right, Bottom;
+            public int Width { get { return Right - Left; } }
+            public int Height { get { return Bottom - Top; } }
+        }
+        [StructLayout(LayoutKind.Sequential)] struct MonitorInfo { public int Size; public WinRect Monitor, Work; public uint Flags; }
+        const uint MONITOR_DEFAULTTONEAREST = 2;
+        [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out WinRect r);
+        [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, uint flags);
+        [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr mon, ref MonitorInfo info);
         [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
         [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr wp, IntPtr lp);
         [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int val, int size);
@@ -539,7 +549,7 @@ namespace Ohman {
             var b = nav[(int)cur];
             if (b.ActualWidth <= 0 || railCanvas.ActualWidth <= 0) return;
             Point p = b.TranslatePoint(new Point(0, 0), railCanvas);
-            if (morphing && b.Parent == navBottom) p.Y += (mt[3] - mt[1]) - rail.ActualHeight;   // bottom group: where it will be when the morph lands
+            if (morphing && b.Parent == navBottom) p.Y += morphTargetH - rail.ActualHeight;   // bottom group: where it will be when the morph lands
             if (railPill.Opacity == 0 || !animate) { railPillT.BeginAnimation(TranslateTransform.XProperty, null); railPillT.BeginAnimation(TranslateTransform.YProperty, null); railPillT.X = p.X; railPillT.Y = p.Y; railPill.Opacity = 1; return; }
             Ui.Glide(railPillT, TranslateTransform.XProperty, p.X, 360, true);
             Ui.Glide(railPillT, TranslateTransform.YProperty, p.Y, 360, true);
@@ -1315,43 +1325,93 @@ namespace Ohman {
         TimeSpan morphLast;
         long morphWall;
         double morphAge;
-        readonly double[] mx = new double[4], mv = new double[4], mt = new double[4];   // edges l, t, r, b in DIPs: position, velocity, target
+        readonly double[] mx = new double[4], mv = new double[4], mt = new double[4];   // edges l, t, r, b in physical pixels: position, velocity, target
+        double morphTargetW, morphTargetH;                                               // target logical size in DIPs (for rail pill and final Width/Height)
         readonly int[] mpx = new int[4];                                                // last device rect sent, so an unchanged frame costs nothing
+
+        Vector DpiScale() {
+            var ps = PresentationSource.FromVisual(this);
+            if (ps == null || ps.CompositionTarget == null) return new Vector(1.0, 1.0);
+            var m = ps.CompositionTarget.TransformToDevice;
+            return new Vector(m.M11 > 0 ? m.M11 : 1.0, m.M22 > 0 ? m.M22 : 1.0);
+        }
+        /// <summary>Working area of the monitor holding this window, in physical pixels.</summary>
+        WinRect CurrentWorkAreaPx(Vector dpi) {
+            if (hwnd != IntPtr.Zero) {
+                IntPtr mon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+                if (mon != IntPtr.Zero) {
+                    var mi = new MonitorInfo { Size = Marshal.SizeOf(typeof(MonitorInfo)) };
+                    if (GetMonitorInfo(mon, ref mi) && mi.Work.Width > 0 && mi.Work.Height > 0) return mi.Work;
+                }
+            }
+            var wa = SystemParameters.WorkArea;
+            return new WinRect {
+                Left = (int)Math.Round(wa.Left * dpi.X), Top = (int)Math.Round(wa.Top * dpi.Y),
+                Right = (int)Math.Round(wa.Right * dpi.X), Bottom = (int)Math.Round(wa.Bottom * dpi.Y)
+            };
+        }
+        double CurrentWorkHeightDip() {
+            Vector dpi = DpiScale();
+            return CurrentWorkAreaPx(dpi).Height / dpi.Y;
+        }
+        static WinRect ClampToWorkArea(WinRect current, WinRect workArea, int width, int height, int padX, int padY) {
+            int left = current.Left, top = current.Top;
+            if (left + width > workArea.Right - padX) left = Math.Max(workArea.Left + padX, workArea.Right - padX - width);
+            if (top + height > workArea.Bottom - padY) top = Math.Max(workArea.Top + padY, workArea.Bottom - padY - height);
+            return new WinRect { Left = left, Top = top, Right = left + width, Bottom = top + height };
+        }
+        static bool WithinPx(WinRect a, WinRect b, int tolerance) {
+            return Math.Abs(a.Left - b.Left) <= tolerance && Math.Abs(a.Top - b.Top) <= tolerance
+                && Math.Abs(a.Width - b.Width) <= tolerance && Math.Abs(a.Height - b.Height) <= tolerance;
+        }
+        static bool SameMorphTarget(double[] target, WinRect next) {
+            return Math.Abs(target[0] - next.Left) < 0.5 && Math.Abs(target[1] - next.Top) < 0.5
+                && Math.Abs(target[2] - next.Right) < 0.5 && Math.Abs(target[3] - next.Bottom) < 0.5;
+        }
 
         void Morph(bool animate) {
             if (pageHost == null || dragging) return;
-            double w = RailW + pageHost.Width, natural = NaturalHeight();
+            double widthDip = RailW + pageHost.Width, natural = NaturalHeight();
             if (natural < 100) return;
-            var wa = SystemParameters.WorkArea;
-            double h = Math.Min(Math.Ceiling(natural), Math.Max(360, wa.Height - 24));
-            double l = Left, t = Top;
-            bool move = IsVisible && screenshotPath == null && !double.IsNaN(l) && !double.IsNaN(t) && l > -30000;
-            if (move) {
-                if (l + w > wa.Right - 6) l = Math.Max(wa.Left + 6, wa.Right - 6 - w);
-                if (t + h > wa.Bottom - 6) t = Math.Max(wa.Top + 6, wa.Bottom - 6 - h);
-            } else { l = double.IsNaN(l) ? 0 : l; t = double.IsNaN(t) ? 0 : t; }
-            if (!animate || !IsVisible || screenshotPath != null || hwnd == IntPtr.Zero) {
-                StopMorph();
-                Width = w;
-                Height = h;
-                if (move) { if (Math.Abs(l - Left) > 0.5) Left = l; if (Math.Abs(t - Top) > 0.5) Top = t; }
+
+            Vector dpi = DpiScale();
+            WinRect workArea = CurrentWorkAreaPx(dpi);
+            double heightDip = Math.Min(Math.Ceiling(natural), Math.Max(360, workArea.Height / dpi.Y - 24));
+            int widthPx = (int)Math.Round(widthDip * dpi.X), heightPx = (int)Math.Round(heightDip * dpi.Y);
+
+            WinRect current = new WinRect();
+            bool hasRect = hwnd != IntPtr.Zero && GetWindowRect(hwnd, out current);
+            bool canMove = IsVisible && screenshotPath == null && hasRect && current.Left > -30000 && current.Top > -30000;
+            WinRect target = canMove
+                ? ClampToWorkArea(current, workArea, widthPx, heightPx, (int)Math.Round(6 * dpi.X), (int)Math.Round(6 * dpi.Y))
+                : new WinRect { Left = current.Left, Top = current.Top, Right = current.Left + widthPx, Bottom = current.Top + heightPx };
+
+            if (!animate || !IsVisible || screenshotPath != null || !hasRect) {
+                SnapBounds(widthDip, heightDip, current, target, canMove);
                 return;
             }
+            StartMorph(current, target, widthDip, heightDip);
+        }
+        void SnapBounds(double widthDip, double heightDip, WinRect current, WinRect target, bool canMove) {
+            StopMorph();
+            Width = widthDip;
+            Height = heightDip;
+            if (canMove && (target.Left != current.Left || target.Top != current.Top))
+                SetWindowPos(hwnd, IntPtr.Zero, target.Left, target.Top, target.Width, target.Height,
+                    SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS);
+        }
+        void StartMorph(WinRect current, WinRect target, double widthDip, double heightDip) {
             if (!morphing) {
-                if (Math.Abs(ActualWidth - w) < 0.5 && Math.Abs(ActualHeight - h) < 0.5 && Math.Abs(Left - l) < 0.5 && Math.Abs(Top - t) < 0.5) return;
-                mx[0] = Left;
-                mx[1] = Top;
-                mx[2] = Left + ActualWidth;
-                mx[3] = Top + ActualHeight;
+                if (WithinPx(current, target, 1)) return;
+                mx[0] = current.Left; mx[1] = current.Top; mx[2] = current.Right; mx[3] = current.Bottom;
                 for (int i = 0; i < 4; i++) mv[i] = 0;
                 mpx[0] = int.MinValue;
                 morphAge = 0;
-            } else if (Math.Abs(mt[0] - l) < 0.5 && Math.Abs(mt[1] - t) < 0.5 && Math.Abs(mt[2] - (l + w)) < 0.5 && Math.Abs(mt[3] - (t + h)) < 0.5) return;
-            morphGrow = w * h > (mx[2] - mx[0]) * (mx[3] - mx[1]);                    // retargets keep their velocity; only the spring changes
-            mt[0] = l;
-            mt[1] = t;
-            mt[2] = l + w;
-            mt[3] = t + h;
+            } else if (SameMorphTarget(mt, target)) return;
+            morphGrow = (double)target.Width * target.Height > (mx[2] - mx[0]) * (mx[3] - mx[1]);   // retargets keep velocity
+            mt[0] = target.Left; mt[1] = target.Top; mt[2] = target.Right; mt[3] = target.Bottom;
+            morphTargetW = widthDip;
+            morphTargetH = heightDip;
             morphLast = TimeSpan.Zero;
             morphWall = Stopwatch.GetTimestamp();
             if (!morphing) {
@@ -1365,7 +1425,7 @@ namespace Ohman {
         /// current page counts: the outgoing one is still in the host while it fades.</summary>
         double NaturalHeight() {
             if (cur == Page.Settings) return SettingsH;
-            if (cur == Page.Bench) return benchPage.Fit(SystemParameters.WorkArea.Height - 24);
+            if (cur == Page.Bench) return benchPage.Fit(CurrentWorkHeightDip() - 24);
             var page = pages[(int)cur];
             if (page == null || pageHost.Width <= 0) return 0;
             page.Measure(new Size(pageHost.Width, double.PositiveInfinity));
@@ -1400,18 +1460,15 @@ namespace Ohman {
             try { ApplyBounds(mx[0], mx[1], mx[2], mx[3]); } finally { morphTicking = false; }
             if (settled) {
                 StopMorph();
-                Width = mt[2] - mt[0];
-                Height = mt[3] - mt[1];
-                E.S.WinX = (int)mt[0];
-                E.S.WinY = (int)mt[1];
+                Width = morphTargetW;
+                Height = morphTargetH;
+                E.S.WinX = (int)Math.Round(Left);
+                E.S.WinY = (int)Math.Round(Top);
                 Dispatcher.BeginInvoke(DispatcherPriority.Render, (Action)delegate { PlaceRailPill(true); });   // residual is sub-pixel; Glide snaps it
             }
         }
         void ApplyBounds(double l, double t, double r, double b) {
-            var ps = PresentationSource.FromVisual(this);
-            if (ps == null || ps.CompositionTarget == null) return;
-            var m = ps.CompositionTarget.TransformToDevice;
-            int x0 = (int)Math.Round(l * m.M11), y0 = (int)Math.Round(t * m.M22), x1 = (int)Math.Round(r * m.M11), y1 = (int)Math.Round(b * m.M22);
+            int x0 = (int)Math.Round(l), y0 = (int)Math.Round(t), x1 = (int)Math.Round(r), y1 = (int)Math.Round(b);
             if (x0 == mpx[0] && y0 == mpx[1] && x1 == mpx[2] && y1 == mpx[3]) return;
             mpx[0] = x0;
             mpx[1] = y0;
