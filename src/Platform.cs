@@ -293,6 +293,18 @@ namespace Ohman {
             { "8786", DriverFor.FanLevels },     // OMEN 15-en0 (2020): the same rc 46 on 0x2E, reported on Discord
         };
 
+        /// <summary>Boards where 0x21 answers but OGH never calls 0x22 (DummyPowerControl; the firmware already
+        /// drives GPU power from 0x1A alone). Writing 0x22 {0,0,1,75} in Eco overrides the quiet power cap upward,
+        /// clears PPAB (Dynamic Boost) and drops peak temperature to 75 C, which 0x1A does not restore.</summary>
+        static readonly string[] BiosManagesGpuPower = {
+            // Victus 15-fb2xxx (Opihr, BIOS F.10, RTX 4050 60/75 W; #131). OGH 1101.2612 maps 8C2F to
+            // DummyPowerControl (IsPavilionGaming = True, IsSwFanControlSupport = False -> IsPowerControlSupported = False)
+            // and never calls 0x22. Live readback: 0x1A alone sets 30 W (0x03), 70 W (0x00) and 75 W P0 (0x01)
+            // with PPAB=1 and 87 C; sending 0x22 {0,0,1,75} in Eco raises 30 W -> 60 W and disables PPAB.
+            "8C2F",
+        };
+        public static bool NoGpuPower(string board) { return Families.In(BiosManagesGpuPower, board); }
+
         // A verified laptop is one entry here. Everything a profile does not say has a default on PlatformProfile,
         // and anything the firmware can answer for itself (zone count, graphics modes, base TDP) is read at run time.
         public static readonly PlatformProfile[] Known = {
