@@ -322,7 +322,8 @@ namespace Ohman {
                                                    "8C40",   // #142
                                                    "8D3F", "8D24",   // #136 #149
                                                    "8E5F",   // #139
-                                                   "8C2F", "88F9", "8C9D", "8BAC" };   // #131 #177 #175 #172 (8BAC on Linux)
+                                                   "8C2F", "88F9", "8C9D", "8BAC",   // #131 #177 #175 #172 (8BAC on Linux)
+                                                   "8BC8", "8C30", "88F7" };   // #178 #183 #179 #170
         public static bool Reported(string board) { return Families.In(OwnerReported, board); }
 
         /// <summary>Boards whose colour table lists the four zones in another order, as their owners measured it:
@@ -332,6 +333,9 @@ namespace Ohman {
             // OMEN 16-ap1 (Microdia keyboard, type 1). Slots 0..3 light middle, WASD, left, right, each confirmed
             // by eye with a distinct colour per slot (#176).
             { "8F21", new[] { 3, 0, 2, 1 } },
+            // HyperX OMEN 15-gb0 (type 1). Slots 0..3 light WASD, left, middle, right, one at a time by
+            // tools/check-zoneorder.ps1 (#171); a second owner saw WASD light the right side (Discord, 2026-12-01).
+            { "8EEC", new[] { 3, 2, 1, 0 } },
         };
         public static int[] ZoneSlots(string board) { int[] o; return board != null && ZoneSlotOrder.TryGetValue(board, out o) ? o : null; }
 

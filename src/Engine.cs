@@ -1918,6 +1918,7 @@ namespace Ohman {
         void Heartbeat() {
             try {
                 if (refreshTriesLeft > 0) ApplyRefreshRate(OnBattery, true);   // display work, not BIOS work: before the BIOS check
+                else FollowOutsideRefresh();
                 if (!BiosOk && !Hw.IsDemo) return;
                 lock (applySync) {
                     if (stopping) return;               // after the exit hand-off: a mode without the BIOS byte would undo it
@@ -2257,6 +2258,26 @@ namespace Ohman {
                 else refreshTriesLeft = retry ? refreshTriesLeft - 1 : 4;   // four more goes, one a heartbeat (about three minutes)
             } catch (Exception ex) { Log.Write("refresh rate: " + ex.Message); }
         }
+        /// <summary>A rate the owner picked outside Ohman (Windows Settings, the GPU's panel) becomes the one Ohman
+        /// keeps. The buttons offer only 60 and the panel's top rate, so an owner who wanted 120 on a 144 Hz panel set
+        /// it in Windows, and every start put Ohman's saved 144 back over it (#192). Only while Ohman has a rate of
+        /// its own to keep and is not holding the battery rate, and only once the same rate reads two heartbeats in
+        /// a row, so a mode change half-way through is not taken for a choice.</summary>
+        void FollowOutsideRefresh() {
+            if (Scripted || S.RefreshHz <= 0 || (S.LowHzOnBattery && OnBattery)) { outsideHz = 0; return; }
+            try {
+                int now = Display.CurrentHz();
+                if (now <= 0 || now == S.RefreshHz) { outsideHz = 0; return; }
+                if (now != outsideHz) { outsideHz = now; return; }
+                if (Array.IndexOf(Display.Rates(), now) < 0) return;
+                Log.Write("refresh rate: set to " + now + " Hz outside " + Program.AppName + " (it kept " + S.RefreshHz + "); keeping " + now + " from now on");
+                S.RefreshHz = now;
+                S.Save();
+                outsideHz = 0;
+                Changed();
+            } catch (Exception ex) { Log.Write("refresh rate: " + ex.Message); }
+        }
+        int outsideHz;
         public void SetRefreshRate(int hz) {
             refreshTriesLeft = 0;                       // the owner's own pick wins over a pending retry
             S.RefreshHz = hz;

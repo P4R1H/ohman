@@ -39,8 +39,9 @@ sudo ./install.sh
 
 When it finishes it lists what is left for you to do. Usually two things:
 
-1. **Log out and back in.** You were added to the group `ohman`, and group membership only counts for
-   sessions started afterwards.
+1. **Log out and back in, or reboot.** You were added to the group `ohman`, and group membership only counts
+   for sessions started afterwards. On KDE a log out is often not enough, because the user's systemd manager
+   outlives it; a reboot always is.
 2. **Reboot and enrol a key**, only if Secure Boot is on. See [Secure Boot](#secure-boot).
 
 Then start Ohman from the applications menu, or run `ohman`.

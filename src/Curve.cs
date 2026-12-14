@@ -118,8 +118,10 @@ namespace Ohman {
             return -1;
         }
         /// <summary>What Engine.SetCurve will keep (FanCurve.ClampOrOff): 0 is off, 1..Floor-1 is not a speed a fan
-        /// holds and is saved as Floor. Drawn that way while dragging, so the point does not jump on release.</summary>
-        int Legal(int lvl) { lvl = Math.Max(0, Math.Min(Ceiling, lvl)); return lvl == 0 ? 0 : Math.Max(Math.Min(Floor, Ceiling), lvl); }
+        /// holds. A point dragged into that gap goes to off in its lower half and to Floor in its upper half: with
+        /// only an exact 0 counting as off, off was the last pixel of a band a third of the plot tall, and owners
+        /// asked for a way to set it. Drawn that way while dragging, so the point does not jump on release.</summary>
+        int Legal(int lvl) { lvl = Math.Max(0, Math.Min(Ceiling, lvl)); return lvl * 2 < Floor ? 0 : Math.Max(Math.Min(Floor, Ceiling), lvl); }
         protected override void OnMouseMove(MouseEventArgs e) {
             var p = e.GetPosition(this);
             if (drag >= 0 && e.LeftButton == MouseButtonState.Pressed) {
