@@ -8,7 +8,7 @@ the open-source alternative to OMEN Gaming Hub, which HP ships for Windows only.
 > The Linux build is the same engine, profiles and firmware commands as the Windows one,
 > which owners have verified on their laptops. What reaches the hardware on Linux (a small kernel module and
 > a root helper) is new. Owners have run it on boards 8BD4, 88F9, 8BCA, 8BCD, 88D2, 8D26 and 8D2F, OMEN and
-> Victus, on Fedora, Nobara, CachyOS and Pop!_OS. No per-key keyboard has reported yet. **Reports wanted:** install it, run
+> Victus, on Fedora, Nobara, CachyOS and Pop!_OS. Per-key keyboards on HP's Primax controller work from 1.4.4 (88FE, OMEN 17). **Reports wanted:** install it, run
 > `ohman-probe`, and [open an issue](https://github.com/P4R1H/Ohman/issues) with what it printed, whether it
 > worked or not.
 
@@ -349,7 +349,7 @@ After changing `install.sh` or `uninstall.sh`, run them for real without root an
 machine:
 
 ```
-linux/packaging/test-real.sh ohman-1.4.3-linux-x64      # an unpacked release
+linux/packaging/test-real.sh ohman-1.4.4-linux-x64      # an unpacked release
 ```
 
 It runs both scripts in their real mode inside a user namespace, with stand-ins for `dkms`, `systemctl`,
