@@ -1967,6 +1967,18 @@ namespace Ohman {
         }
         int keyLightSeen = -1;
 
+        /// <summary>The same check as the heartbeat's, for a window that is open and refreshing: the Keyboard page then
+        /// follows the backlight key within a couple of refreshes instead of waiting for the next heartbeat. It rides
+        /// on the refresh that already reads the fans, and does nothing on a platform that hears the key itself.</summary>
+        public void CheckBacklightKey() {
+            bool followed;
+            lock (applySync) {
+                if (stopping || !BiosOk) return;
+                followed = FollowBacklightKey(false);
+            }
+            if (followed) Changed();
+        }
+
         // ---------- thermal guard ----------
         // Independent of everything above: every 10 s read the fans and the chassis sensor; with the CPU temperature the UI
         // feeds in, force max fan when the CPU is >= 90 C, the chassis sensor >= 56 C, or the fans read stalled while warm.
