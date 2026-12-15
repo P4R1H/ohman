@@ -1920,8 +1920,10 @@ namespace Ohman {
                 if (refreshTriesLeft > 0) ApplyRefreshRate(OnBattery, true);   // display work, not BIOS work: before the BIOS check
                 else FollowOutsideRefresh();
                 if (!BiosOk && !Hw.IsDemo) return;
+                bool followedKey = false;
                 lock (applySync) {
                     if (stopping) return;               // after the exit hand-off: a mode without the BIOS byte would undo it
+                    followedKey = FollowBacklightKey(false);
                     if (GuardActive) GuardFans();
                     // Read-only: no mode to pin, and Try would log the skip on every heartbeat forever (8574, #97).
                     if (!ReadOnly) Try(delegate { Hw.SetMode(ModeByte, FansByBios); }, "Set mode");   // fans are handled by FanTick; this only pins mode and power
@@ -1931,9 +1933,39 @@ namespace Ohman {
                     if (gpuWriteFailed && !GpuAsleep && GpuRetryDue) ApplyGpuCore(false);   // the current level, once the GPU can take it
                     LastHeartbeat = Now;
                 }
+                if (followedKey) Changed();
                 if (S.SuppressOgh && !Hw.IsDemo && Supported) KillOgh();
             } catch (Exception ex) { Log.Write("heartbeat: " + ex.Message); }
         }
+
+        /// <summary>The backlight key, where nothing tells Ohman it was pressed (Host.BacklightKeyIsSilent): the firmware
+        /// has already toggled the light, so the on/off bit it holds is the truth. Once two heartbeats in a row read the
+        /// same bit and it is not the one Ohman has saved, Ohman takes the firmware's as the owner's choice. Without
+        /// this the Keyboard page shows the old state, and the next start or wake from sleep applies it over the key.
+        /// Only the on/off bit is compared; the level bits are the Fn key's (see FirmwareLevel). Returns true when the
+        /// saved state changed, so the caller can raise Changed once applySync is released. Caller holds applySync.
+        /// On waking from sleep (atWake) the firmware still holds what the key last set, so it is read once and taken
+        /// at once: the re-apply that follows would otherwise put Ohman's older state back over the key. That caller
+        /// applies the lighting itself, so nothing is written here.</summary>
+        bool FollowBacklightKey(bool atWake) {
+            try {
+                if (!Host.BacklightKeyIsSilent || Scripted) return false;
+                var bios = Light as BiosLighting;
+                if (bios == null || bios.Inert || S.Light < 0 || S.Light == 2) { keyLightSeen = -1; return false; }
+                int b = bios.GetBacklight();
+                if (b < 0) return false;
+                int on = (b & BiosLighting.ON_FLAG) != 0 ? 1 : 0;
+                if (on == S.Light) { keyLightSeen = -1; return false; }
+                if (!atWake && on != keyLightSeen) { keyLightSeen = on; return false; }   // seen once: a write of ours half-way through is not a choice
+                keyLightSeen = -1;
+                S.Light = on;
+                S.Save();
+                Log.Write("keyboard lighting: the backlight key turned it " + (on == 1 ? "on" : "off") + "; keeping that");
+                if (!atWake) ApplyLightCore();                                       // starts or stops a running effect to match
+                return true;
+            } catch (Exception ex) { Log.Write("backlight key: " + ex.Message); return false; }
+        }
+        int keyLightSeen = -1;
 
         // ---------- thermal guard ----------
         // Independent of everything above: every 10 s read the fans and the chassis sensor; with the CPU temperature the UI
@@ -2111,6 +2143,7 @@ namespace Ohman {
                 Thread.Sleep(4000);
                 lock (applySync) {
                     if (stopping) return;
+                    FollowBacklightKey(true);           // before the re-apply, which would put an older state over the key
                     Log.Write("resume: re-applying");
                     ApplyAll(false);
                 }
