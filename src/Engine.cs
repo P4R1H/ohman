@@ -1951,7 +1951,7 @@ namespace Ohman {
             try {
                 if (!Host.BacklightKeyIsSilent || Scripted) return false;
                 var bios = Light as BiosLighting;
-                if (bios == null || bios.Inert || S.Light < 0 || S.Light == 2) { keyLightSeen = -1; return false; }
+                if (bios == null || bios.Inert || S.Light < 0 || S.Light == 2 || !backlightEchoes) { keyLightSeen = -1; return false; }
                 int b = bios.GetBacklight();
                 if (b < 0) return false;
                 int on = (b & BiosLighting.ON_FLAG) != 0 ? 1 : 0;
@@ -1966,6 +1966,26 @@ namespace Ohman {
             } catch (Exception ex) { Log.Write("backlight key: " + ex.Message); return false; }
         }
         int keyLightSeen = -1;
+        bool backlightEchoes, echoNoted;
+
+        /// <summary>Whether the firmware's backlight bit follows what Ohman last wrote to it. Not every board's does
+        /// (88F8's byte did not move the light), and on one that always reads off, "the key turned it off" would switch a
+        /// lit keyboard off. So the key is followed only on a board that has just shown it echoes our own write. Read
+        /// back after each write in ApplyLightCore. Caller holds applySync.</summary>
+        void NoteBacklightEcho() {
+            try {
+                var bios = Light as BiosLighting;
+                if (!Host.BacklightKeyIsSilent || bios == null) return;
+                int b = bios.GetBacklight();
+                bool now = b >= 0 && ((b & BiosLighting.ON_FLAG) != 0) == (S.Light == 1);
+                if (now != backlightEchoes || !echoNoted) {
+                    echoNoted = true;
+                    Log.Write(now ? "keyboard lighting: the backlight bit echoes what is written, so the backlight key is followed"
+                                  : "keyboard lighting: the backlight bit did not echo what was written (read 0x" + (b < 0 ? "??" : b.ToString("X2")) + "), so the backlight key is not followed");
+                }
+                backlightEchoes = now;
+            } catch (Exception ex) { backlightEchoes = false; Log.Write("backlight echo: " + ex.Message); }
+        }
 
         /// <summary>The same check as the heartbeat's, for a window that is open and refreshing: the Keyboard page then
         /// follows the backlight key within a couple of refreshes instead of waiting for the next heartbeat. It rides
@@ -2463,6 +2483,7 @@ namespace Ohman {
                 if (S.Light == 1) Light.SetColors(Scaled(LightColors));
                 Light.SetBacklight(S.Light == 1, FirmwareLevel());                                  // brightness is in the colours; the level byte is the Fn key's
             }, "Keyboard lighting");
+            NoteBacklightEcho();
             if (S.Light == 1 && S.LightEffect != 0) StartEffect();
         }
         /// <summary>The level bits of the backlight byte as the firmware holds them now, so a mode change or a
