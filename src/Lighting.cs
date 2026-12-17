@@ -83,7 +83,7 @@ namespace Ohman {
         public const uint OP_COLOR_GET = 0x02, OP_COLOR_SET = 0x03, OP_LIGHT_GET = 0x04, OP_LIGHT_SET = 0x05;
         public const int COLOR_OFFSET = 25;                     // zone i = bytes 25+3i .. 27+3i (R, G, B)
         public const int ON_FLAG = 0x80;
-        // keyboard type byte (OGH NbKeyboardLightingType): 0 none, 1/2 four zones (with/without numpad), 3 per-key RGB, 4/5 one zone
+        // keyboard type byte (OGH NbKeyboardLightingType): 0 standard layout, 1/2 four zones (with/without numpad), 3 per-key RGB, 4/5 one zone
         public readonly int KbdType;
         readonly LightKind kind;
         readonly int zones;
@@ -185,11 +185,19 @@ namespace Ohman {
 
         byte[] Table() { var d = Bios.Call(CMD, OP_COLOR_GET, new byte[] { 0 }, 128); if (d.Length < COLOR_OFFSET + 3 * zones) throw new InvalidOperationException("short colour table (" + d.Length + " bytes)"); return d; }
 
-        public Rgb[] GetColors() {
-            var d = Table();
+        public Rgb[] GetColors() { return DecodeColors(Table()); }
+
+        Rgb[] DecodeColors(byte[] d) {
             var c = new Rgb[zones];
             for (int i = 0; i < zones; i++) { int t = SlotOf(i); c[i] = new Rgb(d[COLOR_OFFSET + 3 * t], d[COLOR_OFFSET + 3 * t + 1], d[COLOR_OFFSET + 3 * t + 2]); }
             return c;
+        }
+
+        // Reuse the read-only support query. A matching table alone cannot prove the LEDs changed (#176, #196).
+        public string TableReport(byte[] d) {
+            if (WhiteOnly || Inert || d == null || d.Length < COLOR_OFFSET + 3 * zones) return "";
+            return "  firmware colours (" + (zones == 4 ? "right, middle, left, WASD" : "single zone")
+                + ", LED output unverified): " + Join(DecodeColors(d));
         }
 
         public void SetColors(Rgb[] c) {

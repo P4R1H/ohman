@@ -16,6 +16,15 @@ set RES=%RES% /resource:third_party\CapFrameX\games.txt,Ohman.games.txt
 set RES=%RES% /resource:third_party\PawnIO.Modules\LpcACPIEC.bin,Ohman.pawnio.LpcACPIEC.bin /resource:third_party\PawnIO.Modules\IntelMSR.bin,Ohman.pawnio.IntelMSR.bin /resource:third_party\PawnIO.Modules\AMDFamily17.bin,Ohman.pawnio.AMDFamily17.bin /resource:third_party\PawnIO.Modules\COPYING,Ohman.pawnio.COPYING
 if not exist preview mkdir preview
 
+:: Hardware-free regression checks. Compile in a fake mailbox instead of the Windows WMI implementation.
+if /i "%~1"=="board-tests" (
+    "%CSC%" /nologo /target:exe /main:BoardTests /platform:x64 /optimize+ /warn:1 /out:preview\board-tests.exe %REFS% %SRC:src\win\Mailbox.cs=tools\board-tests.cs%
+    if errorlevel 1 exit /b 1
+    preview\board-tests.exe
+    if errorlevel 1 exit /b 1
+    exit /b 0
+)
+
 :: 1. preview build without an icon, used to generate app.ico
 "%CSC%" /nologo /target:winexe /platform:x64 /optimize+ /warn:1 /out:preview\Ohman.exe /win32manifest:app.demo.manifest %RES% %REFS% %SRC%
 if errorlevel 1 exit /b 1

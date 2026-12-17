@@ -112,7 +112,7 @@ Same mailbox, second command id. Layout from OGH's own lighting module (`HP.Omen
 
 | Command / type | Payload | Meaning |
 |---|---|---|
-| `0x20008` / `0x2B` | in size 0, out4 `[0]` | Keyboard type: 0 none, 1 four zones with numpad, 2 four zones without, 3 per-key RGB, 4 one zone with numpad, 5 one zone without |
+| `0x20008` / `0x2B` | in size 0, out4 `[0]` | Keyboard type: 0 standard layout (probe lighting separately), 1 four zones with numpad, 2 four zones without, 3 per-key RGB, 4 one zone with numpad, 5 one zone without |
 | `0x20009` / `0x01` | out128 `[0]` bit 0 | Lighting supported (legacy models only; OGH uses it for Pirates/Marlins/Gamora/Milos/Santorini) |
 | `0x20009` / `0x02` | out128 | Colour table. Zone i = bytes `25+3i .. 27+3i` (R, G, B). Bytes 0..24 are left as read |
 | `0x20009` / `0x03` | 128 bytes in, out4 | Write the colour table (read-modify-write, as OGH does) |
@@ -135,6 +135,12 @@ Same mailbox, second command id. Layout from OGH's own lighting module (`HP.Omen
 - The WinRT `LampArray` path reported `IsAvailable = false` for a background desktop app even with ambient off, so
   the app writes the firmware table directly. Brightness is applied by scaling the colours; effects are frames
   written every 120 ms (OGH animates the same way, on the CPU, at about 15 frames per second).
+
+On [8F21](https://github.com/P4R1H/ohman/issues/176), table slots 0–3 light the middle, WASD, left and right
+respectively. The owner verified the mapping by eye. A successful table readback does not prove the LEDs
+changed. On one unit the live table changed while the keys kept their previous colours. The reporter traced
+a separate persistent command (`0x20009/0x0B`) to HP's OMENLighting.sys 18.39.5.0 and observed colours
+surviving a reboot. Ohman does not send that command. Live animation frames use only the volatile table.
 
 ### 7a. Per-key keyboards (type 3): the firmware interface is inert
 
@@ -361,7 +367,7 @@ ec temps:    CPU 62 C      die 62 C
 Agreement within 1.3 % on the tachometers and exact on the temperature. `tools\drivertest.cmd` prints those
 lines, which is why a contributed `drivertest.txt` is now the evidence a board needs.
 
-The one hard exclusion left is the 2025 OMEN MAX (`8D41`, `8D42`, `8D87`, `8D88`): OmenCore issue #60 reports
+The 2026 HyperX OMEN MAX [8E9A](https://github.com/P4R1H/ohman/issues/199) is excluded because the legacy map returned a GPU temperature of 224 °C and inconsistent fan speeds. The 2025 OMEN MAX is also excluded (`8D41`, `8D42`, `8D87`, `8D88`): OmenCore issue #60 reports
 that the registers are somewhere else entirely and that writing these addresses corrupts EC state until the
 Caps Lock light blinks. There is nothing to prove there and no reason to go looking, so those boards are never
 opened at all.

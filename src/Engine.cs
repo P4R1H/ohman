@@ -403,7 +403,7 @@ namespace Ohman {
         public PlatformProfile P = new PlatformProfile { Name = "(detecting)", Boards = new string[0] };   // replaced by Init
         public string Board = "", Model = "";
         public bool Desktop;                                // a desktop: never driven, keyboard lighting left alone (#83)
-        public bool Supported;                              // false = unknown board: read-only, no BIOS writes
+        public bool Supported;                              // false = no performance writes. Lighting is probed independently.
         public bool Generic;                                // true = profile built at run time from the firmware (unverified model)
         public int GpuMode = -1;                            // graphics mode the firmware reports (0 Hybrid, 1 Discrete, 2 Optimus, 3 iGPU only), -1 unknown
         public int GpuModePending = -1;                     // mode written this session, live after a restart
@@ -419,7 +419,7 @@ namespace Ohman {
             int bit = mode == 3 ? 1 : mode == 0 ? 2 : mode == 1 ? 4 : 8;
             return (Info.GpuModes & bit) != 0;
         }
-        public ILighting Light;                             // null = this keyboard has no controllable lighting (or read-only board)
+        public ILighting Light;                             // null = lighting unavailable or hidden
         public Rgb[] LightColors = new Rgb[0];              // what the app believes the zones show
         public bool ReadOnly { get { return !Supported && !Hw.IsDemo; } }
 
@@ -2334,6 +2334,7 @@ namespace Ohman {
                     if (apply) WinLighting.Warm();
                 }
                 if (Light == null) return;
+                if (WhiteBacklight && apply) S.LightEffect = 0;
                 // Until its owner picks a mode, a Primax keyboard keeps showing whatever its own firmware shows: we
                 // cannot read its map back, and a saved mode from the years it was inert ("off", mostly) would
                 // otherwise blank it the first time this build starts. The colours start black, not invented.
@@ -2369,11 +2370,13 @@ namespace Ohman {
                     if (Light is McuKeyboardLighting) for (int i = 0; i < LightColors.Length; i++) LightColors[i] = new Rgb(255, 255, 255);
                     if (apply) S.LightColors = JoinColors(LightColors);    // first run: keep what the keyboard shows now
                 }
+                // A white keyboard has no RGB state. Show a lit keycap without saving invented colours.
+                if (WhiteBacklight) for (int i = 0; i < LightColors.Length; i++) LightColors[i] = new Rgb(255, 255, 255);
                 int lightMode = S.Light;
                 if (lightMode < 0) {
                     // A Primax keyboard has no Dynamic Lighting entry of its own; HasControl would report whatever
                     // other device is listed (a Logitech driver on 8BAD), so it starts as "ours, lit".
-                    lightMode = Light is McuKeyboardLighting ? 1 : WinLighting.HasControl ? 2 : ((Light.GetBacklight() & BiosLighting.ON_FLAG) != 0 ? 1 : 0);
+                    lightMode = Light is McuKeyboardLighting ? 1 : !WhiteBacklight && WinLighting.HasControl ? 2 : ((Light.GetBacklight() & BiosLighting.ON_FLAG) != 0 ? 1 : 0);
                     if (apply) S.Light = lightMode;
                 }
                 Log.Write("lighting: " + Light.Describe + ", mode " + (apply ? S.Light : lightMode) + ", effect " + S.LightEffect + ", level " + S.LightLevel + (WinLighting.Present ? ", Windows Dynamic Lighting present" + (WinLighting.HasControl ? " (in control)" : "") : ""));
@@ -2394,6 +2397,14 @@ namespace Ohman {
             try { var pk = Light as PerKeyLighting; if (pk != null) pk.Release(); } catch (Exception ex) { Log.Write("release per-key: " + ex.Message); }
             try { var mk = Light as McuKeyboardLighting; if (mk != null) mk.Release(); } catch (Exception ex) { Log.Write("release mcu keyboard: " + ex.Message); }
         }
+        public bool WhiteBacklight { get { var b = Light as BiosLighting; return b != null && b.WhiteOnly; } }
+        public bool BlackZones {
+            get {
+                if (S.Light != 1 || S.LightEffect > 1 || WhiteBacklight || Light == null || Light.Inert || Light.Zones != 4 || LightColors.Length != 4) return false;
+                foreach (var c in LightColors) if (c.R != 0 || c.G != 0 || c.B != 0) return false;
+                return true;
+            }
+        }
         /// <summary>A Primax keyboard its owner has not asked us to light yet: nothing is written to it.</summary>
         public bool LightUntouched { get { return Light is McuKeyboardLighting && !S.McuLightChosen; } }
         void ApplyLightCore() {
@@ -2402,6 +2413,12 @@ namespace Ohman {
             // A keyboard nothing here can light is left entirely alone, Windows' switch included: taking Dynamic
             // Lighting "for" it took whatever else was listed, a Logitech driver on one OMEN 17.
             if (Light.Inert) return;
+            // White-only firmware (#198) can reject the RGB table. Keep the switch independent
+            // of colour writes, effect timers and unrelated Windows lighting devices.
+            if (WhiteBacklight) {
+                if (S.Light != 2) TryLight(delegate { Light.SetBacklight(S.Light == 1, FirmwareLevel()); }, "Keyboard backlight");
+                return;
+            }
             bool mcu = Light is McuKeyboardLighting;
             // Windows cannot drive a Primax keyboard (it has no LampArray), so "Windows" there means hands off, and
             // Dynamic Lighting is never switched either way on its behalf.
@@ -2432,7 +2449,7 @@ namespace Ohman {
         }
         public void SetLight(int mode, int effect, bool announce) {
             S.Light = Math.Max(0, Math.Min(2, mode));
-            S.LightEffect = Math.Max(0, Math.Min(3, effect));
+            S.LightEffect = WhiteBacklight ? 0 : Math.Max(0, Math.Min(3, effect));
             if (Light is McuKeyboardLighting) S.McuLightChosen = true;
             S.Save();
             lock (applySync) ApplyLightCore();
@@ -2441,7 +2458,7 @@ namespace Ohman {
         }
         /// <summary>zones = null: every zone.</summary>
         public void SetLightColor(int[] zones, Rgb c) {
-            if (Light == null) return;
+            if (Light == null || WhiteBacklight) return;
             for (int i = 0; i < LightColors.Length; i++) if (zones == null || Array.IndexOf(zones, i) >= 0) LightColors[i] = c;
             S.LightColors = JoinColors(LightColors);
             if (S.Light != 1) S.Light = 1;
@@ -2456,7 +2473,7 @@ namespace Ohman {
             S.LightLevel = Math.Max(0, Math.Min(100, level));
             S.Save();
             lock (applySync) {
-                if (S.Light == 1 && Light != null && S.LightEffect == 0 && !LightUntouched) {
+                if (S.Light == 1 && Light != null && S.LightEffect == 0 && !LightUntouched && !WhiteBacklight) {
                     { var pk = Light as PerKeyLighting; if (pk != null) pk.Retake(); }   // as in ApplyLightCore (#109)
                     TryLight(delegate { Light.SetColors(Scaled(LightColors)); }, "Keyboard brightness");
                 }

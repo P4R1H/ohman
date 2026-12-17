@@ -1537,7 +1537,7 @@ namespace Ohman {
             // The last choice hands the keyboard to Windows Dynamic Lighting; it is only listed where that exists.
             string[] lightNames = Choice.Light;
             if (!Host.HasDynamicLighting) { lightNames = new string[Choice.Light.Length - 1]; Array.Copy(Choice.Light, lightNames, lightNames.Length); }
-            kbdModes = new LinkSeg(lightNames, 22, 13.5, 4, new[] { null, null, "The zone colours pulse", "Every zone through the spectrum together", "The spectrum travels across the zones", "Hand the keyboard to Windows Dynamic Lighting" });
+            kbdModes = new LinkSeg(E.WhiteBacklight ? new[] { "Off", "On" } : lightNames, 22, 13.5, 4, new[] { null, null, "The zone colours pulse", "Every zone through the spectrum together", "The spectrum travels across the zones", "Hand the keyboard to Windows Dynamic Lighting" });
             F<Border>("KbdModeHost").Child = kbdModes;
             if (E.Light.Inert)
                 for (int i = 1; i <= 4; i++) kbdModes.SetEnabled(i, false, "This keyboard offers no lighting interface Ohman can drive; see the note below");
@@ -1705,8 +1705,8 @@ namespace Ohman {
             // A Primax keyboard nobody has asked us to light yet shows its own lighting, and no mode is ours.
             bool untouched = E.LightUntouched;
             if (untouched) m = -1;
-            bool lit = m == 1, pick = lit && (fx == 0 || fx == 1), effect = lit && fx != 0;
-            int lightIdx = untouched ? -1 : Choice.OfLight(m, fx);
+            bool lit = m == 1, pick = lit && !E.WhiteBacklight && (fx == 0 || fx == 1), effect = lit && !E.WhiteBacklight && fx != 0;
+            int lightIdx = untouched || (E.WhiteBacklight && m == 2) ? -1 : Choice.OfLight(m, fx);
             if (lightIdx == 5 && !Host.HasDynamicLighting) lightIdx = -1;   // a settings file carried over from Windows
             kbdModes.Select(lightIdx, IsVisible && cur == Page.Keyboard);
             selectRow.IsVisible = pick;
@@ -1716,11 +1716,13 @@ namespace Ohman {
             effectEditor.IsVisible = effect;
             effectEditor.Margin = new Thickness(0, pick ? 18 : 0, 0, 0);
             levelInline.IsVisible = pick && !effect;
-            kbdInfo.IsVisible = !lit;
+            kbdInfo.IsVisible = !lit || E.WhiteBacklight;
             btnWinLighting.IsVisible = m == 2 && Host.HasDynamicLighting;
             // Reaching here means both ways in failed: HP's firmware answers and lights nothing, and this keyboard
             // offers no HID lighting interface either. Say which, so it does not read as "per-key is unsupported".
-            txtKbdInfo.Text = untouched
+            txtKbdInfo.Text = E.WhiteBacklight
+                ? "White backlight only. If the switch has no effect, use the keyboard backlight key."
+                : untouched
                 ? "The keyboard is showing its own lighting; Ohman has not written to it. Pick a mode to light it from here."
                 : inert && m != 2
                 ? "Ohman cannot light this keyboard. HP's firmware interface answers for per-key boards but does nothing, and this keyboard offers no lighting interface of its own." + (WinLighting.KeyboardFound ? " Windows Dynamic Lighting can still light it." : "") + " Run " + Program.FileStem + " --lamps and open an issue with what it prints."
@@ -1734,12 +1736,12 @@ namespace Ohman {
             kbdMini.Off = m <= 0;
             kbdMini.WindowsOwned = m == 2;
             kbdMini.Smooth = effect;
-            kbdBig.Level = kbdMini.Level = S.LightLevel / 100.0;
+            kbdBig.Level = kbdMini.Level = E.WhiteBacklight ? 1.0 : S.LightLevel / 100.0;
             if (!pick) { kbdBig.Selected.Clear(); kbdBig.Hover.Clear(); }
             string fxName = new[] { "static", "breathe", "cycle", "wave" }[Math.Max(0, Math.Min(3, fx))];
             // Cycle and wave paint colours of their own, so the picker has nothing to set; Ohman draws them itself on a
             // four-zone keyboard, so "firmware effect" was wrong there (#87 read it as a firmware limit).
-            txtKbdStatus.Text = untouched ? "per-key · keyboard's own lighting" : inert && m != 2 ? "per-key · no interface we can drive" : m == 2 ? "windows lighting" : m == 0 ? "backlight off" : fx >= 2 ? E.Light.Describe + " · " + fxName + " · own colours" : E.Light.Describe + " · " + fxName;
+            txtKbdStatus.Text = E.BlackZones ? "All zones black · pick a colour" : E.WhiteBacklight ? "white backlight" : untouched ? "per-key · keyboard's own lighting" : inert && m != 2 ? "per-key · no interface we can drive" : m == 2 ? "windows lighting" : m == 0 ? "backlight off" : fx >= 2 ? E.Light.Describe + " · " + fxName + " · own colours" : E.Light.Describe + " · " + fxName;
             UpdateSelectionText();
             miniNeedsFrame = true;
             kbdBig.Repaint();
@@ -1761,7 +1763,7 @@ namespace Ohman {
             } finally { syncing = was; }
             if (cur != Page.Keyboard) SyncPickerFromSelection();
             string fxName = new[] { "Static", "Breathe", "Cycle", "Wave" }[Math.Max(0, Math.Min(3, S.LightEffect))];
-            txtLightSub.Text = E.LightUntouched ? "Keyboard's own lighting" : S.Light == 2 ? "Windows Dynamic Lighting" : S.Light == 0 ? "Off" : fxName + " · " + E.Light.Describe;
+            txtLightSub.Text = E.BlackZones ? "All zones black" : E.WhiteBacklight && S.Light == 1 ? "White backlight" : E.LightUntouched ? "Keyboard's own lighting" : S.Light == 2 ? "Windows Dynamic Lighting" : S.Light == 0 ? "Off" : fxName + " · " + E.Light.Describe;
         }
 
         // ---------- fans page ----------
@@ -1776,7 +1778,7 @@ namespace Ohman {
                 curveBlock.IsVisible = f == FanMode.Auto || f == FanMode.Custom;
                 maxBlock.IsVisible = f == FanMode.Max;
                 manualBlock.IsVisible = f == FanMode.Manual;
-                optsAuto.IsVisible = f == FanMode.Auto;
+                optsAuto.IsVisible = f == FanMode.Auto && E.P.ModeCool != E.P.ModeEco;
                 optsCurve.IsVisible = f == FanMode.Custom;
                 optsMax.IsVisible = f == FanMode.Max;
                 optsManual.IsVisible = f == FanMode.Manual;
@@ -2289,7 +2291,7 @@ namespace Ohman {
                 errBanner.IsVisible = err;
                 if (err) txtErr.Text = !E.BiosOk ? "BIOS interface unavailable: " + E.LastError
                     : E.Desktop ? "Desktops aren't supported (board " + E.Board + "). Read-only: nothing is written to the firmware, which stays in charge."
-                    : "Unsupported laptop (board " + E.Board + "). Read-only: nothing is written to the firmware. Run " + Program.FileStem + " --support and open a GitHub issue to add it.";
+                    : "Fan and performance controls unavailable on board " + E.Board + ". Keyboard lighting is detected separately. Run " + Program.FileStem + " --support and open a GitHub issue to add it.";
                 bool firstHere = E.Generic && !E.Hw.IsDemo && !S.InfoDismissed && !Platforms.Reported(E.Board);
                 infoBanner.IsVisible = firstHere;
                 if (firstHere) txtInfo.Text = "You're the first to try this on your laptop. If it works, tell us on Discord or Reddit and we'll mark it verified.";

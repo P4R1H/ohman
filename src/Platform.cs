@@ -181,11 +181,12 @@ namespace Ohman {
         /// reason this can be generous where an earlier version guessed from the first two hex digits of the id
         /// and handed the map to ninety boards nobody had touched.
         ///
-        /// The one hard exclusion is the 2025 OMEN MAX, where the registers are somewhere else entirely and
+        /// The 2025 OMEN MAX is excluded because the registers are somewhere else entirely and
         /// writing these addresses corrupts EC state until the Caps Lock light blinks (OmenCore issue #60).
         /// There is nothing to prove there and no reason to go looking.</summary>
         public static bool EcCandidate(string board) {
-            return !string.IsNullOrEmpty(board) && !In(OmenMax, board);
+            // HyperX OMEN MAX 16 (#199) also has a different layout (GPU 224 C, invalid tachometers).
+            return !string.IsNullOrEmpty(board) && !In(OmenMax, board) && !string.Equals(board, "8E9A", StringComparison.OrdinalIgnoreCase);
         }
     }
 
@@ -252,6 +253,10 @@ namespace Ohman {
             p.TdpBase = haveInfo ? info.DefaultConcurrentTdp : 0;
             p.HasPowerGain = p.TdpBase > 0;
             p.HasGpuPower = false;                                        // the engine probes 0x21 and turns this on when the firmware answers
+            // Victus 15-fa0 F.34 (#93) rejects levels on Windows and Linux even though Max works.
+            // Do not override a newer BIOS advertising software fan control. ChooseRoute still requires a verified map.
+            if (haveInfo && policy == 0 && !info.SwFanControl && string.Equals(board, "8A4F", StringComparison.OrdinalIgnoreCase))
+                p.DriverFor = DriverFor.FanLevels;
             return Equip(p, board);
         }
 

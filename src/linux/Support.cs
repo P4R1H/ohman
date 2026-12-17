@@ -107,7 +107,7 @@ namespace Ohman {
             var sb = new StringBuilder();
             sb.AppendLine("(filled in by Ohman " + Program.Version + " on Linux - the full report is on your clipboard, paste it in the support-info box below)");
             sb.AppendLine();
-            sb.AppendLine("Board " + e.Board + ", " + (e.Supported ? (e.Generic ? "driven from the firmware's own answers" : "verified profile") : "NOT DRIVEN - read-only") + (e.Desktop ? " (desktop)" : ""));
+            sb.AppendLine("Board " + e.Board + ", " + (e.Supported ? (e.Generic ? "driven from the firmware's own answers" : "verified profile") : "fan and performance controls unavailable") + (e.Desktop ? " (desktop)" : ""));
             if (e.P != null && e.Supported)
                 sb.AppendLine("Mode bytes: eco 0x" + e.P.ModeEco.ToString("X2") + " balanced 0x" + e.P.ModeBalanced.ToString("X2")
                     + " performance 0x" + e.P.ModePerformance.ToString("X2") + " (v" + e.P.ThermalPolicy + ")"
@@ -206,7 +206,7 @@ namespace Ohman {
             sb.AppendLine("  cpu module:  " + (e.Cpu != null ? e.Cpu.Describe : "unavailable (" + Scrub(e.DriverWhy) + ")"));
             sb.AppendLine("  ec map:      " + (e.Ec != null ? e.Ec.Map.Name + (e.Ec.Resting ? "   (resting after " + e.Ec.Timeouts + " timeouts)" : "") : e.P != null && e.P.Ec != null ? "have one, not open (" + Scrub(e.DriverWhy) + ")" : "none for board " + e.Board + " - EC is never touched here"));
             if (e.Ec != null) sb.AppendLine("  ec proof:    " + (e.EcVerified ? "fits: " : "REJECTED: ") + Scrub(e.EcProof));
-            sb.AppendLine("  needs:       " + (e.P != null && e.P.DriverFor != DriverFor.None ? e.P.DriverFor.ToString() : "nothing the mailbox cannot do") + "   fan route: " + e.Route);
+            sb.AppendLine("  needs:       " + (e.ReadOnly ? "no performance profile" : e.P != null && e.P.DriverFor != DriverFor.None ? e.P.DriverFor.ToString() : "no known driver requirement") + "   fan route: " + (e.ReadOnly ? "none" : e.Route.ToString()));
             if (e.Cpu == null && e.Ec == null) return;
             sb.AppendLine();
             sb.AppendLine("Readings (driver on the left, what Ohman had without it on the right)");
@@ -275,7 +275,7 @@ namespace Ohman {
 
             // ---- what Ohman decided, and why. Word for word the Windows block.
             sb.AppendLine("Ohman's decision");
-            sb.AppendLine("  profile:  " + (e.Supported ? e.P.Name + (e.Generic ? "  [generic, built from the firmware]" : "  [verified entry]") : "UNSUPPORTED - read-only, nothing is written"));
+            sb.AppendLine("  profile:  " + (e.Supported ? e.P.Name + (e.Generic ? "  [generic, built from the firmware]" : "  [verified entry]") : "fan and performance controls unavailable, lighting detected separately"));
             sb.AppendLine("  notes:    " + (e.P != null && e.P.Notes != null ? e.P.Notes : ""));
             sb.AppendLine("  bios ok:  " + e.BiosOk + (e.LastError.Length > 0 ? "   last error: " + Scrub(e.LastError) : ""));
             if (e.P != null && e.Supported)
@@ -306,7 +306,10 @@ namespace Ohman {
                 Probe(sb, "0x52 graphics mode", Bios.CMD_BIOS_READ, 0x52, z4, 4);
                 // 0x10 is deliberately not here: that query is the firmware's user-defined-fan trigger, not a read.
                 Probe(sb, "0x20009/01 support", BiosLighting.CMD, 0x01, z4, 128);
-                Probe(sb, "0x20009/02 colours", BiosLighting.CMD, 0x02, new byte[] { 0 }, 128, 40);
+                var colourTable = Probe(sb, "0x20009/02 colours", BiosLighting.CMD, 0x02, new byte[] { 0 }, 128, 40);
+                var keyboard = e.Light as BiosLighting;
+                string tableReport = keyboard == null ? "" : keyboard.TableReport(colourTable);
+                if (tableReport.Length != 0) sb.AppendLine(tableReport);
                 Probe(sb, "0x20009/04 backlight", BiosLighting.CMD, 0x04, new byte[] { 0 }, 128);
             } else sb.AppendLine("  (simulated hardware: nothing was asked)");
             sb.AppendLine();
