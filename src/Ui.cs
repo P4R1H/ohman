@@ -864,16 +864,39 @@ namespace Ohman {
             scroll.PreviewMouseWheel += delegate(object o, MouseWheelEventArgs e) {
                 e.Handled = true;
                 scrollTo = Math.Max(0, Math.Min(scroll.ScrollableHeight, scrollTo - e.Delta / 120.0 * 54));
-                if (!scrolling) { scrolling = true; CompositionTarget.Rendering += ScrollTick; }
+                StartScroll();
             };
             scroll.ScrollChanged += delegate { if (!scrolling) scrollTo = scroll.VerticalOffset; };
         }
         double scrollTo;
         bool scrolling;
+        TimeSpan? lastScroll;
+        void StartScroll() {
+            if (!IsVisible || !SystemParameters.ClientAreaAnimation) {
+                StopScroll();
+                scroll.ScrollToVerticalOffset(scrollTo);
+            } else if (!scrolling) {
+                scrolling = true;
+                CompositionTarget.Rendering += ScrollTick;
+            }
+        }
+        void StopScroll() {
+            if (!scrolling) return;
+            scrolling = false;
+            lastScroll = null;
+            CompositionTarget.Rendering -= ScrollTick;
+        }
         void ScrollTick(object o, EventArgs e) {
+            var now = ((RenderingEventArgs)e).RenderingTime;
+            if (now == lastScroll) return;
+            double dt = lastScroll.HasValue ? (now - lastScroll.Value).TotalSeconds : 1.0 / 60;
+            lastScroll = now;
+            // A collapsing section can put the old target beyond the end of the page.
+            scrollTo = Math.Min(scrollTo, scroll.ScrollableHeight);
             double at = scroll.VerticalOffset, d = scrollTo - at;
-            if (Math.Abs(d) < 0.6) { scroll.ScrollToVerticalOffset(scrollTo); scrolling = false; CompositionTarget.Rendering -= ScrollTick; return; }
-            scroll.ScrollToVerticalOffset(at + d * 0.28);
+            double step = d * (1 - Math.Pow(0.72, 60 * Math.Max(0, dt)));
+            if (Math.Abs(d) <= 1) { StopScroll(); scroll.ScrollToVerticalOffset(scrollTo); return; }
+            scroll.ScrollToVerticalOffset(at + Math.Sign(d) * Math.Max(1, Math.Abs(step)));
         }
 
         /// <summary>Every sentence that quotes a guard temperature reads it from the profile, so a new model only
@@ -1241,6 +1264,7 @@ namespace Ohman {
         void Navigate(Page p, bool animate) {
             if (p != Page.Settings) StopListening();
             if (p == cur && pageShown) return;
+            StopScroll();
             bool wasKbd = cur == Page.Keyboard;
             var old = pageShown ? pages[(int)cur] : null;
             cur = p;
@@ -2121,12 +2145,13 @@ namespace Ohman {
             // way up the page and eases there the way every other scroll in the app does.
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded, (Action)delegate {
                 try {
+                    if (cur != Page.Settings) return;
                     var content = scroll.Content as FrameworkElement;
                     if (content == null) return;
                     double y = row.TranslatePoint(new Point(0, 0), content).Y;
                     scrollTo = Math.Max(0, Math.Min(scroll.ScrollableHeight, y - 96));
                     if (screenshotPath != null) { scroll.ScrollToVerticalOffset(scrollTo); return; }   // no frames to ease over before the capture
-                    if (!scrolling) { scrolling = true; CompositionTarget.Rendering += ScrollTick; }
+                    StartScroll();
                 } catch { }
             });
         }
@@ -2739,6 +2764,8 @@ namespace Ohman {
         void TogglePanel() { if (IsVisible) HideToTray(); else ShowPanel(); }
         void HideToTray() {
             StopListening();
+            StopScroll();
+            scrollTo = scroll.VerticalOffset;
             StopMorph();
             E.S.Save();
             Hide();
@@ -2756,9 +2783,10 @@ namespace Ohman {
                 if (Program.ShowEvent != null) handles.Add(Program.ShowEvent);
                 if (Program.ExitEvent != null) handles.Add(Program.ExitEvent);
                 if (handles.Count == 0) return;
+                var signals = handles.ToArray();
                 while (!exiting) {
                     try {
-                        int i = WaitHandle.WaitAny(handles.ToArray(), 1000);
+                        int i = WaitHandle.WaitAny(signals, 1000);
                         if (i == WaitHandle.WaitTimeout) continue;
                         if (handles[i] == Program.ExitEvent) { Log.Write("exit requested by another instance"); Dispatcher.BeginInvoke((Action)ExitApp); break; }
                         Dispatcher.BeginInvoke((Action)ShowPanel);
