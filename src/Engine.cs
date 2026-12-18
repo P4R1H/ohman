@@ -491,14 +491,22 @@ namespace Ohman {
         public DateTime LastUpdateCheck { get { return S.UpdateChecked == 0 ? DateTime.MinValue : new DateTime(S.UpdateChecked); } }
         public string LatestVersion { get { return S.LatestVersion; } }
         public bool UpdateAvailable { get { return Update.Newer(S.LatestVersion, Program.Version); } }
-        /// <summary>Ask GitHub for the newest release tag. force = the user pressed the button; otherwise at most once a day.</summary>
-        public void CheckForUpdate(bool force) {
+        int checkingUpdate;
+        /// <summary>Check now bypasses the daily cache. Download explicitly requests staging even when automatic checks are off.</summary>
+        public void CheckForUpdate(bool force, bool download = false) {
+            if (Interlocked.Exchange(ref checkingUpdate, 1) != 0) return;
+            try { CheckForUpdateCore(force, download); }
+            finally { Interlocked.Exchange(ref checkingUpdate, 0); }
+        }
+        void CheckForUpdateCore(bool force, bool download) {
             // A cached answer belongs to the build that fetched it. Version numbers do not only go up: this one
             // went 1.2 -> 1.0 when it was renumbered for release, so a tag cached by an older build compares as
             // newer than anything we could actually offer and the update badge never clears. If the running build
             // is not the one that did the check, the cache is stale by definition and the day's wait is skipped.
             bool otherBuild = S.CheckedFrom != Program.Version;
-            if (!force && !otherBuild && S.UpdateChecked != 0 && (Now - LastUpdateCheck).TotalHours < 24) return;
+            // A failed download should retry on the next launch even if we already know the tag.
+            bool retry = UpdateAvailable && Staged == null && Update.CanReplace;
+            if (!force && !otherBuild && !retry && S.UpdateChecked != 0 && (Now - LastUpdateCheck).TotalHours < 24) return;
             Release rel = Update.Latest();
             string tag = rel == null ? null : rel.Tag;
             // Only a check that actually reached GitHub may claim the cache for this build. Stamping it on a
@@ -508,7 +516,7 @@ namespace Ohman {
             // the last successful update check" for the same reason.
             if (tag != null) { S.LatestVersion = tag; S.CheckedFrom = Program.Version; S.UpdateChecked = Now.Ticks; }
             S.Save();
-            if (force) Say(tag == null ? "Update check failed" : Update.Newer(tag, Program.Version) ? "Version " + tag + " is available" : "Ohman is up to date");
+            if (force && (!download || tag == null || !UpdateAvailable)) Say(tag == null ? "Update check failed" : Update.Newer(tag, Program.Version) ? "Version " + tag + " is available" : "Ohman is up to date");
             Changed();
             // Fetch it now rather than when the owner asks. This runs on a background thread already, and the
             // point of doing it here is that "restart to update" is offered only once there is something on disk
@@ -520,9 +528,12 @@ namespace Ohman {
             string have = Staged ?? Program.Version;
             // While it downloads the row says so: it used to say "available" with a Download link that opened the
             // releases page, and pressing it in those few seconds sent the owner off to download it by hand (#58).
-            if (rel != null && S.UpdateOnLaunch && Update.Newer(rel.Tag, have)) {
+            if (rel != null && (S.UpdateOnLaunch || download) && Update.CanReplace && Update.Newer(rel.Tag, have)) {
                 downloading = true; Changed();
-                try { if (Update.Stage(rel)) RefreshStaged(); }
+                try {
+                    if (Update.Stage(rel)) RefreshStaged();
+                    else if (force) Say("Download failed. Click Download to retry or see the log.");
+                }
                 finally { downloading = false; Changed(); }
             }
         }

@@ -568,15 +568,17 @@ namespace Ohman {
             {
                 Func<string, string, string> asset = (n, extra) => "{\"url\":\"u\",\"id\":1,\"name\":\"" + n + "\",\"label\":\"\",\"uploader\":{\"login\":\"x\"},\"size\":123" + extra + ",\"browser_download_url\":\"https://github.com/P4R1H/ohman/releases/download/v9/" + n + "\"}";
                 Func<string[], string> rel = names => { var parts = new List<string>(); foreach (string n in names) parts.Add(asset(n, "")); return "{\"tag_name\":\"v9\",\"name\":\"Ohman 9\",\"assets\":[" + string.Join(",", parts) + "],\"body\":\"x\"}"; };
-                Func<string, string> urlAt = body => { int at = Update.AssetAt(body, "Ohman.exe", true); if (at < 0) return null; int u = body.IndexOf("browser_download_url", at); int q = body.IndexOf("https", u); return body.Substring(q, body.IndexOf('"', q) - q); };
+                Func<string, bool, Release> parse = (body, ours) => Update.ParseRelease(new System.IO.MemoryStream(System.Text.Encoding.UTF8.GetBytes(body)), "Ohman.exe", ours);
+                Func<string, string> urlAt = body => parse(body, true).AssetUrl;
                 string today = rel(new[] { "ohman-9-linux-x64.tar.gz", "ohman-9-linux-x64.tar.gz.sha256", "ohman-install.sh", "Ohman-v9-win-x64.zip", "Ohman.exe" });
                 Check("update: Ohman.exe is found among the Linux files and the zip", (urlAt(today) ?? "").EndsWith("/Ohman.exe"), urlAt(today) ?? "not found");
+                Check("update: formatted JSON", urlAt(today.Replace("\":", "\": ")) == urlAt(today), "");
                 string renamed = rel(new[] { "ohman-9-linux-x64.tar.gz", "ohman-install.sh", "Ohman-v9-win-x64.zip", "Ohman-win-arm64.exe", "Ohman-9-win-x64.exe" });
                 Check("update: with no Ohman.exe, the x64 file named for Windows is taken, not the zip or the ARM one", (urlAt(renamed) ?? "").EndsWith("/Ohman-9-win-x64.exe"), urlAt(renamed) ?? "not found");
                 string both = rel(new[] { "Ohman-win-x64.exe", "Ohman.exe" });
                 Check("update: the exact name wins when both are there", (urlAt(both) ?? "").EndsWith("/Ohman.exe"), urlAt(both) ?? "not found");
                 string none = rel(new[] { "ohman-install.sh", "Ohman-v9-win-x64.zip", "Ohmanager-win.exe", "Ohman-setup.exe" });
-                Check("update: nothing that is not ours is taken", urlAt(none) == null && Update.AssetAt(renamed, "Ohman.exe", false) < 0, urlAt(none) ?? "");
+                Check("update: nothing that is not ours is taken", urlAt(none) == null && parse(renamed, false).AssetUrl == null, urlAt(none) ?? "");
             }
 
             string autostart = Autostart.File_;

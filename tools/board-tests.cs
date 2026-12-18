@@ -35,7 +35,21 @@ static class BoardTests {
     static Engine.FanRoute Route(Engine engine) {
         return (Engine.FanRoute)typeof(Engine).GetMethod("ChooseRoute", Private).Invoke(engine, null);
     }
+    static Release Parse(string json) {
+        using (var stream = new System.IO.MemoryStream(System.Text.Encoding.UTF8.GetBytes(json)))
+            return Update.ParseRelease(stream, "Ohman.exe", true);
+    }
     static void Main() {
+        string json = @"{""name"": ""Ohman.exe"", ""tag_name"": ""v1.4.7"", ""assets"": [
+            {""name"": ""Ohman-win-arm64.exe"", ""size"": 3, ""browser_download_url"": ""wrong""},
+            {""name"": ""Ohman-win-x64.exe"", ""size"": 4, ""browser_download_url"": ""fallback""},
+            {""browser_download_url"": ""expected"", ""uploader"": {""name"": ""other""},
+             ""size"": 1716224, ""name"" : ""Ohman.exe""}]}";
+        var release = Parse(json);
+        Check(release.Tag == "1.4.7" && release.AssetUrl == "expected" && release.Size == 1716224, "formatted GitHub response, reordered properties");
+        Check(Parse(json.Replace(" ", "")).AssetUrl == "expected", "compact response");
+        Check(Parse(json.Replace("Ohman.exe", "Ohman.zip")).AssetUrl == "fallback", "prefer x64 over ARM");
+        Check(Parse(@"{""tag_name"":""v9"",""assets"":[{""name"":""Ohman.exe""},{""size"":12,""browser_download_url"":""wrong""}]}").AssetUrl == null, "never borrow a neighbouring asset URL");
         // Evaluate laptop profiles on desktop build hosts too. Never start the engine or call real firmware.
         typeof(Platforms).GetField("desktop", BindingFlags.NonPublic | BindingFlags.Static).SetValue(null, 0);
         var info = new SystemInfo { Valid = true, ThermalPolicy = 0 };

@@ -3,7 +3,7 @@
 // downloading, comparing versions. Putting a build in place of the running one is per system and lives in the
 // other half of this class: src\win\Update.cs (download Ohman.exe beside the running one and swap), and
 // src\linux\Update.cs (report only: the files are root's, the installer replaces them).
-// Nothing is sent but the requests themselves; no identifiers, no telemetry. Checked at most once a day.
+// Nothing is sent but the requests themselves; no identifiers, no telemetry. Successful automatic checks are cached for a day unless a download needs retrying.
 using System;
 using System.Diagnostics;
 using System.Globalization;
@@ -11,6 +11,8 @@ using System.IO;
 using System.Net;
 using System.Reflection;
 using System.Threading;
+using System.Runtime.Serialization;
+using System.Runtime.Serialization.Json;
 
 namespace Ohman {
 
@@ -37,77 +39,55 @@ namespace Ohman {
                 req.UserAgent = Program.AppName + "/" + Program.Version;                 // GitHub rejects requests without one
                 req.Accept = "application/vnd.github+json";
                 req.Timeout = req.ReadWriteTimeout = 8000;
-                string body;
+                Release r;
                 using (var resp = (HttpWebResponse)req.GetResponse())
-                using (var sr = new StreamReader(resp.GetResponseStream())) body = sr.ReadToEnd();
-                string tag = Field(body, "tag_name", 0);
-                if (tag == null) return null;
-                var r = new Release { Tag = tag.TrimStart('v', 'V') };
-                // The assets are a list of objects. Find ours by name and read the rest of that object forward:
-                // size and browser_download_url both follow name inside it, and nothing nested in between carries
-                // either key.
-                int at = AssetAt(body, assetName, repo == Repo);
-                if (at >= 0) {
-                    r.AssetUrl = Field(body, "browser_download_url", at);
-                    long n;
-                    if (long.TryParse(Number(body, "size", at) ?? "", NumberStyles.Integer, CultureInfo.InvariantCulture, out n)) r.Size = n;
-                }
+                using (var stream = resp.GetResponseStream()) r = ParseRelease(stream, assetName, repo == Repo);
+                if (r == null) return null;
                 Log.Write(repo + ": latest release " + r.Tag + (repo == Repo ? ", running " + Program.Version : "")
                     + (r.AssetUrl == null ? " (no " + assetName + " asset on it)" : ""));
                 return r;
             } catch (Exception ex) { Log.Write(repo + " release check failed: " + ex.Message); return null; }
         }
 
-        /// <summary>Where the asset's object starts in a release's JSON, or -1. The exact name first. For our own
-        /// executable, when there is no asset of that exact name, one named for its system is taken instead:
-        /// "Ohman-win-x64.exe", "Ohman-1.5.0-win-x64.exe", any "Ohman-...win....exe". That is so a later release
-        /// can name its Windows file for Windows, now that there is a Linux one beside it, and builds from this
-        /// one on will still find it. Builds before this one know the exact name only. An ARM build is passed
-        /// over: this is an x64 program. The zip is not an .exe and is never taken.</summary>
-        internal static int AssetAt(string body, string assetName, bool ours) {
-            int at = body.IndexOf("\"name\":\"" + assetName + "\"", StringComparison.OrdinalIgnoreCase);
-            if (at >= 0 || !ours || !assetName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) return at;
-            string stem = assetName.Substring(0, assetName.Length - 4) + "-";
-            const string key = "\"name\":\"";
-            int from = 0, i;
-            while ((i = body.IndexOf(key, from, StringComparison.Ordinal)) >= 0) {
-                int s = i + key.Length, e = body.IndexOf('"', s);
-                if (e < 0) break;
-                string name = body.Substring(s, e - s);
-                if (name.StartsWith(stem, StringComparison.OrdinalIgnoreCase) && name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
-                    && name.IndexOf("win", StringComparison.OrdinalIgnoreCase) >= 0 && name.IndexOf("arm", StringComparison.OrdinalIgnoreCase) < 0) return i;
-                from = e + 1;
+        [DataContract]
+        sealed class GitHubRelease {
+            [DataMember(Name = "tag_name")] public string Tag { get; set; }
+            [DataMember(Name = "assets")] public GitHubAsset[] Assets { get; set; }
+        }
+        [DataContract]
+        sealed class GitHubAsset {
+            [DataMember(Name = "name")] public string Name { get; set; }
+            [DataMember(Name = "size")] public long Size { get; set; }
+            [DataMember(Name = "browser_download_url")] public string Url { get; set; }
+        }
+
+        // GitHub can change JSON whitespace and member order. Keep the name, URL and size on the same asset.
+        internal static Release ParseRelease(Stream stream, string assetName, bool ours) {
+            var release = (GitHubRelease)new DataContractJsonSerializer(typeof(GitHubRelease)).ReadObject(stream);
+            if (release == null || string.IsNullOrWhiteSpace(release.Tag)) return null;
+            var result = new Release { Tag = release.Tag.TrimStart('v', 'V') };
+            if (release.Assets == null) return result;
+            GitHubAsset match = null;
+            string prefix = ours && assetName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                ? assetName.Substring(0, assetName.Length - 4) + "-" : null;
+            foreach (var asset in release.Assets) {
+                if (asset == null || string.IsNullOrEmpty(asset.Name)) continue;
+                string name = asset.Name;
+                if (name.Equals(assetName, StringComparison.OrdinalIgnoreCase)) { match = asset; break; }
+                if (match == null && prefix != null && name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                    && name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                    && name.IndexOf("win", StringComparison.OrdinalIgnoreCase) >= 0
+                    && name.IndexOf("arm", StringComparison.OrdinalIgnoreCase) < 0) match = asset;
             }
-            return -1;
+            if (match != null && !string.IsNullOrEmpty(match.Url) && match.Size > 0) {
+                result.AssetUrl = match.Url;
+                result.Size = match.Size;
+            }
+            return result;
         }
 
         /// <summary>The newest release tag ("1.0.6"), or null when the check failed.</summary>
         public static string LatestTag() { var r = Latest(); return r == null ? null : r.Tag; }
-
-        /// <summary>The string value of a JSON field at or after <paramref name="from"/>.</summary>
-        static string Field(string json, string name, int from) {
-            int i = json.IndexOf("\"" + name + "\"", from, StringComparison.Ordinal);
-            if (i < 0) return null;
-            i = json.IndexOf(':', i);
-            if (i < 0) return null;
-            i = json.IndexOf('"', i);
-            if (i < 0) return null;
-            int end = json.IndexOf('"', i + 1);
-            if (end < 0) return null;
-            return json.Substring(i + 1, end - i - 1);
-        }
-        /// <summary>The digits of an unquoted JSON number at or after <paramref name="from"/>.</summary>
-        static string Number(string json, string name, int from) {
-            int i = json.IndexOf("\"" + name + "\"", from, StringComparison.Ordinal);
-            if (i < 0) return null;
-            i = json.IndexOf(':', i);
-            if (i < 0) return null;
-            int j = i + 1;
-            while (j < json.Length && (json[j] == ' ' || json[j] == '\t' || json[j] == '\r' || json[j] == '\n')) j++;
-            int s = j;
-            while (j < json.Length && char.IsDigit(json[j])) j++;
-            return j > s ? json.Substring(s, j - s) : null;
-        }
 
         // ---------- downloading ----------
         /// <summary>Fetch one GitHub release asset to a file. Only GitHub's own hosts may answer, the length must
