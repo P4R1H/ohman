@@ -30,6 +30,9 @@ namespace Ohman {
         /// installed, or a game with its control socket is already running. When it is false the Benchmark page
         /// still opens, and says what is missing.</summary>
         public static bool HasFrameCapture { get { return FrameCapture.Ready; } }
+        /// <summary>The keyboard's backlight key is not reported to Ohman: the kernel's hp-wmi driver consumes it (see
+        /// BiosEvents.cs), so the firmware's own on/off bit is the only way to learn that it was pressed.</summary>
+        public static bool BacklightKeyIsSilent { get { return true; } }
         /// <summary>What the optional driver is called on this system, for the UI's wording.</summary>
         public const string DriverName = "ohman-wmi";
         /// <summary>What to tell somebody whose module or helper is not there. The installer leaves a copy of
