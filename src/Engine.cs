@@ -577,12 +577,16 @@ namespace Ohman {
                     // no verified profile: build one from what the firmware says about itself, the way the Linux driver does
                     var g = Platforms.Generic(Board, Info);
                     if (g != null) {
-                        try { Hw.GetGpuPower(); g.HasGpuPower = true; }
-                        catch (BiosException ex) { Log.Write("generic: no GPU power control (" + ex.Message + ")"); }
-                        // A WMI failure is not the firmware saying no: 8D2F answers 0x21 in one session and fails the call in
-                        // the next (#81), and 8D40 failed it in its support run (#91), so its GPU stayed at the default limit
-                        // while OGH set it to Max. Ask again from the heartbeat until it answers either way.
-                        catch (Exception ex) { gpuProbePending = true; Log.Write("generic: GPU power query failed (" + ex.Message + "); asking again while the GPU is awake"); }
+                        if (Platforms.NoGpuPower(Board)) {
+                            Log.Write("generic: GPU power left to 0x1A (OGH does not write 0x22 on this board)");
+                        } else {
+                            try { Hw.GetGpuPower(); g.HasGpuPower = true; }
+                            catch (BiosException ex) { Log.Write("generic: no GPU power control (" + ex.Message + ")"); }
+                            // A WMI failure is not the firmware saying no: 8D2F answers 0x21 in one session and fails the call in
+                            // the next (#81), and 8D40 failed it in its support run (#91), so its GPU stayed at the default limit
+                            // while OGH set it to Max. Ask again from the heartbeat until it answers either way.
+                            catch (Exception ex) { gpuProbePending = true; Log.Write("generic: GPU power query failed (" + ex.Message + "); asking again while the GPU is awake"); }
+                        }
                         try { int top = Hw.GetFanTableMax(); if (top > g.Curve.Ceiling) g.Curve.Rescale(top); } catch { }
                         P = g;
                         Supported = true;
@@ -620,6 +624,17 @@ namespace Ohman {
             ApplyRefreshRate(OnBattery);
             NoteFanMode(S.Fan);
             curveWaitUntil = NowUtc.AddSeconds(FirstReadingWaitSec);
+            // A board where Ohman no longer writes 0x22 may still hold PPAB=0 / peak=75 left by an earlier build's
+            // Eco mode, which 0x1A does not clear. Heal that state once rather than leaving Dynamic Boost off until reboot.
+            if (BiosOk && !Hw.IsDemo && !ReadOnly && Platforms.NoGpuPower(Board)) {
+                try {
+                    var g = Hw.GetGpuPower();
+                    if (!g.Ppab || g.PeakTemp < 87) {
+                        Hw.SetGpuPower(g.CustomTgp, true, 87);
+                        Log.Write("gpu power: healed stale firmware state (" + g + " -> PPAB=1 peak=87)");
+                    }
+                } catch { }
+            }
             ApplyAll(false);
             if (Scripted) return;               // no key watcher and no timers: the script turns them by hand (ScriptedTick)
             StartKeyWatcher();
@@ -741,9 +756,11 @@ namespace Ohman {
                         MaxFan(false, "Reset max fan");
                         if (Route == FanRoute.Ec) ReleaseEcFans("reset");
                         else WriteLevels(P.Curve.Fallback, P.Curve.Fallback, "Reset fan level");
+                        if (P.HasGpuPower) Try(delegate { Hw.SetGpuPower(P.GpuBoost[0] != 0, P.GpuBoost[1] != 0, P.GpuBoost[3]); }, "Reset GPU power");
                         Try(delegate { Hw.SetMode(P.ModeBalanced, true); }, "Reset mode");
                         exitMode = P.ModeBalanced;   // Park re-sends the mode on the way out; it must not undo this one
                     }
+                    if (S.SyncWinPower) SetWinPowerOverlay(1);
                     done.Add("set the mode back to balanced and handed the fans back");
                 } catch (Exception ex) { Log.Write("reset firmware: " + ex.Message); }
             }
@@ -827,9 +844,16 @@ namespace Ohman {
                 // not: quitting with max fan on left 0x62 at 0x06 and both fans stopped at 101 C, and OMEN Gaming
                 // Hub could not start them either. The level above stays for firmware that ignores the byte. The
                 // next start clears it again in ApplyAll before the first level is written.
+                // Exiting from Eco leaves 0x22 holding Base ({0,0,1,75}: PPAB off, 75 C peak), which 0x1A does not
+                // clear on boards where OGH does not write 0x22. Restore Boost ({0,1,1,87}) before handing back.
                 byte m = exitMode >= 0 ? (byte)exitMode : ModeByte;
                 bool handed;
-                lock (applySync) handed = Try(delegate { Hw.SetMode(m, true); }, "Fans to the firmware on exit");
+                lock (applySync) {
+                    if (P.HasGpuPower && EffectiveGpu == GpuLevel.Base)
+                        Try(delegate { Hw.SetGpuPower(P.GpuBoost[0] != 0, P.GpuBoost[1] != 0, P.GpuBoost[3]); }, "Restore GPU power on exit");
+                    handed = Try(delegate { Hw.SetMode(m, true); }, "Fans to the firmware on exit");
+                }
+                if (!quiet && S.SyncWinPower && ModeIndex == 0) SetWinPowerOverlay(1);
                 if (handed) Log.Write("fans handed to the firmware's own curve (mode 0x" + m.ToString("X2") + ", fan control by BIOS)");
             } catch (Exception ex) { Log.Write("park fans: " + ex.Message); }
         }
