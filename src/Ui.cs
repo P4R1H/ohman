@@ -565,7 +565,7 @@ namespace Ohman {
                 if (i == 0) Bg(delegate { E.SetFan(FanMode.Auto, E.S.Fan1, E.S.Fan2, false); });
                 else if (i == 1) Bg(delegate { E.SetFan(FanMode.Max, E.S.Fan1, E.S.Fan2, false); });
                 else {
-                    if (E.S.Fan == FanMode.Auto || E.S.Fan == FanMode.Max) { int f1 = E.S.Fan1, f2 = E.S.Fan2; E.S.Fan = FanMode.Manual; Bg(delegate { E.SetFan(FanMode.Manual, f1, f2, false); }); }
+                    if (E.S.Fan == FanMode.Auto || E.S.Fan == FanMode.Max) { int f1 = E.S.Fan1, f2 = E.S.Fan2; FanMode was = E.S.Fan; E.S.Fan = FanMode.Manual; Bg(delegate { E.SetFan(FanMode.Manual, f1, f2, false, was); }); }
                     Navigate(Page.Fans, true);
                 }
             };
@@ -593,7 +593,8 @@ namespace Ohman {
             fanSeg.Picked += delegate(int i) {
                 FanMode m = Choice.FanModes[i];
                 int f1 = (int)slFan1.Value, f2 = (int)slFan2.Value;
-                Bg(delegate { E.SetFan(m, f1, f2, false); });
+                FanMode was = E.S.Fan;
+                Bg(delegate { E.SetFan(m, f1, f2, false, was); });
                 E.S.Fan = m;
                 RefreshFans(true);            // the page follows at once; the engine's own Changed arrives after the write
             };
@@ -1109,6 +1110,9 @@ namespace Ohman {
             menu.Items.Add(Item("Show " + Program.DisplayName, delegate { ShowPanel(); }));
             menu.Items.Add(Item("Exit", delegate { ExitApp(); }));
             menu.Opening += delegate { RefreshTray(); };
+            // Explorer tells everyone when it has a new taskbar, and Windows keeps that message from an elevated
+            // window unless it is let through: without it the icon was gone for good after Explorer restarted.
+            try { ChangeWindowMessageFilter(RegisterWindowMessage("TaskbarCreated"), 1); } catch (Exception ex) { Log.Write("tray: " + ex.Message); }
             tray = new WF.NotifyIcon { Icon = icons[1], Text = Program.DisplayName, Visible = true, ContextMenuStrip = menu };
             tray.MouseClick += delegate(object o, WF.MouseEventArgs me) { if (me.Button == WF.MouseButtons.Left) TogglePanel(); };
             tray.BalloonTipClicked += delegate { ShowPanel(); Navigate(Page.Bench, true); };          // the only balloon is the benchmark's
@@ -1132,10 +1136,15 @@ namespace Ohman {
             var answer = MessageBox.Show("Switch graphics to " + Engine.GpuModeNames[m] + "?\n\nThe change is written now and takes effect after a restart, the same way OMEN Gaming Hub does it.\n\nRestart now?",
                 Program.DisplayName, MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
             if (answer == MessageBoxResult.Cancel) { Refresh(); return; }
-            if (!E.SetGpuMode(m)) { Refresh(); return; }
-            if (answer == MessageBoxResult.Yes) { try { Process.Start(new ProcessStartInfo("shutdown.exe", "/r /t 5 /c \"" + Program.DisplayName + ": graphics mode change\"") { CreateNoWindow = true, UseShellExecute = false }); } catch (Exception ex) { ShowToast("Restart failed: " + ex.Message, true); } }
-            else ShowToast(Engine.GpuModeNames[m] + " after the next restart", false);
-            Refresh();
+            Bg(delegate {                            // the write waits for the firmware, and the window must not
+                bool ok = E.SetGpuMode(m);
+                Dispatcher.BeginInvoke((Action)delegate {
+                    if (!ok) { Refresh(); return; }
+                    if (answer == MessageBoxResult.Yes) { try { Process.Start(new ProcessStartInfo("shutdown.exe", "/r /t 5 /c \"" + Program.DisplayName + ": graphics mode change\"") { CreateNoWindow = true, UseShellExecute = false }); } catch (Exception ex) { ShowToast("Restart failed: " + ex.Message, true); } }
+                    else ShowToast(Engine.GpuModeNames[m] + " after the next restart", false);
+                    Refresh();
+                });
+            });
         }
 
         // ---------- benchmark ----------
@@ -1384,6 +1393,9 @@ namespace Ohman {
         }
         static WinRect ClampToWorkArea(WinRect current, WinRect workArea, int width, int height, int padX, int padY) {
             int left = current.Left, top = current.Top;
+            // a monitor to the left or above that is gone leaves the window out there
+            if (left < workArea.Left) left = workArea.Left + padX;
+            if (top < workArea.Top) top = workArea.Top + padY;
             if (left + width > workArea.Right - padX) left = Math.Max(workArea.Left + padX, workArea.Right - padX - width);
             if (top + height > workArea.Bottom - padY) top = Math.Max(workArea.Top + padY, workArea.Bottom - padY - height);
             return new WinRect { Left = left, Top = top, Right = left + width, Bottom = top + height };
@@ -1578,7 +1590,7 @@ namespace Ohman {
             };
             btnWinLighting.MouseLeftButtonUp += delegate { try { Process.Start(new ProcessStartInfo("ms-settings:personalization-lighting") { UseShellExecute = true }); } catch (Exception ex) { ShowToast("Cannot open Windows settings: " + ex.Message, true); } };
             // the drawings show the frames the keyboard actually received; the Home glyph only while the pointer is over the row
-            E.FrameChanged += delegate(Rgb[] f) { Dispatcher.BeginInvoke((Action)delegate { OnFrame(f); }); };
+            E.FrameChanged += delegate(Rgb[] f) { if (E.EffectOn && !watched) return; Dispatcher.BeginInvoke((Action)delegate { OnFrame(f); }); };
         }
         /// <summary>The keys one click takes: this key, its row, its zone, or the whole board.</summary>
         List<int> Group(KeyDef k) {
@@ -1918,10 +1930,12 @@ namespace Ohman {
             } catch (Exception ex) { ShowToast("OMEN key command failed: " + ex.Message, true); }
         }
         [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr h);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern uint RegisterWindowMessage(string name);
+        [DllImport("user32.dll")] static extern bool ChangeWindowMessageFilter(uint message, uint action);
         int trayTempShown = int.MinValue;
         SD.Icon trayTempIcon;
         void UpdateTrayTemp(double cpu) {
-            if (tray == null) return;
+            if (tray == null || exiting) return;
             if (!E.S.TrayTemp || double.IsNaN(cpu)) { if (trayTempShown != int.MinValue) { trayTempShown = int.MinValue; try { tray.Icon = icons[E.ModeIndex]; } catch { } } return; }
             int t = (int)Math.Round(cpu);
             int key = t * 4 + E.ModeIndex;
@@ -2225,10 +2239,10 @@ namespace Ohman {
                 GuardText();          // the limits, the release points and whether the chassis counts all change after start
                 tgUpdateAuto.IsChecked = S.UpdateOnLaunch;
                 int hzNow = Display.CurrentHz();
-                if (hzSeg != null) for (int i = 0; i < hzSeg.Count; i++) if ((int)hzSeg.Tags[i] == hzNow) hzSeg.Select(i, IsVisible && cur == Page.Settings);
+                PickTag(hzSeg, hzNow);
                 foreach (var m in trayHz) m.Checked = (int)m.Tag == hzNow;
                 int gfx = E.GpuModePending >= 0 ? E.GpuModePending : E.GpuMode;
-                if (gfxSeg != null) for (int i = 0; i < gfxSeg.Count; i++) if ((int)gfxSeg.Tags[i] == gfx) gfxSeg.Select(i, IsVisible && cur == Page.Settings);
+                PickTag(gfxSeg, gfx);
                 txtGfxSub.Text = E.GpuModePending >= 0 && E.GpuModePending != E.GpuMode ? Engine.GpuModeNames[E.GpuModePending] + " after the next restart" : "Takes effect after a restart";
                 UpdateKeyStatus();
                 UpdateUpdateRow();
@@ -2322,9 +2336,9 @@ namespace Ohman {
             ThreadPool.QueueUserWorkItem(delegate {
                 int[] f = null;
                 int t = -1;
-                try { f = E.Hw.GetFanLevels(); } catch (Exception ex) { Log.Write("read fans: " + ex.Message); }
+                f = E.ReadFans();
                 try { if (f != null) E.NoteFanLevels(f); } catch { }
-                try { t = E.Hw.GetTemperature(); } catch { }
+                t = E.ReadChassis();
                 Dispatcher.BeginInvoke((Action)delegate {
                     if (f != null) {
                         lastFans = f;
@@ -2396,7 +2410,18 @@ namespace Ohman {
         /// it has to come from a board where somebody has seen what that number means.</summary>
         bool ShowChassis(int c) { return c > 0 && E.P != null && E.P.Curve != null && E.P.Curve.UseChassis; }
 
+        /// <summary>Light the button whose tag is the machine's current value, or none: a rate set outside Ohman has no
+        /// button, and the last one staying lit read as the current rate and could not be clicked to go back to.</summary>
+        void PickTag(Seg seg, int value) {
+            if (seg == null) return;
+            int at = -1;
+            for (int i = 0; i < seg.Count; i++) if ((int)seg.Tags[i] == value) at = i;
+            seg.Select(at, IsVisible && cur == Page.Settings);
+        }
+        bool displayOff;                          // the display is asleep: an open window has no reader either
+        volatile bool watched;                    // the window is up and the display is on; read by the effect's thread
         void PollRate() {
+            watched = IsVisible && !displayOff;
             // Whoever is reading these numbers sets the floor. The software fan curve steps every 5 s and steps from
             // the last reading it was given, so polling slower than that would make the fans answer a poll interval
             // late, not a saving worth having. With nothing but the tray number waiting on them, they can wait.
@@ -2409,15 +2434,15 @@ namespace Ohman {
             // From warm-up on: waiting for a game (up to ten minutes in a launcher) reads nothing, so it costs nothing
             bool benchOn = bench != null && bench.Sampling;
             sensors.Bench = benchOn;
-            sensors.SkipGpu = E.GpuMode == 3 || (onBattery && !IsVisible && !benchOn);
+            sensors.SkipGpu = E.GpuMode == 3 || (onBattery && !watched && !benchOn);
             int ms = benchOn ? 1000                                         // a benchmark keeps a sample a second
-                   : IsVisible ? E.S.PollMs
+                   : watched ? E.S.PollMs
                    : curveDrivesFans ? 5000
                    : E.S.TrayTemp ? (onBattery ? 10000 : 5000)
                    : (onBattery ? 30000 : 15000);
             sensors.SetInterval(ms);
             if (uiTimer == null) return;
-            if (IsVisible) { if (!uiTimer.IsEnabled) uiTimer.Start(); } else uiTimer.Stop();
+            if (watched) { if (!uiTimer.IsEnabled) uiTimer.Start(); } else uiTimer.Stop();
         }
 
         // ---------- window plumbing ----------
@@ -2662,6 +2687,9 @@ namespace Ohman {
                 var g = (Guid)Marshal.PtrToStructure(lp, typeof(Guid));
                 if (g == GUID_CONSOLE_DISPLAY_STATE && Marshal.ReadInt32(lp, 16) >= 4) {
                     bool on = Marshal.ReadInt32(lp, 20) != 0;         // dimmed counts as on: somebody is still there
+                    displayOff = !on;
+                    PollRate();
+                    if (on && IsVisible) ReadHardwareAsync();
                     Bg(delegate { E.OnDisplay(on); });
                 }
             }
@@ -2792,8 +2820,7 @@ namespace Ohman {
                 var signals = handles.ToArray();
                 while (!exiting) {
                     try {
-                        int i = WaitHandle.WaitAny(signals, 1000);
-                        if (i == WaitHandle.WaitTimeout) continue;
+                        int i = WaitHandle.WaitAny(signals);      // a background thread: it ends with the process
                         if (handles[i] == Program.ExitEvent) { Log.Write("exit requested by another instance"); Dispatcher.BeginInvoke((Action)ExitApp); break; }
                         Dispatcher.BeginInvoke((Action)ShowPanel);
                     } catch { break; }
@@ -2863,8 +2890,9 @@ namespace Ohman {
                     bool elsewhere = self != null && Update.CanReplace
                         && !string.Equals(FullPath(was), FullPath(self), StringComparison.OrdinalIgnoreCase);
                     if (elsewhere) Log.Write("logon task was registered for " + (was.Length > 0 ? was : "an earlier copy") + "; pointing it at " + self);
-                    if (elsewhere || xml.IndexOf("<StopIfGoingOnBatteries>true", StringComparison.OrdinalIgnoreCase) >= 0 || xml.IndexOf("<DisallowStartIfOnBatteries>true", StringComparison.OrdinalIgnoreCase) >= 0) {
-                        if (!elsewhere) Log.Write("logon task has battery restrictions; re-registering it");
+                    if (elsewhere || xml.IndexOf("<StopIfGoingOnBatteries>true", StringComparison.OrdinalIgnoreCase) >= 0 || xml.IndexOf("<DisallowStartIfOnBatteries>true", StringComparison.OrdinalIgnoreCase) >= 0
+                        || (Update.CanReplace && xml.IndexOf("<Priority>7<", StringComparison.OrdinalIgnoreCase) >= 0)) {   // CanReplace: every task has this one, and a development build must not take it
+                        if (!elsewhere) Log.Write("logon task has battery restrictions or runs below normal priority; re-registering it");
                         SetAutostart(true);
                         on = autostart;
                     }
@@ -2916,7 +2944,7 @@ namespace Ohman {
                 "<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><AllowHardTerminate>false</AllowHardTerminate><StartWhenAvailable>true</StartWhenAvailable>" +
                 "<RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable><IdleSettings><StopOnIdleEnd>false</StopOnIdleEnd><RestartOnIdle>false</RestartOnIdle></IdleSettings>" +
                 "<AllowStartOnDemand>true</AllowStartOnDemand><Enabled>true</Enabled><Hidden>false</Hidden><RunOnlyIfIdle>false</RunOnlyIfIdle><WakeToRun>false</WakeToRun>" +
-                "<ExecutionTimeLimit>PT0S</ExecutionTimeLimit><Priority>7</Priority></Settings>\n" +
+                "<ExecutionTimeLimit>PT0S</ExecutionTimeLimit><Priority>5</Priority></Settings>\n" +
                 "  <Actions Context=\"Author\"><Exec><Command>" + System.Security.SecurityElement.Escape(exe) + "</Command><Arguments>--hidden</Arguments></Exec></Actions>\n" +
                 "</Task>\n";
         }

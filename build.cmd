@@ -20,8 +20,8 @@ if not exist preview mkdir preview
 if /i "%~1"=="board-tests" (
     "%CSC%" /nologo /target:exe /main:BoardTests /platform:x64 /optimize+ /warn:1 /out:preview\board-tests.exe %REFS% %SRC:src\win\Mailbox.cs=tools\board-tests.cs%
     if errorlevel 1 exit /b 1
-    preview\board-tests.exe
-    if errorlevel 1 exit /b 1
+    :: || and not errorlevel 1: a test that throws exits with a negative code, which errorlevel 1 does not see.
+    preview\board-tests.exe || exit /b 1
     exit /b 0
 )
 

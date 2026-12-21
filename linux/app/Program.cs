@@ -133,6 +133,10 @@ namespace Ohman {
             }
 
             bool route = !demo && FirmwareReachable();
+            // Autostart can beat the helper to it, and a helper being restarted is away for two seconds. Which hardware
+            // to use is decided once, so a start in that moment showed a simulated laptop until the next one.
+            if (!demo && !route && File.Exists(Path.Combine(AppContext.BaseDirectory, "ohman-helper")))
+                for (int i = 0, tries = hidden ? 40 : 12; i < tries && !route; i++) { Thread.Sleep(500); route = FirmwareReachable(); }
             IHardware hw = (demo || !route) ? (IHardware)new DemoHardware() : new Bios();
             Log.Write("---- " + AppName + " " + Version + " start · route=" + route + " · hardware=" + (hw.IsDemo ? "demo" : "bios") + (hidden ? " · hidden" : ""));
             if (!demo && !route) {

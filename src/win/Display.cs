@@ -61,7 +61,14 @@ namespace Ohman {
         // DISPLAYCONFIG_OUTPUT_TECHNOLOGY: INTERNAL, and the two embedded kinds a modern panel reports instead.
         const uint TECH_INTERNAL = 0x80000000, TECH_DISPLAYPORT_EMBEDDED = 11, TECH_UDI_EMBEDDED = 13;
 
-        /// <summary>GDI name of the laptop's built-in panel, or null when it cannot be identified. Not cached across
+        /// <summary>The panel is there but dark: the lid is shut and an external monitor is the only display.</summary>
+        const string PanelOff = "";
+        static volatile bool panelSeen;
+
+        /// <summary>GDI name of the laptop's built-in panel, PanelOff when Windows lists the active displays and the
+        /// panel we have seen is not one of them, or null when it cannot be identified (a machine that never showed
+        /// one), which means the primary display. PanelOff used to be null too, so a docked laptop with its lid shut
+        /// had the monitor's rate read, saved as the panel's, and put on the panel after the undock. Not cached across
         /// calls: a dock or an undock changes the answer. Each public method below resolves it once into a local
         /// instead, because this is four Win32 calls and two allocations and it must not sit inside a loop.</summary>
         static string Panel() {
@@ -79,9 +86,11 @@ namespace Ohman {
                     q.header.size = (uint)Marshal.SizeOf(typeof(SourceDeviceName));
                     q.header.adapter = paths[i].source.adapter;
                     q.header.id = paths[i].source.id;
-                    if (DisplayConfigGetDeviceInfo(ref q) != 0) continue;
-                    if (!string.IsNullOrEmpty(q.gdiDeviceName)) return q.gdiDeviceName;
+                    if (DisplayConfigGetDeviceInfo(ref q) != 0) return null;
+                    if (!string.IsNullOrEmpty(q.gdiDeviceName)) { panelSeen = true; return q.gdiDeviceName; }
+                    return null;                            // active, but unnamed
                 }
+                if (panelSeen && nPaths > 0) return PanelOff;
             } catch (Exception ex) { Log.Write("internal panel: " + ex.Message); }
             return null;
         }
@@ -90,7 +99,7 @@ namespace Ohman {
 
         /// <summary>The built-in panel's current refresh rate, 0 when unknown.</summary>
         public static int CurrentHz() {
-            try { string p = Panel(); var d = Fresh(); if (EnumDisplaySettings(p, ENUM_CURRENT_SETTINGS, ref d)) return d.dmDisplayFrequency; } catch { }
+            try { string p = Panel(); var d = Fresh(); if (p != PanelOff && EnumDisplaySettings(p, ENUM_CURRENT_SETTINGS, ref d)) return d.dmDisplayFrequency; } catch { }
             return 0;
         }
 
@@ -100,7 +109,7 @@ namespace Ohman {
             try {
                 string p = Panel();                            // hoisted: the loop runs once per display mode, 30-100 times on a laptop panel
                 var cur = Fresh();
-                if (!EnumDisplaySettings(p, ENUM_CURRENT_SETTINGS, ref cur)) return new int[0];
+                if (p == PanelOff || !EnumDisplaySettings(p, ENUM_CURRENT_SETTINGS, ref cur)) return new int[0];
                 for (int i = 0; ; i++) {
                     var d = Fresh();
                     if (!EnumDisplaySettings(p, i, ref d)) break;
@@ -145,7 +154,7 @@ namespace Ohman {
             try {
                 string p = Panel();                            // the same panel has to be read and written, so resolve it once
                 var d = Fresh();
-                if (!EnumDisplaySettings(p, ENUM_CURRENT_SETTINGS, ref d)) return false;
+                if (p == PanelOff || !EnumDisplaySettings(p, ENUM_CURRENT_SETTINGS, ref d)) return false;
                 if (d.dmDisplayFrequency == hz) return true;
                 int was = d.dmDisplayFrequency;
                 d.dmDisplayFrequency = hz;

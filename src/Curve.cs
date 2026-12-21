@@ -49,6 +49,7 @@ namespace Ohman {
             var animation = new DoubleAnimationUsingKeyFrames {
                 Duration = TimeSpan.FromSeconds(2.2), RepeatBehavior = RepeatBehavior.Forever
             };
+            Timeline.SetDesiredFrameRate(animation, 30);        // a slow breath, drawn on a 240 Hz panel for as long as the page is open
             animation.KeyFrames.Add(new LinearDoubleKeyFrame(from, KeyTime.FromTimeSpan(TimeSpan.Zero)));
             animation.KeyFrames.Add(new LinearDoubleKeyFrame(to, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(1.1))));
             return animation;

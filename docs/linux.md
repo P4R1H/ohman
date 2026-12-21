@@ -179,8 +179,9 @@ the tray menu, the on-screen flash, start at login, and the same window, page fo
 - **The benchmark measures through [MangoHud](https://github.com/flightlessmango/MangoHud)** instead of
   PresentMon. The game has to be started with MangoHud and its control socket; the Benchmark page gives the
   launch option to copy when it finds no such game. See [benchmark.md](benchmark.md).
-- **"Sync the system power profile"** follows the mode through `tuned` (`tuned-adm profile`, preferred) or
-  `power-profiles-daemon` (`powerprofilesctl`), where Windows has its power-mode slider. The row is hidden when
+- **"Sync the system power profile"** follows the mode through the desktop's own power profile service
+  (`power-profiles-daemon`, or `tuned-ppd`, which picks the profiles your distribution chose), and through
+  `tuned-adm` where only `tuned` is there. Windows has its power-mode slider instead. The row is hidden when
   neither is installed.
 - **Refresh rate** is switched through `xrandr`, so the row is there on X11 and hidden on Wayland.
 - No PawnIO. What the optional driver does on Windows (the CPU's own registers, the embedded controller)

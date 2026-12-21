@@ -269,7 +269,7 @@ namespace Ohman {
             Check(cv.Levels[3] == 0, "curve: all the way down is off (" + string.Join(",", cv.Levels) + ")");
             w.MouseMove(At(cv, w, px, 20 + 196 * (1 - 30 / 57.0)), L);
             w.MouseMove(At(cv, w, px, 20 + 196 * (1 - 34 / 57.0)), RawInputModifiers.Shift | RawInputModifiers.LeftMouseButton);
-            Check(cv.Levels[3] == 34 && cv.Levels[6] == 57 && cv.Levels[5] == 52 && cv.Levels[0] == 18, "curve: shift moves the whole curve (" + string.Join(",", cv.Levels) + ")");
+            Check(cv.Levels[3] == 34 && cv.Levels[6] == 57 && cv.Levels[5] == 52 && cv.Levels[0] == 0, "curve: shift moves the whole curve, and a point that is off stays off (" + string.Join(",", cv.Levels) + ")");
             int before = changes;
             w.MouseUp(At(cv, w, px, ty), MouseButton.Left);
             Check(!cv.Dragging && changes == before + 1 && last != null && last[3] == 34, "curve: release ends the drag and reports once more");

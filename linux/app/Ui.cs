@@ -375,6 +375,10 @@ namespace Ohman {
             QueryAutostartAsync();
             if (!E.Hw.IsDemo && E.S.UpdateOnLaunch) Slow(delegate { E.CheckForUpdate(false); });
             StartShowListener();
+            // Started hidden, HideToTray never runs; the start's own allocations are handed back once it has settled.
+            var settled = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
+            settled.Tick += delegate { settled.Stop(); if (!IsVisible) Host.ReturnMemory(); };
+            settled.Start();
             // Now rather than on first Show. Started at login this window may never be shown at all, and the
             // hotkeys do not need it: they are grabbed on the X server's root window.
             if (E.S.Hotkeys && screenshotPath == null) RegisterHotkeys();
@@ -675,7 +679,7 @@ namespace Ohman {
                 if (i == 0) Bg(delegate { E.SetFan(FanMode.Auto, E.S.Fan1, E.S.Fan2, false); });
                 else if (i == 1) Bg(delegate { E.SetFan(FanMode.Max, E.S.Fan1, E.S.Fan2, false); });
                 else {
-                    if (E.S.Fan == FanMode.Auto || E.S.Fan == FanMode.Max) { int f1 = E.S.Fan1, f2 = E.S.Fan2; E.S.Fan = FanMode.Manual; Bg(delegate { E.SetFan(FanMode.Manual, f1, f2, false); }); }
+                    if (E.S.Fan == FanMode.Auto || E.S.Fan == FanMode.Max) { int f1 = E.S.Fan1, f2 = E.S.Fan2; FanMode was = E.S.Fan; E.S.Fan = FanMode.Manual; Bg(delegate { E.SetFan(FanMode.Manual, f1, f2, false, was); }); }
                     Navigate(Page.Fans, true);
                 }
             };
@@ -704,7 +708,8 @@ namespace Ohman {
             fanSeg.Picked += delegate(int i) {
                 FanMode m = Choice.FanModes[i];
                 int f1 = (int)slFan1.Value, f2 = (int)slFan2.Value;
-                Bg(delegate { E.SetFan(m, f1, f2, false); });
+                FanMode was = E.S.Fan;
+                Bg(delegate { E.SetFan(m, f1, f2, false, was); });
                 E.S.Fan = m;
                 RefreshFans(true);            // the page follows at once; the engine's own Changed arrives after the write
             };
@@ -1177,10 +1182,15 @@ namespace Ohman {
             var answer = MessageBox.Show(IsVisible ? (Window)this : null, "Switch graphics to " + Engine.GpuModeNames[m] + "?\n\nThe change is written to the firmware now and takes effect after a restart.\n\nRestart now?",
                 Program.DisplayName, MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
             if (answer == MessageBoxResult.Cancel) { Refresh(); return; }
-            if (!E.SetGpuMode(m)) { Refresh(); return; }
-            if (answer == MessageBoxResult.Yes) Reboot();
-            else ShowToast(Engine.GpuModeNames[m] + " after the next restart", false);
-            Refresh();
+            Bg(delegate {                            // the write waits for the firmware, and the window must not
+                bool ok = E.SetGpuMode(m);
+                Dispatcher.BeginInvoke((Action)delegate {
+                    if (!ok) { Refresh(); return; }
+                    if (answer == MessageBoxResult.Yes) Reboot();
+                    else ShowToast(Engine.GpuModeNames[m] + " after the next restart", false);
+                    Refresh();
+                });
+            });
         }
 
         // ---------- benchmark ----------
@@ -1592,7 +1602,7 @@ namespace Ohman {
             };
             Ui.LeftUp(btnWinLighting, delegate { if (!Host.HasDynamicLighting) return; try { Process.Start(new ProcessStartInfo("ms-settings:personalization-lighting") { UseShellExecute = true }); } catch (Exception ex) { ShowToast("Cannot open Windows settings: " + ex.Message, true); } });
             // the drawings show the frames the keyboard actually received; the Home glyph only while the pointer is over the row
-            E.FrameChanged += delegate(Rgb[] f) { Dispatcher.BeginInvoke((Action)delegate { OnFrame(f); }); };
+            E.FrameChanged += delegate(Rgb[] f) { if (E.EffectOn && !watched) return; Dispatcher.BeginInvoke((Action)delegate { OnFrame(f); }); };
         }
         /// <summary>The keys one click takes: this key, its row, its zone, or the whole board.</summary>
         List<int> Group(KeyDef k) {
@@ -2268,10 +2278,10 @@ namespace Ohman {
                 GuardText();          // the limits, the release points and whether the chassis counts all change after start
                 tgUpdateAuto.IsChecked = S.UpdateOnLaunch;
                 int hzNow = Display.CurrentHz();
-                if (hzSeg != null) for (int i = 0; i < hzSeg.Count; i++) if ((int)hzSeg.Tags[i] == hzNow) hzSeg.Select(i, IsVisible && cur == Page.Settings);
+                PickTag(hzSeg, hzNow);
                 foreach (var m in trayHz) m.Checked = (int)m.Tag == hzNow;
                 int gfx = E.GpuModePending >= 0 ? E.GpuModePending : E.GpuMode;
-                if (gfxSeg != null) for (int i = 0; i < gfxSeg.Count; i++) if ((int)gfxSeg.Tags[i] == gfx) gfxSeg.Select(i, IsVisible && cur == Page.Settings);
+                PickTag(gfxSeg, gfx);
                 txtGfxSub.Text = E.GpuModePending >= 0 && E.GpuModePending != E.GpuMode ? Engine.GpuModeNames[E.GpuModePending] + " after the next restart" : "Takes effect after a restart";
                 UpdateKeyStatus();
                 UpdateUpdateRow();
@@ -2323,7 +2333,8 @@ namespace Ohman {
             // a sleeping GPU makes no heat; its last reading is from before it slept and must not drive the fans (#95)
             E.GpuTemp = s.GpuAsleep ? double.NaN : s.GpuTemp;
             E.GpuAsleep = s.GpuAsleep;
-            onBattery = s.OnBattery;
+            // onBattery is not set here: NotePower below compares it with the new reading, and setting it first meant
+            // a charger pulled or plugged in was never seen as a change and never reached the engine.
             UpdateTrayTemp(s.CpuTemp);
             if (!double.IsNaN(s.CpuTemp)) { tempTrail.Add(s.CpuTemp); if (tempTrail.Count > 8) tempTrail.RemoveAt(0); sensorsSeen = true; }
             NotePower(s);
@@ -2369,9 +2380,9 @@ namespace Ohman {
             ThreadPool.QueueUserWorkItem(delegate {
                 int[] f = null;
                 int t = -1;
-                try { f = E.Hw.GetFanLevels(); } catch (Exception ex) { Log.Write("read fans: " + ex.Message); }
+                f = E.ReadFans();
                 try { if (f != null) E.NoteFanLevels(f); } catch { }
-                try { t = E.Hw.GetTemperature(); } catch { }
+                t = E.ReadChassis();
                 Dispatcher.BeginInvoke((Action)delegate {
                     if (f != null) {
                         lastFans = f;
@@ -2447,7 +2458,7 @@ namespace Ohman {
             powerSeen = true;
             powerMono = mono;
             powerWall = wall;
-            onBattery = s.OnBattery;
+            if (onBattery != s.OnBattery) { onBattery = s.OnBattery; PollRate(); }      // the first reading
         }
 
         /// <summary>How hard the app works right now. Reading sensors wakes performance counters and, on a hybrid
@@ -2459,7 +2470,17 @@ namespace Ohman {
         /// it has to come from a board where somebody has seen what that number means.</summary>
         bool ShowChassis(int c) { return c > 0 && E.P != null && E.P.Curve != null && E.P.Curve.UseChassis; }
 
+        /// <summary>Light the button whose tag is the machine's current value, or none: a rate set outside Ohman has no
+        /// button, and the last one staying lit read as the current rate and could not be clicked to go back to.</summary>
+        void PickTag(Seg seg, int value) {
+            if (seg == null) return;
+            int at = -1;
+            for (int i = 0; i < seg.Count; i++) if ((int)seg.Tags[i] == value) at = i;
+            seg.Select(at, IsVisible && cur == Page.Settings);
+        }
+        volatile bool watched;                    // the window is up; read by the effect's thread
         void PollRate() {
+            watched = IsVisible;
             // Whoever is reading these numbers sets the floor. The software fan curve steps every 5 s and steps from
             // the last reading it was given, so polling slower than that would make the fans answer a poll interval
             // late, not a saving worth having. With nothing but the tray number waiting on them, they can wait.
@@ -2472,15 +2493,15 @@ namespace Ohman {
             // From warm-up on: waiting for a game (up to ten minutes in a launcher) reads nothing, so it costs nothing
             bool benchOn = bench != null && bench.Sampling;   // BENCH
             sensors.Bench = benchOn;
-            sensors.SkipGpu = E.GpuMode == 3 || (onBattery && !IsVisible && !benchOn);
+            sensors.SkipGpu = E.GpuMode == 3 || (onBattery && !watched && !benchOn);
             int ms = benchOn ? 1000                                         // a benchmark keeps a sample a second
-                   : IsVisible ? E.S.PollMs
+                   : watched ? E.S.PollMs
                    : curveDrivesFans ? 5000
                    : E.S.TrayTemp ? (onBattery ? 10000 : 5000)
                    : (onBattery ? 30000 : 15000);
             sensors.SetInterval(ms);
             if (uiTimer == null) return;
-            if (IsVisible) { if (!uiTimer.IsEnabled) uiTimer.Start(); } else uiTimer.Stop();
+            if (watched) { if (!uiTimer.IsEnabled) uiTimer.Start(); } else uiTimer.Stop();
         }
 
         // ---------- window plumbing ----------
@@ -2861,7 +2882,7 @@ namespace Ohman {
             // hidden in the tray it is a background process again: hand back what the pages allocated while it was on screen
             Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, (Action)delegate {
                 if (IsVisible) return;
-                try { GC.Collect(2, GCCollectionMode.Optimized); } catch { }
+                Host.ReturnMemory();
             });
         }
         void StartShowListener() {
@@ -2872,8 +2893,7 @@ namespace Ohman {
                 if (handles.Count == 0) return;
                 while (!exiting) {
                     try {
-                        int i = WaitHandle.WaitAny(handles.ToArray(), 1000);
-                        if (i == WaitHandle.WaitTimeout) continue;
+                        int i = WaitHandle.WaitAny(handles.ToArray());      // a background thread: it ends with the process
                         if (handles[i] == Program.ExitEvent) { Log.Write("exit requested by another instance"); Dispatcher.BeginInvoke((Action)ExitApp); break; }
                         Dispatcher.BeginInvoke((Action)ShowPanel);
                     } catch { break; }

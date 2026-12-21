@@ -925,7 +925,7 @@ namespace Ohman {
             if (seen != null) { fan1 = seen[0]; fan2 = seen[1]; }
             else if (Mono() - fanRead >= 10) {
                 fanRead = Mono();
-                try { int[] lv = E.Hw.GetFanLevels(); if (lv != null && lv.Length >= 2) { fan1 = lv[0]; fan2 = lv[1]; E.NoteFanLevels(lv); } } catch { }
+                try { int[] lv = E.ReadFans(); if (lv != null && lv.Length >= 2) { fan1 = lv[0]; fan2 = lv[1]; E.NoteFanLevels(lv); } } catch { }
             }
             var b = new BenchSample { Q0 = q0, Q1 = q1 };
             sampleFrom = q1;

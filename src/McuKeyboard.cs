@@ -509,7 +509,7 @@ namespace Ohman {
                 lock (sync) { release = releaseWanted; releaseWanted = false; }
                 if (release) { lock (io) CloseDevice(); continue; }
                 // after repeated failures, wait a little rather than hammer a keyboard that is not there
-                TimeSpan wait = retryAfter - DateTime.Now;
+                TimeSpan wait = retryAfter - DateTime.UtcNow;
                 if (wait > TimeSpan.Zero) { Thread.Sleep(wait); if (closing) return; }
                 byte[] r, g, b; bool on;
                 lock (sync) { Build(out r, out g, out b, out on); }
@@ -522,8 +522,8 @@ namespace Ohman {
                         // its mind: an OMEN 17 (8A1A) refused the same map page 1800 times in two and a half hours
                         // (#161). The wait doubles from 5 s to a minute, so a keyboard that was only busy (after sleep)
                         // is never left on the wrong colours for long, and any write that works resets it.
-                        if (failures >= 3) retryAfter = DateTime.Now.AddSeconds(Math.Min(60, 5 << Math.Min(4, failures - 3)));
-                        if (failures <= 3 || (failures & (failures - 1)) == 0) Log.Write("mcu keyboard: " + ex.Message + (failures > 1 ? " (" + failures + " in a row" + (failures >= 3 ? "; next try in " + (int)(retryAfter - DateTime.Now).TotalSeconds + " s" : "") + ")" : ""));
+                        if (failures >= 3) retryAfter = DateTime.UtcNow.AddSeconds(Math.Min(60, 5 << Math.Min(4, failures - 3)));
+                        if (failures <= 3 || (failures & (failures - 1)) == 0) Log.Write("mcu keyboard: " + ex.Message + (failures > 1 ? " (" + failures + " in a row" + (failures >= 3 ? "; next try in " + (int)(retryAfter - DateTime.UtcNow).TotalSeconds + " s" : "") + ")" : ""));
                     }
                 }
             }

@@ -14,6 +14,9 @@ namespace Ohman {
         public static string Describe { get { return "root\\wmi hpqBIntM"; } }
 
         static ManagementObject cached;                       // the hpqBIntM instance; found once, dropped again on any WMI error
+        // The class a call's input is made from. Looked up once: the lookup alone was about 5 ms of CPU, on every call,
+        // and a keyboard effect makes some sixteen a second.
+        static ManagementClass dataIn;
         static ManagementObject Interface() {
             if (cached != null) return cached;
             using (var s = new ManagementObjectSearcher("root\\wmi", "SELECT * FROM hpqBIntM"))
@@ -26,13 +29,20 @@ namespace Ohman {
         /// the lock: one call at a time.</summary>
         public static byte[] Invoke(uint command, uint commandType, byte[] data, int outSize, out uint rc) {
             try { return InvokeWmi(command, commandType, data, outSize, out rc); }
-            catch (ManagementException) { try { if (cached != null) cached.Dispose(); } catch { } cached = null; throw; }
+            catch {
+                // Whatever was thrown: a restarted WMI service fails the call with a COM error (0x800706BA), not a
+                // ManagementException, and keeping the dead object then failed every call until Ohman was restarted.
+                try { if (cached != null) cached.Dispose(); } catch { }
+                try { if (dataIn != null) dataIn.Dispose(); } catch { }
+                cached = null; dataIn = null;
+                throw;
+            }
         }
 
         static byte[] InvokeWmi(uint command, uint commandType, byte[] data, int outSize, out uint rc) {
             ManagementObject intf = Interface();
-            using (var cls = new ManagementClass("root\\wmi", "hpqBDataIn", null))
-            using (ManagementBaseObject din = cls.CreateInstance()) {
+            if (dataIn == null) dataIn = new ManagementClass("root\\wmi", "hpqBDataIn", null);
+            using (ManagementBaseObject din = dataIn.CreateInstance()) {
                 din["Sign"] = SIGN;
                 din["Command"] = command;
                 din["CommandType"] = commandType;

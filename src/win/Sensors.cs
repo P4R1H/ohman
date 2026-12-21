@@ -236,14 +236,14 @@ namespace Ohman {
                 } catch { }
                 // nvidia-smi wakes the discrete GPU; ask it every other tick and keep the previous numbers in between
                 if (nvsmi != null && nvFail < 5 && !SkipGpu && DueForGpu(s)) {
-                    lastNv = DateTime.Now; ReadGpu(s); NoteGpuActivity(s);
+                    lastNv = DateTime.UtcNow; ReadGpu(s); NoteGpuActivity(s);
                     if (gpuQuiet >= 3) CloseNvml();             // quiet: let it sleep, nothing of ours held open
-                    if (!double.IsNaN(s.GpuTemp)) s.GpuRead = DateTime.Now;
+                    if (!double.IsNaN(s.GpuTemp)) s.GpuRead = DateTime.UtcNow;
                 }
                 else lock (sync) { s.GpuTemp = last.GpuTemp; s.GpuLoad = last.GpuLoad; s.GpuWatts = last.GpuWatts; s.GpuMhz = last.GpuMhz; s.GpuLimits = last.GpuLimits; s.GpuRead = last.GpuRead; s.GpuAsleep = last.GpuAsleep; }
                 // carrying the last number forward is fine for a display; it is not fine for the fan curve, which would
                 // believe an idle GPU while a job heats it up between two backed-off reads
-                if (s.GpuRead != DateTime.MinValue && (DateTime.Now - s.GpuRead).TotalMilliseconds > GpuStaleMs) { s.GpuTemp = double.NaN; s.GpuLoad = double.NaN; s.GpuWatts = double.NaN; s.GpuMhz = double.NaN; s.GpuLimits = ulong.MaxValue; }
+                if (s.GpuRead != DateTime.MinValue && (DateTime.UtcNow - s.GpuRead).TotalMilliseconds > GpuStaleMs) { s.GpuTemp = double.NaN; s.GpuLoad = double.NaN; s.GpuWatts = double.NaN; s.GpuMhz = double.NaN; s.GpuLimits = ulong.MaxValue; }
                 // Serialize publication with shutdown.  This makes the stop flag and the
                 // callback a single lifecycle decision: Dispose cannot begin shutdown
                 // between the check and invoking a subscriber.
@@ -310,7 +310,7 @@ namespace Ohman {
             // Asleep, the check below reads Windows' device record and does not wake it, so look often: a GPU that
             // wakes for a load is read within seconds instead of after the idle interval (#95).
             if (last != null && last.GpuAsleep) want = Math.Min(want, 4000);
-            if ((DateTime.Now - lastNv).TotalMilliseconds < want) return false;
+            if ((DateTime.UtcNow - lastNv).TotalMilliseconds < want) return false;
             // Asking nvidia-smi anything wakes the GPU to answer, and a hybrid laptop's dGPU spends most of its day
             // asleep. One owner saw it pinned awake at 60-100 W idle. Asleep is also the answer: it is cool.
             // It cannot heat up while it sleeps, so its last reading stays good; without this it went stale and the
@@ -318,7 +318,7 @@ namespace Ohman {
             // Its temperature stays good while it sleeps; its load, power, clock and limits do not: a GPU in D3 does nothing.
             // Good for the display only: it is the temperature it went to sleep at, not what it is now, and it cools from
             // there. Flagged so the fan curve does not hold the fans on it for hours after a game (#95).
-            if (GpuAsleep()) { CloseNvml(); lastNv = DateTime.Now; lock (sync) { if (last != null) { last.GpuAsleep = true; if (last.GpuRead != DateTime.MinValue) { last.GpuRead = DateTime.Now; last.GpuLoad = 0; last.GpuWatts = 0; last.GpuMhz = double.NaN; last.GpuLimits = ulong.MaxValue; } } } return false; }
+            if (GpuAsleep()) { CloseNvml(); lastNv = DateTime.UtcNow; lock (sync) { if (last != null) { last.GpuAsleep = true; if (last.GpuRead != DateTime.MinValue) { last.GpuRead = DateTime.UtcNow; last.GpuLoad = 0; last.GpuWatts = 0; last.GpuMhz = double.NaN; last.GpuLimits = ulong.MaxValue; } } } return false; }
             return true;
         }
 

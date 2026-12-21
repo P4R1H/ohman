@@ -464,7 +464,9 @@ namespace Ohman {
         /// <summary>The scripted run's clock; the scenario moves it forward between steps.</summary>
         public DateTime ScriptedNow = new DateTime(2026, 1, 1, 12, 0, 0);
         DateTime Now { get { return Scripted ? ScriptedNow : DateTime.Now; } }
-        /// <summary>The same clock for what is kept in UTC. A scripted run has one clock and no time zone.</summary>
+        /// <summary>The same clock for what is kept in UTC and for every "how long since": local time steps an hour back
+        /// in autumn, and more on a flight, and a keep-alive measured in it stops for as long. A scripted run has one
+        /// clock and no time zone.</summary>
         DateTime NowUtc { get { return Scripted ? ScriptedNow : DateTime.UtcNow; } }
         /// <summary>Simulated hardware that is to be left alone by the parts that only make sense on a real
         /// laptop (the guard, the exit hand-off, the display hand-off). A scripted run wants those exercised.</summary>
@@ -643,29 +645,29 @@ namespace Ohman {
         // ---------- max fan: a session with a length, and two ways to end by itself ----------
         DateTime maxSince = DateTime.MinValue, maxCoolSince = DateTime.MinValue;
         string maxStopReason = "";
-        public int MaxMinutes { get { return maxSince == DateTime.MinValue ? 0 : (int)(Now - maxSince).TotalMinutes; } }
+        public int MaxMinutes { get { return maxSince == DateTime.MinValue ? 0 : (int)(NowUtc - maxSince).TotalMinutes; } }
         public TimeSpan MaxLeft {
             get {
                 if (S.MaxStopAfterMin <= 0 || maxSince == DateTime.MinValue) return TimeSpan.Zero;
-                var left = TimeSpan.FromMinutes(S.MaxStopAfterMin) - (Now - maxSince);
+                var left = TimeSpan.FromMinutes(S.MaxStopAfterMin) - (NowUtc - maxSince);
                 return left > TimeSpan.Zero ? left : TimeSpan.Zero;
             }
         }
         /// <summary>The max-fan session starts wherever the fans actually go to maximum: an explicit choice, a mode whose
         /// remembered setting is Max, or a restored setting at startup. Otherwise "stop after" would never fire for those.</summary>
         void NoteFanMode(FanMode mode) {
-            if (mode == FanMode.Max) { if (maxSince == DateTime.MinValue) { maxSince = Now; maxCoolSince = DateTime.MinValue; } }
+            if (mode == FanMode.Max) { if (maxSince == DateTime.MinValue) { maxSince = NowUtc; maxCoolSince = DateTime.MinValue; } }
             else { maxSince = DateTime.MinValue; maxCoolSince = DateTime.MinValue; }
         }
         /// <summary>True when the max-fan session has run its course: the chips are cool again, or the timer expired.</summary>
         bool MaxShouldStop() {
             if (maxSince == DateTime.MinValue) return false;
-            if (S.MaxStopAfterMin > 0 && (Now - maxSince).TotalMinutes >= S.MaxStopAfterMin) { maxStopReason = S.MaxStopAfterMin + " min elapsed"; return true; }
+            if (S.MaxStopAfterMin > 0 && (NowUtc - maxSince).TotalMinutes >= S.MaxStopAfterMin) { maxStopReason = S.MaxStopAfterMin + " min elapsed"; return true; }
             if (!S.MaxBackWhenCool) { maxCoolSince = DateTime.MinValue; return false; }
             double t = double.IsNaN(CpuTemp) ? GpuTemp : double.IsNaN(GpuTemp) ? CpuTemp : Math.Max(CpuTemp, GpuTemp);
             if (double.IsNaN(t) || t >= P.Guard.MaxFanCoolBelow) { maxCoolSince = DateTime.MinValue; return false; }
-            if (maxCoolSince == DateTime.MinValue) { maxCoolSince = Now; return false; }
-            if ((Now - maxCoolSince).TotalSeconds < P.Guard.MaxFanCoolSeconds) return false;
+            if (maxCoolSince == DateTime.MinValue) { maxCoolSince = NowUtc; return false; }
+            if ((NowUtc - maxCoolSince).TotalSeconds < P.Guard.MaxFanCoolSeconds) return false;
             maxStopReason = "below " + P.Guard.MaxFanCoolBelow + "° for " + (P.Guard.MaxFanCoolSeconds / 60) + " minutes";
             return true;
         }
@@ -677,12 +679,14 @@ namespace Ohman {
                 lock (applySync) {
                     // A tick queued behind the exit hand-off must not take the fans back from the firmware (Park
                     // sets stopping under this lock before its own writes).
-                    if (stopping || GuardActive) return;
+                    if (stopping) return;
+                    RetryEcVerify(true);
+                    if (GuardActive) return;
                     switch (S.Fan) {
                         case FanMode.Auto: case FanMode.Custom: AutoTick(false); break;
-                        case FanMode.Manual: if ((Now - lastFanWrite).TotalSeconds >= 30) { WriteLevels(S.Fan1, S.Fan2, "Fan level"); lastFanWrite = Now; } break;
+                        case FanMode.Manual: if ((NowUtc - lastFanWrite).TotalSeconds >= 30) { WriteLevels(S.Fan1, S.Fan2, "Fan level"); lastFanWrite = NowUtc; } break;
                         case FanMode.Max:
-                            if ((Now - lastFanWrite).TotalSeconds >= 30) { MaxFan(true, "Max fan"); lastFanWrite = Now; }
+                            if ((NowUtc - lastFanWrite).TotalSeconds >= 30) { MaxFan(true, "Max fan"); lastFanWrite = NowUtc; }
                             if (MaxShouldStop()) { Log.Write("max fan: " + maxStopReason + ", back to auto"); leaveMax = true; }
                             break;
                     }
@@ -709,7 +713,7 @@ namespace Ohman {
         }
         void WorkLoop() {
             while (!stopping) {
-                workReady.WaitOne(500);
+                workReady.WaitOne();                // Post, Park and Dispose all set it; a timeout here woke the CPU twice a second for nothing
                 for (; ; ) {
                     Action a;
                     lock (work) { if (work.Count == 0) break; a = work.Dequeue(); }
@@ -1014,11 +1018,11 @@ namespace Ohman {
         /// <summary>The last fan levels anything read, if no older than maxAgeSec: the benchmark samples these rather than
         /// making firmware calls of its own inside the time it measures.</summary>
         public int[] RecentFanLevels(double maxAgeSec) {
-            lock (ceilingSync) return recentFans != null && (Now - recentFansAt).TotalSeconds <= maxAgeSec ? (int[])recentFans.Clone() : null;
+            lock (ceilingSync) return recentFans != null && (NowUtc - recentFansAt).TotalSeconds <= maxAgeSec ? (int[])recentFans.Clone() : null;
         }
         public void NoteFanLevels(int[] f) {
             if (f == null || f.Length < 2) return;
-            lock (ceilingSync) { recentFans = new[] { f[0], f[1] }; recentFansAt = Now; }
+            lock (ceilingSync) { recentFans = new[] { f[0], f[1] }; recentFansAt = NowUtc; }
             if (P == null || P.Curve == null) return;
             // The UI sensor poll and the guard timer both land here, and the counters below are a sequence, not
             // one value: interleaved they lose increments and reset each other mid-test.
@@ -1029,7 +1033,7 @@ namespace Ohman {
             if (seen < 0 || seen > 255) return;
             lastFanSeen = seen;
             NoteFirmwareHold(f);
-            if (maxAskedAt != DateTime.MinValue && (Now - maxAskedAt).TotalSeconds >= 15) {
+            if (maxAskedAt != DateTime.MinValue && (NowUtc - maxAskedAt).TotalSeconds >= 15) {
                 maxAskedAt = DateTime.MinValue;
                 // Near the top counts as working too: that is where max puts the fans, and it is the only verdict
                 // available when the ask came before any reading.
@@ -1115,8 +1119,8 @@ namespace Ohman {
                 if (FirmwareHolding) { FirmwareHolding = false; Log.Write("fans back with the curve: reading " + f[0] + "/" + f[1] + ", written " + curLevel1 + "/" + curLevel2); }
                 return;
             }
-            if (holdSince == DateTime.MinValue) { holdSince = Now; return; }
-            if (FirmwareHolding || (Now - holdSince).TotalSeconds < HoldSeconds) return;
+            if (holdSince == DateTime.MinValue) { holdSince = NowUtc; return; }
+            if (FirmwareHolding || (NowUtc - holdSince).TotalSeconds < HoldSeconds) return;
             FirmwareHolding = true;
             Log.Write("fans held by the firmware: written " + curLevel1 + "/" + curLevel2 + ", reading " + f[0] + "/" + f[1]
                 + " for " + HoldSeconds + " s with max fan off; level writes are accepted and ignored");
@@ -1193,7 +1197,9 @@ namespace Ohman {
             // A refusing board whose EC route was dropped (three failures, or a rest after timeouts) gets it back
             // the moment the controller is usable again. Without this the give-up branch below is the only other
             // caller of ChooseRoute, and it sits behind the refusal check, so a rest was permanent until restart.
-            if (fanLevelsRefused && Ec != null && ChooseRoute() == FanRoute.Ec) return WriteLevelsEc(l1, l2, what);
+            // EcFanRouteNow, not fanLevelsRefused: a board known to refuse levels (DriverFor) has not refused one this
+            // session, so losing the EC route sent it back through eight refusals, one a minute, before it was asked again.
+            if (EcFanRouteNow && Ec != null && ChooseRoute() == FanRoute.Ec) return WriteLevelsEc(l1, l2, what);
             if (fanLevelsRefused) return false;
             // Under a ceiling learned below the profile's, a level at the top asks for the profile's top instead. Asked
             // for exactly the learned value the fans reach exactly that, so a ceiling learned from one bad reading
@@ -1326,6 +1332,7 @@ namespace Ohman {
                     } catch { }
                     ecVerified = VerifyEc(ec, out EcProof);
                     ecVerifyTriesLeft = ecVerified ? 0 : EcVerifyRetries;
+                    ecVerifyQuickLeft = ecVerified ? 0 : EcVerifyQuickRetries;
                     Log.Write("driver: the EC map " + (ecVerified ? "fits this board: " : "does NOT fit this board: ") + EcProof);
                     Ec = ec;
                 }
@@ -1363,16 +1370,22 @@ namespace Ohman {
         /// asks is a read, so asking again costs nothing; only a board that needs this route is asked.</summary>
         const int EcVerifyRetries = 8;
         int ecVerifyTriesLeft;
-        void RetryEcVerify() {
-            if (ecVerifyTriesLeft <= 0 || Ec == null || ecVerified || !EcFanRouteWanted || Ec.Resting) return;
-            ecVerifyTriesLeft--;
+        // The heartbeat alone was too slow. An 8A4F read 38 against a die at 90 at logon, had its map rejected, and sat at
+        // 4800 rpm until its owner switched the driver off and on 30 s later, where the same check passed (#205). The burst
+        // is over in seconds, so the fan tick asks too for the first two minutes, and the heartbeat keeps its own eight.
+        const int EcVerifyQuickRetries = 24;
+        int ecVerifyQuickLeft;
+        /// <param name="quick">From the 5 s fan tick rather than the heartbeat. Caller holds applySync.</param>
+        void RetryEcVerify(bool quick) {
+            if ((quick ? ecVerifyQuickLeft : ecVerifyTriesLeft) <= 0 || Ec == null || ecVerified || !EcFanRouteWanted || Ec.Resting) return;
+            if (quick) ecVerifyQuickLeft--; else ecVerifyTriesLeft--;
             string proof;
             if (!VerifyEc(Ec, out proof)) {
-                if (ecVerifyTriesLeft == 0) Log.Write("driver: the EC map still does not fit after " + EcVerifyRetries + " more checks: " + proof);
+                if (!quick && ecVerifyTriesLeft == 0) Log.Write("driver: the EC map still does not fit after " + EcVerifyRetries + " more checks: " + proof);
                 return;
             }
             ecVerified = true;
-            ecVerifyTriesLeft = 0;
+            ecVerifyTriesLeft = ecVerifyQuickLeft = 0;
             EcProof = proof;
             Log.Write("driver: the EC map fits this board after all (the check at start caught it mid-burst): " + proof);
             if (ChooseRoute() == FanRoute.Ec) { Say("Fan levels now go through the driver"); lastFanWrite = DateTime.MinValue; }
@@ -1552,7 +1565,7 @@ namespace Ohman {
             // Not from a stall: stopped fans that take a while to answer max are the firmware recovering, not ignoring
             // the flag. lastFanSeen -1 (asked before the first reading, e.g. Max restored at start) watches too, but
             // can only prove the flag, never condemn it.
-            else if (!maxProven && maxAskedAt == DateTime.MinValue && !guardStalled && lastFanSeen != 0) { maxAskedAt = Now; maxAskedFrom = lastFanSeen; }
+            else if (!maxProven && maxAskedAt == DateTime.MinValue && !guardStalled && lastFanSeen != 0) { maxAskedAt = NowUtc; maxAskedFrom = lastFanSeen; }
         }
         bool maxFlagOn;                            // the firmware holds the max-fan flag (sent by us, or found set at start)
         bool topRefused;                           // a level above the learned ceiling was refused this session
@@ -1608,7 +1621,7 @@ namespace Ohman {
         void AutoTick(bool immediate) {
             if ((S.Fan != FanMode.Auto && S.Fan != FanMode.Custom) || GuardActive || ReadOnly) return;
             if (ScreenOff) return;                 // the firmware's own curve has the fans until the display is back (OnDisplay)
-            if (fanWriteFailures >= 3 && (Now - lastFanWrite).TotalSeconds < 60) return;   // back off; retry once a minute
+            if (fanWriteFailures >= 3 && (NowUtc - lastFanWrite).TotalSeconds < 60) return;   // back off; retry once a minute
             // Before the first temperature is in, the curve has nothing but its blind fallback, and the sensors take
             // a few seconds longer to answer than the first apply takes to get here. So every start wrote the fallback
             // (35, 40 on a rescaled curve) and then walked the fans back down a step every five seconds: "the fans
@@ -1642,18 +1655,18 @@ namespace Ohman {
             // delayed: it returns before this runs.
             if (immediate || curLevel1 != 0 || curLevel2 != 0 || (n1 <= 0 && n2 <= 0)) spinUpSince = DateTime.MinValue;
             else {
-                if (spinUpSince == DateTime.MinValue) spinUpSince = Now;
+                if (spinUpSince == DateTime.MinValue) spinUpSince = NowUtc;
                 // +1: the tick is 5 s and lands a few ms either side, so 10 s means the second tick, not the third
-                if ((Now - spinUpSince).TotalSeconds + 1 < S.Cur.CurveRamp) n1 = n2 = 0;
+                if ((NowUtc - spinUpSince).TotalSeconds + 1 < S.Cur.CurveRamp) n1 = n2 = 0;
             }
             bool changed = n1 != curLevel1 || n2 != curLevel2;
-            bool refresh = (Now - lastFanWrite).TotalSeconds >= 30;     // keep-alive even when steady
+            bool refresh = (NowUtc - lastFanWrite).TotalSeconds >= 30;     // keep-alive even when steady
             // a change smaller than the deadband is not worth a write, unless it is on its way up or we are refreshing
             if (changed && !immediate && !refresh && curLevel1 > 0 && n1 <= curLevel1 && n2 <= curLevel2
                 && Math.Abs(n1 - curLevel1) < Deadband && Math.Abs(n2 - curLevel2) < Deadband) changed = false;
             if (!changed && !refresh) return;
             bool ok = WriteLevels(n1, n2, "Fan curve");
-            lastFanWrite = Now;
+            lastFanWrite = NowUtc;
             if (changed && ok) Log.Write("curve " + n1 + "/" + n2 + " (target " + target[0] + ", cpu " + Fmt(smoothCpu) + " gpu " + Fmt(smoothGpu) + " ir " + Fmt(IrTemp) + ")");
         }
         DateTime lastFanWrite = DateTime.MinValue;
@@ -1690,13 +1703,13 @@ namespace Ohman {
             if (gpu) S.Cur.GpuCurveLevels = lv;
             else S.Cur.CurveLevels = lv;
             S.Save();
-            if (S.Fan == FanMode.Custom && !GuardActive) lock (applySync) { AutoTick(true); lastFanWrite = Now; }
+            if (S.Fan == FanMode.Custom && !GuardActive) lock (applySync) { AutoTick(true); lastFanWrite = NowUtc; }
             Changed();
         }
         public void SetCurveFloor(int level) {
             S.Cur.CurveFloor = level <= P.Curve.Floor ? 0 : P.Curve.Clamp(level);
             S.Save();
-            if (S.Fan == FanMode.Custom && !GuardActive) lock (applySync) { AutoTick(true); lastFanWrite = Now; }
+            if (S.Fan == FanMode.Custom && !GuardActive) lock (applySync) { AutoTick(true); lastFanWrite = NowUtc; }
             Changed();
         }
         public void SetCurveRamp(int seconds) { S.Cur.CurveRamp = Math.Max(1, Math.Min(10, seconds)); S.Save(); Changed(); }
@@ -1715,7 +1728,7 @@ namespace Ohman {
             if (!linked) S.Cur.GpuCurveLevels = (int[])S.Cur.CurveLevels.Clone();     // unlinking starts the GPU curve where the shared one is
             S.Cur.CurveLinked = linked;
             S.Save();
-            if (S.Fan == FanMode.Custom && !GuardActive) lock (applySync) { AutoTick(true); lastFanWrite = Now; }
+            if (S.Fan == FanMode.Custom && !GuardActive) lock (applySync) { AutoTick(true); lastFanWrite = NowUtc; }
             Changed();
         }
         static string Fmt(double v) { return double.IsNaN(v) ? "?" : v.ToString("0"); }
@@ -1767,8 +1780,8 @@ namespace Ohman {
         // always fails as a call from going out every 45 s for the whole session.
         DateTime gpuRetryAt = DateTime.MinValue;
         int gpuRetryGap;
-        bool GpuRetryDue { get { return Now >= gpuRetryAt; } }
-        void GpuRetryFailed() { gpuRetryGap = gpuRetryGap == 0 ? 45 : Math.Min(900, gpuRetryGap * 2); gpuRetryAt = Now.AddSeconds(gpuRetryGap); }
+        bool GpuRetryDue { get { return NowUtc >= gpuRetryAt; } }
+        void GpuRetryFailed() { gpuRetryGap = gpuRetryGap == 0 ? 45 : Math.Min(900, gpuRetryGap * 2); gpuRetryAt = NowUtc.AddSeconds(gpuRetryGap); }
         void GpuRetryReset() { gpuRetryGap = 0; gpuRetryAt = DateTime.MinValue; }
         /// <summary>Under applySync (the heartbeat). The first answer turns GPU power on exactly as if the start had seen it.</summary>
         void RetryGpuProbe() {
@@ -1810,7 +1823,7 @@ namespace Ohman {
                 // the mode's own profile comes with it: fans, power gain and GPU power are remembered per mode
                 ClearMaxFirst();
                 if (Try(delegate { Hw.SetMode(ModeByte, FansByBios); }, "Set mode")) { if (announce) Say(ModeName + " mode"); }
-                if (!GuardActive) { ApplyFanCore(); lastFanWrite = Now; }
+                if (!GuardActive) { ApplyFanCore(); lastFanWrite = NowUtc; }
                 ApplyPowerCore();
                 ApplyGpuCore();
                 if (S.SyncWinPower) SetWinPowerOverlay(index);
@@ -1824,11 +1837,14 @@ namespace Ohman {
             if (ModeIndex == 0) lock (applySync) Try(delegate { Hw.SetMode(ModeByte, FansByBios); }, "Set mode");
             Changed();
         }
-        public void SetFan(FanMode mode, int f1, int f2, bool announce) {
+        /// <summary>"was" is the mode this replaces, for a caller that has already shown the new one (S.Fan reads as
+        /// the new mode by the time this runs, and Max then forgot the curve it interrupted). Null: S.Fan.</summary>
+        public void SetFan(FanMode mode, int f1, int f2, bool announce, FanMode? was = null) {
+            FanMode from = was ?? S.Fan;
             // Max fan is a detour, not a destination: remember what it interrupted so leaving it puts the fans
             // back under the curve the owner drew rather than handing them to the firmware's own.
-            if (mode == FanMode.Max && S.Fan != FanMode.Max) { maxSince = DateTime.MinValue; fanBeforeMax = S.Fan; }   // saved with S below
-            bool leavingMax = S.Fan == FanMode.Max && mode != FanMode.Max;
+            if (mode == FanMode.Max && from != FanMode.Max) { maxSince = DateTime.MinValue; fanBeforeMax = from; }   // saved with S below
+            bool leavingMax = from == FanMode.Max && mode != FanMode.Max;
             NoteFanMode(mode);
             S.Fan = mode;
             S.Fan1 = P.Curve.ClampOrOff(f1);
@@ -1841,7 +1857,7 @@ namespace Ohman {
             // The same with the screen off, where Auto and Curve hand the fans to the firmware (OnDisplay).
             bool sent = OnBattery || ScreenOff;
             if (sent) lock (applySync) Try(delegate { Hw.SetMode(ModeByte, FansByBios); }, "Set mode");
-            lock (applySync) { ApplyFanCore(sent); lastFanWrite = Now; }
+            lock (applySync) { ApplyFanCore(sent); lastFanWrite = NowUtc; }
             if (announce) Say(mode == FanMode.Max ? "Max fan" : mode == FanMode.Manual ? "Fans " + Rpm(S.Fan1) + " / " + Rpm(S.Fan2) : mode == FanMode.Custom ? "Fans on your curve" : "Fans auto");
             Changed();
         }
@@ -1937,7 +1953,7 @@ namespace Ohman {
                     // Read-only: no mode to pin, and Try would log the skip on every heartbeat forever (8574, #97).
                     if (!ReadOnly) Try(delegate { Hw.SetMode(ModeByte, FansByBios); }, "Set mode");   // fans are handled by FanTick; this only pins mode and power
                     ApplyPowerCore();
-                    RetryEcVerify();
+                    RetryEcVerify(false);
                     RetryGpuProbe();
                     if (gpuWriteFailed && !GpuAsleep && GpuRetryDue) ApplyGpuCore(false);   // the current level, once the GPU can take it
                     LastHeartbeat = Now;
@@ -1950,6 +1966,28 @@ namespace Ohman {
         // Independent of everything above: every 10 s read the fans and the chassis sensor; with the CPU temperature the UI
         // feeds in, force max fan when the CPU is >= 90 C, the chassis sensor >= 56 C, or the fans read stalled while warm.
         // Release only after 60 s of cool readings. Would have caught the 2026-09-08 incident within a minute.
+        /// <summary>A reading the firmware may refuse. Some boards never answer 0x2D (8787 rc 45, 8603 and 84DB rc 3), and asking
+        /// cost them a firmware call and a log line every 2 to 10 s for the whole session (#190, #191, #207). Five refusals
+        /// with not one answer is this firmware's word on it and the asking stops. Only its own no counts: a call that
+        /// fails as a call may work later, and a reading that has ever answered is always asked again.</summary>
+        sealed class Reading { public string What; public int Refusals; public bool Answered, GivenUp; }
+        readonly Reading fanReading = new Reading { What = "Read fans" }, chassisReading = new Reading { What = "Read chassis sensor" };
+        T Ask<T>(Reading r, Func<T> read, T unknown) {
+            if (r.GivenUp) return unknown;
+            try { T v = read(); r.Answered = true; r.Refusals = 0; Recovered(r.What); return v; }
+            catch (Exception ex) {
+                int n = Repeat(r.What, ex.Message);
+                if (n == 1 || n % 100 == 0) Log.Write(r.What.ToLowerInvariant() + ": " + ex.Message + (n > 1 ? " (" + n + " times running)" : ""));
+                if (!(ex is BiosException)) r.Refusals = 0;
+                else if (!r.Answered && ++r.Refusals >= 5) { r.GivenUp = true; Log.Write(r.What.ToLowerInvariant() + ": this firmware does not report it; not asked again this session"); }
+                return unknown;
+            }
+        }
+        /// <summary>The fan levels the firmware reports, or null when it will not say. Never throws.</summary>
+        public int[] ReadFans() { return Ask<int[]>(fanReading, Hw.GetFanLevels, null); }
+        /// <summary>The 0x23 sensor, or -1 when the firmware will not say. Never throws.</summary>
+        public int ReadChassis() { return Ask(chassisReading, Hw.GetTemperature, -1); }
+
         public volatile bool GuardActive;
         public double CpuTemp = double.NaN;               // set by the UI sensor loop; the median of three readings
         public double CpuTempNow = double.NaN;            // the single reading behind it, for the report when somebody says it jumps
@@ -2026,23 +2064,27 @@ namespace Ohman {
         public void SetGuard(bool on) {
             S.Guard = on;
             S.Save();
-            if (!on && GuardActive) { GuardActive = false; guardSafeSince = DateTime.MinValue; guardStalled = false; guardIgnoredTicks = guardHotTicks = guardWarmTicks = guardCpuHotTicks = 0; curLevel1 = curLevel2 = -1; lock (applySync) { ApplyFanCore(); lastFanWrite = Now; } Log.Write("thermal guard switched off while engaged; fans back to " + S.Fan); }
+            if (!on && GuardActive) { GuardActive = false; guardSafeSince = DateTime.MinValue; guardStalled = false; guardIgnoredTicks = guardHotTicks = guardWarmTicks = guardCpuHotTicks = 0; curLevel1 = curLevel2 = -1; lock (applySync) { ApplyFanCore(); lastFanWrite = NowUtc; } Log.Write("thermal guard switched off while engaged; fans back to " + S.Fan); }
             Changed();
         }
         void GuardTick() {
             if (!BiosOk || Simulated || ReadOnly || stopping) return;      // read-only boards: nothing to force, the firmware's own limits apply
             if (!S.Guard) {
-                if (GuardActive) { GuardActive = false; guardSafeSince = DateTime.MinValue; guardStalled = false; guardIgnoredTicks = guardHotTicks = guardWarmTicks = guardCpuHotTicks = 0; curLevel1 = curLevel2 = -1; lock (applySync) { if (!stopping) { ApplyFanCore(); lastFanWrite = Now; } } Changed(); }
+                if (GuardActive) { GuardActive = false; guardSafeSince = DateTime.MinValue; guardStalled = false; guardIgnoredTicks = guardHotTicks = guardWarmTicks = guardCpuHotTicks = 0; curLevel1 = curLevel2 = -1; lock (applySync) { if (!stopping) { ApplyFanCore(); lastFanWrite = NowUtc; } } Changed(); }
                 // Still read the fans. This is the only tick that runs with the window closed, and somebody
                 // running Ohman in the tray with the guard switched off has to be able to learn a ceiling too.
-                try { int[] idle; lock (applySync) idle = Hw.GetFanLevels(); NoteFanLevels(idle); } catch { }
+                try { int[] idle; lock (applySync) idle = ReadFans(); NoteFanLevels(idle); } catch { }
                 return;
             }
             try {
                 int[] f;
                 int c;
-                lock (applySync) { f = Hw.GetFanLevels(); c = Hw.GetTemperature(); }
+                // Neither reading may end the tick. Both used to throw out of it, so on a board that refuses 0x2D (8787, 8603)
+                // the CPU was never looked at and the guard said "on" while it could not engage. Unknown is -1 below: it
+                // rules out the stall test, which needs a speed, and leaves the heat test standing.
+                lock (applySync) { f = ReadFans(); c = ReadChassis(); }
                 NoteFanLevels(f);
+                if (f == null) f = new[] { -1, -1 };
                 GuardChassis = c;
                 double t = CpuTemp;
                 bool cpuKnown = !double.IsNaN(t);
@@ -2101,15 +2143,15 @@ namespace Ohman {
                     if (safe) guardWarmTicks = 0; else guardWarmTicks++;
                     if (guardWarmTicks >= 2) { guardSafeSince = DateTime.MinValue; lock (applySync) { if (!stopping) GuardFans(); } }
                     else if (!safe) { lock (applySync) { if (!stopping) GuardFans(); } }
-                    else if (guardSafeSince == DateTime.MinValue) guardSafeSince = Now;
-                    else if ((Now - guardSafeSince).TotalSeconds >= GuardHoldSeconds) {
+                    else if (guardSafeSince == DateTime.MinValue) guardSafeSince = NowUtc;
+                    else if ((NowUtc - guardSafeSince).TotalSeconds >= GuardHoldSeconds) {
                         GuardActive = false;
                         guardStalled = false;
                         guardIgnoredTicks = 0;
                         Log.Write("thermal guard released; fan mode back to " + S.Fan);
                         Fire(Toast, "Thermal guard released", false);
                         curLevel1 = curLevel2 = -1;         // unknown after max fan; the curve starts again from its floor
-                        lock (applySync) { if (!stopping) { ApplyFanCore(); lastFanWrite = Now; } }   // the current mode's own fan setting, nothing saved
+                        lock (applySync) { if (!stopping) { ApplyFanCore(); lastFanWrite = NowUtc; } }   // the current mode's own fan setting, nothing saved
                         Changed();
                     }
                 }
@@ -2152,6 +2194,9 @@ namespace Ohman {
         public void OnDisplay(bool on) {
             if (ScreenOff == !on) return;
             ScreenOff = !on;
+            // An effect is a firmware call or more every 120 ms. Nobody is watching the keyboard of a laptop whose display
+            // is off, and on battery with the lid shut those calls keep the machine from idling; the last frame stays lit.
+            lock (applySync) { if (fxOn && !stopping) { if (on) StartEffect(); else fx.Change(Timeout.Infinite, Timeout.Infinite); } }
             if (!BiosOk || Simulated || ReadOnly) return;
             if (S.Fan != FanMode.Auto && S.Fan != FanMode.Custom) { Log.Write("display " + (on ? "on" : "off") + ": fans stay on " + S.Fan); return; }
             lock (applySync) {
@@ -2159,7 +2204,7 @@ namespace Ohman {
                 ClearMaxFirst();
                 Try(delegate { Hw.SetMode(ModeByte, FansByBios); }, "Set mode");
                 if (GuardActive) GuardFans();
-                else if (on) { curLevel1 = curLevel2 = -1; AutoTick(true); lastFanWrite = Now; }   // -1: write even if the target matches the last pair
+                else if (on) { curLevel1 = curLevel2 = -1; AutoTick(true); lastFanWrite = NowUtc; }   // -1: write even if the target matches the last pair
                 else ScreenOffHandoff(false);  // the mode just went out; an EC-held pair still has to be let go
             }
             Log.Write(on ? "display on: " + S.Fan + " curve back in charge of the fans" : "display off: fans handed to the firmware's own curve until it is back");
@@ -2227,8 +2272,8 @@ namespace Ohman {
                 return;
             }
             if (id != KeyId || data != KeyData) return;
-            if ((Now - lastKey).TotalMilliseconds < 400) return;   // the key fires twice per press
-            lastKey = Now;
+            if ((NowUtc - lastKey).TotalMilliseconds < 400) return;   // the key fires twice per press
+            lastKey = NowUtc;
             if (S.SuppressOgh && !Hw.IsDemo && Supported) KillOgh();
             if (S.Key == KeyAction.Off) return;
             var h = KeyPressed; if (h != null) { try { h(S.Key); } catch { } }
@@ -2522,8 +2567,11 @@ namespace Ohman {
         // fits and starts. Now a late frame lands where the effect has got to. A gap longer than half a second
         // (sleep, a stalled firmware) is not caught up in one jump.
         readonly System.Diagnostics.Stopwatch fxClock = new System.Diagnostics.Stopwatch();
-        void StartEffect() { fxFailures = 0; fxClock.Restart(); if (fx == null) fx = new System.Threading.Timer(delegate { EffectTick(); }, null, 120, 120); else fx.Change(120, 120); }
-        void StopEffect() { if (fx != null) fx.Change(Timeout.Infinite, Timeout.Infinite); }
+        volatile bool fxOn;                                  // an effect is wanted, whether or not its timer runs (the display may be off)
+        void StartEffect() { fxFailures = 0; fxOn = true; fxClock.Restart(); if (fx == null) fx = new System.Threading.Timer(delegate { EffectTick(); }, null, 120, 120); else fx.Change(120, 120); if (ScreenOff) fx.Change(Timeout.Infinite, Timeout.Infinite); }
+        /// <summary>A keyboard effect is on: frames keep coming, so one that nobody is looking at can be dropped.</summary>
+        public bool EffectOn { get { return fxOn; } }
+        void StopEffect() { fxOn = false; if (fx != null) fx.Change(Timeout.Infinite, Timeout.Infinite); }
         void EffectTick() {
             if (Light == null || S.Light != 1 || S.LightEffect == 0) return;
             if (!Monitor.TryEnter(applySync, 50)) return;

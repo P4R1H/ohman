@@ -42,12 +42,23 @@ namespace Ohman {
                 || output.StartsWith("DSI", StringComparison.OrdinalIgnoreCase);
         }
 
+        // One refresh of the window asks for the rate twice, on its own thread, and each answer is a process started.
+        static readonly object querySync = new object();
+        static readonly System.Diagnostics.Stopwatch queried = new System.Diagnostics.Stopwatch();
+        static PanelState lastState;
+        static void Forget() { lock (querySync) queried.Reset(); }
+
         static PanelState Query() {
             if (!Available) return null;
-            string text;
-            try { if (Host.Run(Host.Find("xrandr"), "--current", 4000, out text) != 0) return null; }
-            catch (Exception ex) { Log.Write("xrandr: " + ex.Message); return null; }
-            return Parse(text);
+            lock (querySync) {
+                if (queried.IsRunning && queried.ElapsedMilliseconds < 2000) return lastState;
+                string text;
+                lastState = null;
+                try { if (Host.Run(Host.Find("xrandr"), "--current", 4000, out text) == 0) lastState = Parse(text); }
+                catch (Exception ex) { Log.Write("xrandr: " + ex.Message); }
+                queried.Restart();
+                return lastState;
+            }
         }
 
         /// <summary>The parser, apart from the process so it can be checked against captured output
@@ -126,6 +137,7 @@ namespace Ohman {
         /// <summary>Switch the built-in panel's refresh rate, keeping the resolution. Not persisted: X11 has no
         /// one place to persist it, the desktop's own display settings own that.</summary>
         public static bool SetHz(int hz) {
+            Forget();
             try {
                 PanelState p = Query();
                 if (p == null) return false;
@@ -135,6 +147,7 @@ namespace Ohman {
                 if (exact == null) return false;
                 string err;
                 int rc = Host.Run(Host.Find("xrandr"), "--output " + p.Output + " --mode " + p.Mode + " --rate " + exact, 8000, out err);
+                Forget();
                 int now = CurrentHz();
                 Log.Write("refresh rate " + (int)Math.Round(p.Current) + " -> " + hz + " Hz: xrandr rc " + rc + ", reads back " + now + " Hz");
                 return rc == 0;
