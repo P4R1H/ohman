@@ -2890,8 +2890,11 @@ namespace Ohman {
                     bool elsewhere = self != null && Update.CanReplace
                         && !string.Equals(FullPath(was), FullPath(self), StringComparison.OrdinalIgnoreCase);
                     if (elsewhere) Log.Write("logon task was registered for " + (was.Length > 0 ? was : "an earlier copy") + "; pointing it at " + self);
+                    // Tasks made before 1.4.8 have priority 7, which is the default, and Windows leaves a default out of the
+                    // XML it prints. Every task has it, so not from a development build either, or it would take the task.
+                    bool belowNormal = Update.CanReplace && xml.IndexOf("<Settings>", StringComparison.OrdinalIgnoreCase) >= 0 && xml.IndexOf("<Priority>", StringComparison.OrdinalIgnoreCase) < 0;
                     if (elsewhere || xml.IndexOf("<StopIfGoingOnBatteries>true", StringComparison.OrdinalIgnoreCase) >= 0 || xml.IndexOf("<DisallowStartIfOnBatteries>true", StringComparison.OrdinalIgnoreCase) >= 0
-                        || (Update.CanReplace && xml.IndexOf("<Priority>7<", StringComparison.OrdinalIgnoreCase) >= 0)) {   // CanReplace: every task has this one, and a development build must not take it
+                        || belowNormal) {
                         if (!elsewhere) Log.Write("logon task has battery restrictions or runs below normal priority; re-registering it");
                         SetAutostart(true);
                         on = autostart;
