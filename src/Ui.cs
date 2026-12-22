@@ -1320,8 +1320,8 @@ namespace Ohman {
         /// so the flash says it.</summary>
         void ToggleOverlay() {
             var l = overlayLook.Clone();
-            bool was = overlay.Showing, here = (!l.On || !was) && overlay.AskHere();
-            // On, and not up in the game it was pressed in: that is a game it missed, and the owner wants it there.
+            // What is on the screen decides, not the tab: not to be seen means show it, right here.
+            bool was = overlay.Showing, here = !(l.On && was) && overlay.ShowHere();
             if (!(l.On && here)) l.On = !l.On;
             overlaySave.Stop();
             UseOverlay(l);
@@ -1329,7 +1329,7 @@ namespace Ohman {
             Bg(delegate { E.SetOverlay(l); });
             if (l.On ? !overlay.Following && !overlay.Showing : !was) {
                 if (osd == null) osd = new Osd();
-                osd.Flash(l.On ? "Overlay on" : "Overlay off", l.On && !l.Always ? "Comes up when a game is in front" : "", Ui.Accent.Color, ICO_OVERLAY);
+                osd.Flash(l.On ? "Overlay on" : "Overlay off", !l.On ? "" : overlay.Held ? "Comes back when the benchmark ends" : "Comes up when a game is in front", Ui.Accent.Color, ICO_OVERLAY);
             }
         }
 

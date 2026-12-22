@@ -373,6 +373,7 @@ namespace Ohman {
         int front;                                            // whose window was in front at the last look
         int game, steady;                                     // the game's pid, and for how many seconds it has been drawing
         bool confirmed, held, reading, disposed;
+        bool pinned;                                          // the shortcut brought it up with no game in front: everywhere until the next press
         delegate void WinEvent(IntPtr hook, uint ev, IntPtr h, int obj, int child, uint thread, uint time);
         readonly WinEvent onFront;
         [DllImport("user32.dll")] static extern IntPtr SetWinEventHook(uint min, uint max, IntPtr mod, WinEvent cb, uint pid, uint thread, uint flags);
@@ -390,10 +391,13 @@ namespace Ohman {
         /// <summary>It is on screen, or about to be: the sensors keep a second's pace for it.</summary>
         public bool Showing { get { return window != null && window.IsVisible; } }
         /// <summary>There is something in front it belongs over, or it is up everywhere.</summary>
-        public bool Following { get { return look.Always || (game != 0 && confirmed); } }
+        public bool Following { get { return (Everywhere && (look.Show & ~NeedsGame) != 0) || (game != 0 && confirmed); } }
+        bool Everywhere { get { return look.Always || pinned; } }
+        const OverlayItem NeedsGame = OverlayItem.Fps | OverlayItem.Low | OverlayItem.FrameTime | OverlayItem.Clocks;
+        public bool Held { get { return held; } }
         public event Action ShowingChanged;
 
-        public void Set(OverlayLook l) { look = l; Check(); }
+        public void Set(OverlayLook l) { if (!l.On || l.Always != look.Always) pinned = false; look = l; Check(); }
         /// <summary>The Overlay page is open in this window, or no longer: while it is, the real thing sits on the owner's
         /// screen where it will be in a game, with the page's made-up frames.</summary>
         public void Preview(IntPtr w) { if (page == w) return; page = w; Check(); }
@@ -401,13 +405,17 @@ namespace Ohman {
         bool Previewing { get { return page != IntPtr.Zero && front == self && !IsIconic(page); } }
         /// <summary>A benchmark is measuring, or the display is off: nothing drawn and nothing traced until it is over.</summary>
         public void Hold(bool on) { if (held == on) return; held = on; Check(); }
-        /// <summary>The hotkey was pressed here: whatever is in front is where the owner wants it, on any list or not.
-        /// True when that is news, and so a program the overlay would not have come up over.</summary>
-        public bool AskHere() {
+        /// <summary>The hotkey was pressed to see it: here and now, whatever is in front and whichever tab is picked. Over a
+        /// game it goes when the game goes; anywhere else it stays until the next press. True when that changed anything.</summary>
+        public bool ShowHere() {
+            if (held) return false;
             IntPtr w;
             int pid = Games.Foreground(out w);
             string stem = Stem(pid);
-            return !Games.Denied(stem) && asked.Add(stem) && !held;
+            bool could = !Games.Denied(stem), news = could && asked.Add(stem);     // asked for: its frames are counted, on any list or not
+            if (could && pid == game && !confirmed) news = confirmed = true;
+            if (!(could && (Games.Known(stem) || Covers(w))) && !pinned) news = pinned = true;
+            return news;
         }
 
         /// <summary>The program in front. Windows gives a finished program's number to a later one, so a name is only
@@ -443,7 +451,7 @@ namespace Ohman {
             else Idle();
             // Nothing to follow and nothing to show: Windows says when that changes. A program that is not a game yet may
             // still go full screen without coming to the front again, so that one is looked at now and then.
-            bool fast = game != 0 || look.Always || Previewing;
+            bool fast = game != 0 || Everywhere || Previewing;
             if (!fast && !could) { tick.Stop(); return; }
             TimeSpan want = TimeSpan.FromSeconds(fast ? 1 : 3);
             if (tick.Interval != want) tick.Interval = want;
@@ -482,7 +490,7 @@ namespace Ohman {
         /// <summary>No game: the page's preview, the desktop's numbers, or nothing.</summary>
         void Idle() {
             if (Previewing) Show(OverlayPage.Sample(), true);
-            else if (look.Always) Show(new FrameWindow.Reading(), false);
+            else if (Everywhere) Show(new FrameWindow.Reading(), false);
             else Hide();
         }
         void Show(FrameWindow.Reading r, bool preview) {
@@ -490,7 +498,7 @@ namespace Ohman {
             d.Game = preview || (confirmed && game != 0);
             d.Frames = r;
             // Every number switched off, or only frames asked for with no game to count: there is nothing to put a panel round.
-            if (look.Show == OverlayItem.None || (!d.Game && (look.Show & ~(OverlayItem.Fps | OverlayItem.Low | OverlayItem.FrameTime | OverlayItem.Clocks)) == 0)) { Hide(); return; }
+            if (look.Show == OverlayItem.None || (!d.Game && (look.Show & ~NeedsGame) == 0)) { Hide(); return; }
             bool was = Showing;
             if (window == null) window = new OverlayWindow();
             window.Display(look, d, over, preview ? page : IntPtr.Zero);
@@ -522,7 +530,7 @@ namespace Ohman {
         public FrameworkElement Head { get { return head; } }
         readonly ToggleButton priv = new ToggleButton { VerticalAlignment = VerticalAlignment.Center };
         readonly TextBlock status = new TextBlock { HorizontalAlignment = HorizontalAlignment.Right };
-        readonly LinkSeg when = new LinkSeg(new[] { "Off", "In games", "Always" }, 22, 13.5, 4, new[] { null, "Comes up by itself when a game is in front. If it misses one, press the shortcut there", "On the desktop as well" });
+        readonly LinkSeg when = new LinkSeg(new[] { "Off", "In-game", "Always" }, 22, 13.5, 4, new[] { null, "Comes up by itself when a game is in front. The shortcut brings it up anywhere", "On the desktop as well" });
         // The top is laid out by hand, so that a line and a card can glide into each other.
         readonly Canvas stage = new Canvas { Margin = new Thickness(0, 20, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Width = StageW };
         readonly Canvas strip = new Canvas { Width = StageW, Height = StripH, ClipToBounds = true };
