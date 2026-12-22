@@ -25,7 +25,7 @@ namespace Ohman {
 
         public bool On;                          // off until the owner asks for it
         public bool Always;                      // on the desktop too, not only in games
-        public bool Private;                     // left out of screenshots, recordings and streams
+        public bool Private = true;              // left out of screenshots, recordings and streams, unless the owner wants it in them
         public int Layout = Card;
         public int Size = 1;                     // S, M, L
         public int Spot;

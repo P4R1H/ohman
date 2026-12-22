@@ -229,7 +229,7 @@ static class BoardTests {
 
         var a = new Settings { NoPersist = true };
         Check(!a.Overlay.On && a.Overlay.Has(OverlayItem.Fps) && !a.Overlay.Has(OverlayItem.Ram), "off until asked for");
-        a.Overlay = new OverlayLook { On = true, Always = true, Private = true, Layout = OverlayLook.Line, Size = 2, Spot = 4, Shade = 35, Show = OverlayItem.Fps | OverlayItem.Vram | OverlayItem.Time };
+        a.Overlay = new OverlayLook { On = true, Always = true, Private = false, Layout = OverlayLook.Line, Size = 2, Spot = 4, Shade = 35, Show = OverlayItem.Fps | OverlayItem.Vram | OverlayItem.Time };
         var text = new System.Text.StringBuilder();
         a.Overlay.Write(text);
         var b = new Settings { NoPersist = true };
