@@ -397,15 +397,17 @@ namespace Ohman {
         /// <summary>The Overlay page is open in this window, or no longer: while it is, the real thing sits on the owner's
         /// screen where it will be in a game, with the page's made-up frames.</summary>
         public void Preview(IntPtr w) { if (page == w) return; page = w; Check(); }
-        bool Previewing { get { return page != IntPtr.Zero && !IsIconic(page); } }
+        /// <summary>Only while Ohman is what the owner is looking at: made-up numbers have no business over their work.</summary>
+        bool Previewing { get { return page != IntPtr.Zero && front == self && !IsIconic(page); } }
         /// <summary>A benchmark is measuring, or the display is off: nothing drawn and nothing traced until it is over.</summary>
         public void Hold(bool on) { if (held == on) return; held = on; Check(); }
-        /// <summary>The hotkey turned it on: whatever is in front is where the owner wants it, on any list or not.</summary>
-        public void AskHere() {
+        /// <summary>The hotkey was pressed here: whatever is in front is where the owner wants it, on any list or not.
+        /// True when that is news, and so a program the overlay would not have come up over.</summary>
+        public bool AskHere() {
             IntPtr w;
             int pid = Games.Foreground(out w);
             string stem = Stem(pid);
-            if (!Games.Denied(stem)) asked.Add(stem);
+            return !Games.Denied(stem) && asked.Add(stem) && !held;
         }
 
         /// <summary>The program in front. Windows gives a finished program's number to a later one, so a name is only
@@ -441,7 +443,7 @@ namespace Ohman {
             else Idle();
             // Nothing to follow and nothing to show: Windows says when that changes. A program that is not a game yet may
             // still go full screen without coming to the front again, so that one is looked at now and then.
-            bool fast = game != 0 || look.Always || page != IntPtr.Zero;
+            bool fast = game != 0 || look.Always || Previewing;
             if (!fast && !could) { tick.Stop(); return; }
             TimeSpan want = TimeSpan.FromSeconds(fast ? 1 : 3);
             if (tick.Interval != want) tick.Interval = want;
@@ -514,8 +516,8 @@ namespace Ohman {
         public event Action<OverlayLook> Changed;
         public event Action KeysClicked;
         public Func<Hotkey> Key;
-        /// <summary>The shortcut another program has, so that it does nothing here; else none.</summary>
-        public Func<Hotkey> Taken;
+        /// <summary>Why there is no shortcut to show, in the owner's words.</summary>
+        public Func<string> NoKey;
         readonly Grid head = new Grid { Background = Brushes.Transparent };
         public FrameworkElement Head { get { return head; } }
         readonly ToggleButton priv = new ToggleButton { VerticalAlignment = VerticalAlignment.Center };
@@ -630,8 +632,7 @@ namespace Ohman {
             keysSub.Text = waiting != null ? "Esc keeps the old one, Backspace removes it" : "Click the keys to change them";
             if (waiting != null) { keys.Children.Add(waiting); return; }
             Hotkey k = Key == null ? Hotkey.None : Key();
-            Hotkey t = Taken == null ? Hotkey.None : Taken();
-            if (k.IsEmpty) { keysSub.Text = t.IsEmpty ? "No shortcut set" : "Another program uses " + t; keys.Children.Add(Cap("Set")); }
+            if (k.IsEmpty) { keysSub.Text = NoKey == null ? "No shortcut set" : NoKey(); keys.Children.Add(Cap("Set")); }
             else foreach (string part in k.Parts()) keys.Children.Add(Cap(part));
         }
         static Border Cap(string t) {
@@ -687,7 +688,7 @@ namespace Ohman {
             // A line with everything on it is wider than the page can show and still be read: its end fades out instead.
             double z = line ? Math.Max(LeastLine, Math.Min(MostLine, fit)) : fit * Zoom[Math.Max(0, Math.Min(2, look.Size))];
             strip.OpacityMask = line && fit < LeastLine ? Fade : null;
-            if (scales[look.Layout].ScaleX != z || animate) {
+            if ((double)scales[look.Layout].GetAnimationBaseValue(ScaleTransform.ScaleXProperty) != z) {
                 To(scales[look.Layout], ScaleTransform.ScaleXProperty, z, false, move && was);
                 To(scales[look.Layout], ScaleTransform.ScaleYProperty, z, false, move && was);
             }

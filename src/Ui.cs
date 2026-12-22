@@ -1278,7 +1278,10 @@ namespace Ohman {
         // ---------- in-game overlay ----------
         void BuildOverlay() {
             overlayPage = new OverlayPage(E.S.Overlay, OverlayNow) { Key = delegate { return KeyFor(HotkeyAction.Overlay); },
-                Taken = delegate { return E.S.Hotkeys && hotkeyBusy[(int)HotkeyAction.Overlay] ? E.GetHotkey(HotkeyAction.Overlay) : Hotkey.None; } };
+                NoKey = delegate {
+                    Hotkey k = E.GetHotkey(HotkeyAction.Overlay);
+                    return k.IsEmpty ? "No shortcut set" : !E.S.Hotkeys ? "Shortcuts are switched off" : "Another program uses " + k;
+                } };
             pageHost.Children.Add(overlayPage);
             pages[(int)Page.Overlay] = overlayPage;
             overlay = new OverlayHost(E.S.Overlay, Dispatcher, OverlayNow);
@@ -1288,6 +1291,7 @@ namespace Ohman {
             overlaySave = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
             overlaySave.Tick += delegate { overlaySave.Stop(); OverlayLook l = unsaved; Bg(delegate { E.SetOverlay(l); }); };
             overlayPage.Changed += delegate(OverlayLook l) {
+                StopListening();                    // the hand went elsewhere: the keys are not coming
                 bool taller = l.Layout != overlayLook.Layout;
                 UseOverlay(l); unsaved = l; overlaySave.Stop(); overlaySave.Start();
                 if (taller && IsVisible && cur == Page.Overlay && screenshotPath == null) Morph(true);      // now, not later: the rows on the page set off this frame
@@ -1299,6 +1303,7 @@ namespace Ohman {
                 else if (listening < 0) StartListening((int)HotkeyAction.Overlay);
             };
         }
+        DateTime overlayFansAt = DateTime.MinValue;   // when the overlay last had the fans read for it
         OverlayLook overlayLook;                      // what the page and the game show now; the settings follow a moment later
         void UseOverlay(OverlayLook l) {
             overlayLook = l;
@@ -1308,21 +1313,21 @@ namespace Ohman {
         }
         /// <summary>The numbers as they stand, for the overlay and for its page.</summary>
         OverlayData OverlayNow() {
-            return new OverlayData { S = lastSensors, Fans = E.RecentFanLevels(30) ?? lastFans, RpmPerLevel = E.P.RpmPerLevel, FanCeiling = E.P.Curve == null ? 0 : E.P.Curve.Ceiling,
+            return new OverlayData { S = lastSensors, Fans = E.RecentFanLevels(30), RpmPerLevel = E.P.RpmPerLevel, FanCeiling = E.P.Curve == null ? 0 : E.P.Curve.Ceiling,
                 Accent = Ui.ModeColor(E.ModeIndex), WarnAt = E.P.Guard.WarnAt, HotAt = E.GuardCpuHot };
         }
         /// <summary>The hotkey. Over a game the overlay itself is the answer; anywhere else nothing would seem to happen,
         /// so the flash says it.</summary>
         void ToggleOverlay() {
             var l = overlayLook.Clone();
-            l.On = !l.On;
-            if (l.On) overlay.AskHere();
-            bool was = overlay.Showing;
+            bool was = overlay.Showing, here = (!l.On || !was) && overlay.AskHere();
+            // On, and not up in the game it was pressed in: that is a game it missed, and the owner wants it there.
+            if (!(l.On && here)) l.On = !l.On;
             overlaySave.Stop();
             UseOverlay(l);
             overlayPage.Sync(l, true);
             Bg(delegate { E.SetOverlay(l); });
-            if (l.On ? !overlay.Following : !was) {
+            if (l.On ? !overlay.Following && !overlay.Showing : !was) {
                 if (osd == null) osd = new Osd();
                 osd.Flash(l.On ? "Overlay on" : "Overlay off", l.On && !l.Always ? "Comes up when a game is in front" : "", Ui.Accent.Color, ICO_OVERLAY);
             }
@@ -2376,6 +2381,9 @@ namespace Ohman {
             bench.Feed(s);
             benchPage.OnSensors(s);
             lastSensors = s;
+            // With the window shut the guard reads the fans, and it leaves a board Ohman only watches alone: there the
+            // overlay asks for itself, at the guard's own pace.
+            if (E.ReadOnly && !IsVisible && overlay.Showing && (DateTime.UtcNow - overlayFansAt).TotalSeconds >= 10) { overlayFansAt = DateTime.UtcNow; ReadHardwareAsync(); }
             if (cur == Page.Overlay) overlayPage.Refresh(false);
             if (!IsVisible) return;          // the rest of this writes text nobody is looking at
             if (cur == Page.Fans) { UpdateCurveLive(); UpdateMaxBlock(); UpdateFanFooter(); }
@@ -2624,7 +2632,11 @@ namespace Ohman {
             ShowOverlayKeys();
         }
         /// <summary>The Overlay page has its own shortcut on it, and takes a new one there.</summary>
-        void ShowOverlayKeys() { if (overlayPage != null) overlayPage.ShowKeys(listening == (int)HotkeyAction.Overlay && cur == Page.Overlay ? WaitingCap() : null); }
+        void ShowOverlayKeys() {
+            if (overlayPage == null) return;
+            overlayPage.ShowKeys(listening == (int)HotkeyAction.Overlay && cur == Page.Overlay ? WaitingCap() : null);
+            Remeasure(Page.Overlay);                 // a long one wraps the line beside it
+        }
         Border WaitingCap() {
             Border cap = KeyCap("Press keys…", accent);
             listeningCap = (TextBlock)cap.Child;
