@@ -20,6 +20,7 @@
 <meta property="og:image:width" content="3840">
 <meta property="og:image:height" content="1680">
 <meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="app.css">
 <style>
 /* ---------- palette and tokens: dark only, one accent, warm neutrals to match the app ---------- */
 :root{
@@ -40,7 +41,7 @@
 
 /* ---------- base ---------- */
 *,*::before,*::after{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%}
+html{-webkit-text-size-adjust:100%;overflow-x:clip}
 body{
   margin:0;
   background:var(--bg);
@@ -161,7 +162,7 @@ h1{
 /* ---------- 4. the hero shot, and the strip of screens ---------- */
 .shot{
   width:100%;max-width:460px;height:auto;
-  margin:56px auto 0;
+  margin:0 auto;
   border:1px solid var(--border);border-radius:14px;
   box-shadow:0 18px 44px rgba(0,0,0,.55);
 }
@@ -227,6 +228,7 @@ pre{
 }
 pre code{font-size:13px;color:var(--dim)}
 code{font-family:var(--mono)}
+p code{overflow-wrap:anywhere}
 p code,li code,td code{
   padding:1px 5px;
   background:var(--surface);border:1px solid var(--border);border-radius:6px;
@@ -285,6 +287,7 @@ footer p{margin:0 0 8px}
   *{transition:none!important;animation:none!important}
 }
 </style>
+<script src="app.js" defer></script>
 </head>
 <body>
 
@@ -328,8 +331,11 @@ footer p{margin:0 0 8px}
     </div>
 
     <!-- 4. the app -->
-    <img class="shot" src="home.png" width="920" height="1082"
+    <div class="app" id="app">
+      <img class="shot" src="home.png" width="920" height="1082"
          alt="The Ohman panel: Eco, Balanced and Performance buttons, live CPU and GPU temperatures and fan speeds, and rows for fans, power gain and keyboard lighting.">
+    </div>
+    <p class="app-note" hidden>This one works. Click around, the readings are made up.</p>
 
     <!-- 5. what it does -->
     <section aria-labelledby="what">
