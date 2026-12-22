@@ -35,6 +35,7 @@ namespace Ohman {
         public bool Has(OverlayItem i) { return (Show & i) != 0; }
         /// <summary>Anything that needs frames counted.</summary>
         public bool WantsFrames { get { return (Show & (OverlayItem.Fps | OverlayItem.Low | OverlayItem.FrameTime)) != 0; } }
+        public bool WantsAny { get { return (Show & ~OverlayItem.Clocks) != 0; } }     // clocks sit beside a temperature, never alone
         public OverlayLook Clone() { return (OverlayLook)MemberwiseClone(); }
 
         // ---------- the settings file: Overlay.On=True, Overlay.Show=Fps,Low,Cpu ----------

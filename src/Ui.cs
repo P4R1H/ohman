@@ -1317,8 +1317,8 @@ namespace Ohman {
             return new OverlayData { S = lastSensors, Fans = E.RecentFanLevels(30), RpmPerLevel = E.P.RpmPerLevel, FanCeiling = E.P.Curve == null ? 0 : E.P.Curve.Ceiling,
                 Accent = Ui.ModeColor(E.ModeIndex), WarnAt = E.P.Guard.WarnAt, HotAt = E.GuardCpuHot };
         }
-        /// <summary>The hotkey. Over a game the overlay itself is the answer; anywhere else nothing would seem to happen,
-        /// so the flash says it.</summary>
+        /// <summary>The hotkey. The overlay itself is the answer; the flash is for when it cannot be: a benchmark is
+        /// running, or nothing is picked to show.</summary>
         void ToggleOverlay() {
             var l = overlayLook.Clone();
             // What is on the screen decides, not the tab: not to be seen means show it, right here.
@@ -1328,9 +1328,9 @@ namespace Ohman {
             UseOverlay(l);
             overlayPage.Sync(l, true);
             Bg(delegate { E.SetOverlay(l); });
-            if (l.On ? !overlay.Following && !overlay.Showing : !was) {
+            if (overlay.Held || !l.WantsAny) {
                 if (osd == null) osd = new Osd();
-                osd.Flash(l.On ? "Overlay on" : "Overlay off", !l.On ? "" : overlay.Held ? "Comes back when the benchmark ends" : "Comes up when a game is in front", Ui.Accent.Color, ICO_OVERLAY);
+                osd.Flash(!l.On ? "Overlay off" : overlay.Held ? "Overlay comes up after the benchmark" : "Nothing picked for the overlay to show", "", Ui.Accent.Color, ICO_OVERLAY);
             }
         }
 

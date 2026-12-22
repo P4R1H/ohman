@@ -31,6 +31,7 @@ namespace Ohman {
     /// <summary>Everything the overlay can show, at one moment.</summary>
     sealed class OverlayData {
         public bool Game;                                    // a game is in front: without one there are no frames to talk about
+        public bool Blank;                                   // no game, but asked for with nothing else picked: the frame numbers read "--"
         public FrameWindow.Reading Frames = new FrameWindow.Reading();
         public SensorSnapshot S = new SensorSnapshot();
         public int[] Fans;
@@ -71,7 +72,7 @@ namespace Ohman {
             if (Head(OverlayItem.FrameTime)) { sb.Append('/').Append(Ink.F1(data.Frames.Ms)); if (data.Frames.Graph != null) foreach (float v in data.Frames.Graph) sb.Append((int)(v * 10)).Append(' '); }
             return sb.ToString();
         }
-        bool Head(OverlayItem i) { return data.Game && look.Has(i); }
+        bool Head(OverlayItem i) { return (data.Game || data.Blank) && look.Has(i); }
         double Fps { get { return data.Frames.Fps > 0 ? data.Frames.Fps : double.NaN; } }
 
         // ---------- the pieces ----------
@@ -390,8 +391,6 @@ namespace Ohman {
         }
         /// <summary>It is on screen, or about to be: the sensors keep a second's pace for it.</summary>
         public bool Showing { get { return window != null && window.IsVisible; } }
-        /// <summary>There is something in front it belongs over, or it is up everywhere.</summary>
-        public bool Following { get { return (Everywhere && (look.Show & ~NeedsGame) != 0) || (game != 0 && confirmed); } }
         bool Everywhere { get { return look.Always || pinned; } }
         const OverlayItem NeedsGame = OverlayItem.Fps | OverlayItem.Low | OverlayItem.FrameTime | OverlayItem.Clocks;
         public bool Held { get { return held; } }
@@ -498,7 +497,10 @@ namespace Ohman {
             d.Game = preview || (confirmed && game != 0);
             d.Frames = r;
             // Every number switched off, or only frames asked for with no game to count: there is nothing to put a panel round.
-            if (look.Show == OverlayItem.None || (!d.Game && (look.Show & ~NeedsGame) == 0)) { Hide(); return; }
+            // Unless the shortcut asked: then it comes up all the same, and is itself the answer.
+            bool framesOnly = !d.Game && (look.Show & ~NeedsGame) == 0;
+            d.Blank = framesOnly && pinned && look.WantsFrames;
+            if (look.Show == OverlayItem.None || (framesOnly && !d.Blank)) { Hide(); return; }
             bool was = Showing;
             if (window == null) window = new OverlayWindow();
             window.Display(look, d, over, preview ? page : IntPtr.Zero);
