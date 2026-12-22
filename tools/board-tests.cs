@@ -7,7 +7,9 @@ using Ohman;
 namespace Ohman {
     static class Mailbox {
         public const string Describe = "test";
-        public static int writes, rgb, last;
+        public static int writes, rgb, last, stored;
+        public static byte[] store;
+        public static bool Takes;                  // the colour table accepts a write
         public static byte[] Invoke(uint command, uint op, byte[] data, int size, out uint rc) {
             rc = 0;
             var d = new byte[size];
@@ -16,7 +18,8 @@ namespace Ohman {
             switch (op) {
                 case BiosLighting.OP_PLATFORM_INFO: d[0] = 1; break;
                 case BiosLighting.OP_COLOR_GET: break;
-                case BiosLighting.OP_COLOR_SET: rgb++; rc = 3; break;
+                case BiosLighting.OP_COLOR_SET: rgb++; rc = Takes ? 0u : 3u; break;
+                case BiosLighting.OP_COLOR_STORE: stored++; store = data; break;
                 case BiosLighting.OP_LIGHT_GET: d[0] = 0x64; break;
                 case BiosLighting.OP_LIGHT_SET: writes++; last = data[0]; break;
                 default: throw new Exception("unexpected lighting command");
@@ -122,11 +125,14 @@ static class BoardTests {
         SilentFanTests();
         EcRetryTests();
         EffectTests();
+        UnleashedTests();
+        StoredColourTests();
         MaxFanTests();
+        OverlayTests();
     }
     static void Set(Engine e, string field, object value) { typeof(Engine).GetField(field, Private).SetValue(e, value); }
-    static Engine Laptop(IHardware hw, string board) {
-        var info = new SystemInfo { Valid = true, ThermalPolicy = 0 };
+    static Engine Laptop(IHardware hw, string board, int budget = 0) {
+        var info = new SystemInfo { Valid = true, ThermalPolicy = budget > 0 ? 1 : 0, DefaultConcurrentTdp = budget };
         return new Engine(hw, new Settings { NoPersist = true, Light = 0, LightEffect = 0 }) { Scripted = true, BiosOk = true, Supported = true, Board = board, P = Platforms.Generic(board, info) };
     }
     static void Tick(Engine e, char which, int seconds) { e.ScriptedNow = e.ScriptedNow.AddSeconds(seconds); e.ScriptedTick(which); }
@@ -190,6 +196,128 @@ static class BoardTests {
         System.Threading.Thread.Sleep(200); at = frames;
         System.Threading.Thread.Sleep(500);
         Check(frames == at, "a stopped effect is not started by the display");
+    }
+    /// <summary>The overlay's arithmetic, on frames whose numbers are known, and its settings through the file's own text.</summary>
+    static void OverlayTests() {
+        const long S = 10000000;
+        var w = new FrameWindow(S);
+        long t = 50 * S;
+        for (int i = 0; i < 20 * 100; i++) { w.Add(t); t += S / 100; }                       // 20 s at 100 fps
+        long last = t - S / 100;
+        var r = w.Read(last, true, 100);
+        Check(Math.Abs(r.Fps - 100) < 0.01 && Math.Abs(r.Ms - 10) < 0.01, "a steady 100 fps reads 100 (" + r.Fps + ")");
+        Check(Math.Abs(r.Low - 100) < 0.01, "and its 1% low is the same");
+        Check(r.Graph.Length == 100 && Math.Abs(r.Graph[99] - 10) < 0.01 && Math.Abs(r.Graph[0] - 10) < 0.01, "the graph is flat at 10 ms, end to end");
+        Check(w.Read(last + 2 * S, true, 0).Fps == 0, "nothing for two seconds is not a frame rate");
+        // one hitch of 50 ms, five seconds back
+        w.Clear(); t = 50 * S;
+        for (int i = 0; i < 1000; i++) { w.Add(t); t += i == 499 ? S / 20 : S / 100; }
+        r = w.Read(t - S / 100, true, 100);
+        int peak = 0; for (int i = 0; i < 100; i++) if (r.Graph[i] > r.Graph[peak]) peak = i;
+        Check(Math.Abs(r.Graph[peak] - 50) < 0.01 && peak >= 48 && peak <= 51, "a hitch stands where it happened (" + peak + ")");
+        Check(double.IsNaN(r.Low), "999 frame times are too few for a 1% low");
+        // events of two processor cores, out of order; a loading screen is not a frame
+        w.Clear();
+        for (int i = 0; i < 1200; i += 2) { w.Add(60 * S + (i + 1) * S / 200); w.Add(60 * S + i * S / 200); }
+        for (int i = 0; i < 1200; i++) w.Add(72 * S + i * S / 200);
+        r = w.Read(72 * S + 1199 * S / 200, true, 0);
+        Check(Math.Abs(r.Fps - 200) < 0.01 && Math.Abs(r.Low - 200) < 0.01 && r.Graph == null, "out of order and across a loading screen, still 200 (" + r.Fps + ", " + r.Low + ")");
+        // more than it holds
+        w.Clear();
+        for (int i = 0; i < 70000; i++) w.Add(80 * S + i * S / 1000);
+        Check(Math.Abs(w.Read(80 * S + 69999 * S / 1000, true, 100).Fps - 1000) < 0.01, "a menu at 1000 fps fits");
+
+        var a = new Settings { NoPersist = true };
+        Check(!a.Overlay.On && a.Overlay.Has(OverlayItem.Fps) && !a.Overlay.Has(OverlayItem.Ram), "off until asked for");
+        a.Overlay = new OverlayLook { On = true, Always = true, Private = true, Layout = OverlayLook.Line, Size = 2, Spot = 4, Shade = 35, Show = OverlayItem.Fps | OverlayItem.Vram | OverlayItem.Time };
+        var text = new System.Text.StringBuilder();
+        a.Overlay.Write(text);
+        var b = new Settings { NoPersist = true };
+        foreach (string line in text.ToString().Split('\n')) { int eq = line.IndexOf('='); if (eq > 0) b.Apply(line.Substring(0, eq), line.Substring(eq + 1)); }
+        var again = new System.Text.StringBuilder();
+        b.Overlay.Write(again);
+        Check(b.Overlay.On && b.Overlay.Spot == 4 && again.ToString() == text.ToString(), "the overlay's settings come back as they were written");
+        b.Apply("Overlay.Show", "Fps, Nonsense, 8, Cpu"); b.Apply("Overlay.Shade", "900"); b.Apply("Overlay.Spot", "Middle");
+        Check(b.Overlay.Show == (OverlayItem.Fps | OverlayItem.Cpu) && b.Overlay.Shade == 100 && b.Overlay.Spot == 4, "what it does not know is left alone");
+        var e = new Engine(new DemoHardware(), new Settings { NoPersist = true });
+        Hotkey k; Hotkey.TryParse("Ctrl+Alt+O", out k);
+        Check(e.GetHotkey(HotkeyAction.Overlay).Same(k), "Ctrl+Alt+O by default");
+        e.S.HotkeyText[(int)HotkeyAction.MaxFan] = "Ctrl+Alt+O";
+        Check(e.GetHotkey(HotkeyAction.Overlay).IsEmpty, "unless the owner already gave it to something else");
+    }
+    /// <summary>The keyboards that show only what is stored in them (#176, #196, #206).</summary>
+    static void StoredColourTests() {
+        Check(Platforms.StoresColours("8F21") && !Platforms.StoresColours("8EEC"), "only the board it was seen on stores its colours");
+        Mailbox.Takes = true;
+        var l = BiosLighting.Detect();
+        var c = new[] { new Rgb(1, 2, 3), new Rgb(4, 5, 6), new Rgb(7, 8, 9), new Rgb(10, 11, 12) };      // right, middle, left, WASD
+        l.SetColors(c);
+        Check(Mailbox.stored == 0, "any other keyboard is never sent the storing command");
+        l.Stored = true;
+        l.SetColors(c); l.SetColors(c);
+        Check(Mailbox.stored == 1, "the same colours are stored once");
+        Check(BitConverter.ToString(Mailbox.store, 0, 20) == "01-00-00-FF-00-00-04-0A-0B-0C-07-08-09-04-05-06-01-02-03-00" && Mailbox.store.Length == 128, "HP's header, then WASD, left, middle, right");
+        c[0] = new Rgb(9, 9, 9); l.SetColors(c);
+        Check(Mailbox.stored == 2, "another colour is stored");
+        l.ForgetStored(); l.SetColors(c);
+        Check(Mailbox.stored == 3, "and again after somebody else had the keyboard");
+        Mailbox.Takes = false;
+        var e = Laptop(new DemoHardware(), "8F21"); e.Light = new DemoLighting();
+        e.SetLight(1, 3, false);
+        Check(e.StillOnly && e.S.LightEffect == 0 && !e.EffectOn, "nothing animates there");
+        // the owner's colours stay until they pick one here; the table cannot say what the keys show
+        Mailbox.Takes = true; Mailbox.stored = Mailbox.rgb = 0;
+        l = BiosLighting.Detect(); l.Stored = true; e.Light = l; e.LightColors = c;
+        typeof(BiosLighting).GetProperty("WhiteOnly").SetValue(l, false, null);                       // the stub answers like a white backlight
+        e.SetLight(1, 0, false); e.SetLightLevel(60); e.ApplyAll(false);
+        Check(Mailbox.stored == 0 && Mailbox.rgb == 0, "a first start leaves the stored colours alone");
+        e.SetLightColor(null, new Rgb(200, 0, 0));
+        Check(Mailbox.stored == 1 && e.S.StoredChosen, "a colour picked here is stored");
+        e.SetLightLevel(100);
+        Check(Mailbox.stored == 2, "and from then on brightness reaches the keys");
+        var again = new Settings { NoPersist = true }; again.Apply("StoredChosen", "True");
+        Check(again.StoredChosen, "the choice is in the settings file");
+        Mailbox.Takes = false;
+    }
+    /// <summary>HP's fourth mode, on the boards it was seen on and nowhere else.</summary>
+    static void UnleashedTests() {
+        var plain = Laptop(new DemoHardware(), "8BCD");
+        Check(!plain.HasUnleashed && plain.ModeCount == 3, "a board nobody saw it on has three modes");
+        plain.SetMode(Engine.Unleashed, false);
+        Check(plain.ModeIndex == 2 && plain.ModeByte == plain.P.ModePerformance, "and asking for a fourth is Performance");
+        Check(plain.GetHotkey(HotkeyAction.Unleashed).IsEmpty && Array.IndexOf(HotkeyTable.Shown(false), HotkeyAction.Unleashed) < 0, "with no key taken for it");
+
+        var max = Laptop(new DemoHardware(), "8D88", 95);
+        max.SetMode(Engine.Unleashed, false);
+        Check(max.ModeCount == 4 && max.ModeByte == 0x04 && max.EffectiveGpu == GpuLevel.Max, "8D88: 0x04 and the GPU at its maximum");
+        Check(max.CurrentTdp == 125, "8D88: the whole +30 W by default (" + max.CurrentTdp + ")");
+        max.BatteryPercent = 39;
+        Check(max.CurrentTdp == max.BaseTdp && max.ModeByte == 0x04, "under 40% battery the extra budget waits");
+        int told = 0; max.StateChanged += delegate { told++; };
+        max.ApplyAll(false); told = 0; Tick(max, 'h', 45);
+        Check(told == 0, "a heartbeat with nothing new tells the window nothing");
+        max.BatteryPercent = 40;
+        Check(max.CurrentTdp == max.BaseTdp + 30, "and comes back at 40%");
+        Tick(max, 'h', 45);
+        Check(told == 1, "and the window hears of it");
+        told = 0;
+        max.OnPowerSource(true);
+        Check(max.ModeByte == 0x31 && max.CurrentTdp == max.BaseTdp && max.ModeIndex == Engine.Unleashed, "on battery it runs as Performance and stays the chosen mode");
+        Check(told == 1, "and the window hears of that too");
+        max.OnPowerSource(false);
+        Check(max.ModeByte == 0x04, "and is itself again on the charger");
+        max.SetMode(2, false);
+        Check(max.HasPowerGain && max.CurrentTdp == max.BaseTdp + 15, "8D88: Performance keeps a gain of its own");
+
+        var amd = Laptop(new DemoHardware(), "8D26", 45);
+        amd.SetMode(2, false);
+        Check(!amd.HasPowerGain && amd.CurrentTdp == 45, "8D26: no slider in Performance, the plain budget");
+        amd.SetMode(Engine.Unleashed, false);
+        Check(amd.HasPowerGain && amd.CurrentTdp == 65, "8D26: +20 W in Unleashed");
+
+        var s = new Settings { NoPersist = true };
+        s.Apply("ModeIndex", "3"); s.Apply("M3.Fan", "Max");
+        Check(s.ModeIndex == 3 && s.Cur == s.Modes[3], "the settings file carries it");
     }
     /// <summary>The Fans page shows a picked mode before the engine has run it, so S.Fan already reads as the new one.</summary>
     static void MaxFanTests() {

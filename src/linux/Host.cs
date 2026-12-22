@@ -30,6 +30,9 @@ namespace Ohman {
         /// installed, or a game with its control socket is already running. When it is false the Benchmark page
         /// still opens, and says what is missing.</summary>
         public static bool HasFrameCapture { get { return FrameCapture.Ready; } }
+        /// <summary>Ohman can draw its numbers over a game itself. Not here: MangoHud draws inside the game, on X11 and
+        /// Wayland alike, where a window of ours could not.</summary>
+        public const bool HasOverlay = false;
         /// <summary>What the optional driver is called on this system, for the UI's wording.</summary>
         public const string DriverName = "ohman-wmi";
         /// <summary>What to tell somebody whose module or helper is not there. The installer leaves a copy of
@@ -101,7 +104,7 @@ namespace Ohman {
         /// reason. busctl comes with systemd, where powerprofilesctl is a separate package next to tuned-ppd. It
         /// never asks for a password: a mode change is not the moment for a dialog.</summary>
         static bool SetSystemProfile(int modeIndex) {
-            string name = modeIndex == 0 ? "power-saver" : modeIndex == 2 ? "performance" : "balanced";
+            string name = modeIndex == 0 ? "power-saver" : modeIndex >= 2 ? "performance" : "balanced";
             try {
                 string bus = Find("busctl"), ctl = bus == null ? Find("powerprofilesctl") : null;
                 if (bus == null && ctl == null) return false;

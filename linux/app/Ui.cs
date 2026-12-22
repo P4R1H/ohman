@@ -81,19 +81,20 @@ namespace Ohman {
         Osd osd;
         public void Flash(string title, string detail, int modeIndex) {
             if (osd == null) NewOsd();
-            string[] paths = { LEAF, SCALE, BOLT };
+            string[] paths = { LEAF, SCALE, BOLT, FLAME };
             osd.Flash(title, detail, modeIndex >= 0 ? Ui.ModeColor(modeIndex) : Ui.Accent.Color, modeIndex >= 0 ? paths[modeIndex] : FAN);
         }
         const string FAN = "M12 12 C9.6 8.4 8.4 5 10.3 2 C14.6 2.4 15.9 6.6 12 9 M12 12 C15.3 13.2 17.6 16.2 16.6 19.6 C12.5 20.6 9.4 17.6 12 15 M12 12 C11.1 15.4 8 17.8 4.6 16.4 C4 12.2 7.2 9.8 12 9";
         const string LEAF = "M4 20 C4 11 10 4 20 4 C20 13 14 20 4 20 Z M4 20 L13 11";
         const string SCALE = "M12 3 L12 21 M8 21 L16 21 M4 7 L20 7 M4 7 L1.5 13 A2.5 2 0 0 0 6.5 13 Z M20 7 L17.5 13 A2.5 2 0 0 0 22.5 13 Z";
         const string BOLT = "M13 2 L4 14 L11 14 L10 22 L20 9 L13 9 Z";
+        const string FLAME = "M12 21 C8 21 5.5 18.2 5.5 14.6 C5.5 10.6 9.4 8.8 9.8 3 C13.4 4.8 14.6 7.6 14.4 10.2 C15.3 9.7 15.9 8.9 16.1 7.8 C17.8 9.6 18.5 12 18.5 14.4 C18.5 18.2 16 21 12 21 Z";
         const string ICO_HOME_RING = "M12 3.5 A8.5 8.5 0 1 0 12 20.5 A8.5 8.5 0 1 0 12 3.5 Z";
         const string ICO_HOME_DOT = "M12 8.6 A3.4 3.4 0 1 0 12 15.4 A3.4 3.4 0 1 0 12 8.6 Z";
         const string ICO_UPDATE = "M12 4 V14.2 M7.6 10.2 L12 14.8 L16.4 10.2 M4.6 19 H19.4";
-        const string ICO_FANS = "M3 8.5 C5.5 5.5 8.5 11.5 12 8.5 C15.5 5.5 18.5 11.5 21 8.5 M3 15.5 C5.5 12.5 8.5 18.5 12 15.5 C15.5 12.5 18.5 18.5 21 15.5";
+        const string ICO_FANS = "M12 12 L12 7.2 A4.4 4.4 0 0 1 16.4 2.9 C18.6 6.4 16.4 10.4 12 12 M12 12 L16.8 12 A4.4 4.4 0 0 1 21.1 16.4 C17.6 18.6 13.6 16.4 12 12 M12 12 L12 16.8 A4.4 4.4 0 0 1 7.6 21.1 C5.4 17.6 7.6 13.6 12 12 M12 12 L7.2 12 A4.4 4.4 0 0 1 2.9 7.6 C6.4 5.4 10.4 7.6 12 12";
         const string ICO_BENCH = "M4.2 17.5 A8.5 8.5 0 1 1 19.8 17.5 M12 13.5 L16.2 9.3", ICO_BENCH_DOT = "M12 12 A1.5 1.5 0 1 0 12 15 A1.5 1.5 0 1 0 12 12 Z";
-        const string ICO_KBD = "M2.5 7.5 A2 2 0 0 1 4.5 5.5 H19.5 A2 2 0 0 1 21.5 7.5 V16.5 A2 2 0 0 1 19.5 18.5 H4.5 A2 2 0 0 1 2.5 16.5 Z M6 9.5 H6.4 M9.8 9.5 H10.2 M13.6 9.5 H14 M17.4 9.5 H17.8 M6 12.5 H6.4 M9.8 12.5 H10.2 M13.6 12.5 H14 M17.4 12.5 H17.8 M7.5 15.5 H16.5";
+        const string ICO_KBD = "M2.5 8 A2.5 2.5 0 0 1 5 5.5 H19 A2.5 2.5 0 0 1 21.5 8 V16 A2.5 2.5 0 0 1 19 18.5 H5 A2.5 2.5 0 0 1 2.5 16 Z M6.8 9.9 H6.81 M10.3 9.9 H10.31 M13.7 9.9 H13.71 M17.2 9.9 H17.21 M6.8 14.1 H6.81 M10.3 14.1 H13.7 M17.2 14.1 H17.21";
 
         readonly Engine E;
         readonly Sensors sensors;
@@ -203,10 +204,10 @@ namespace Ohman {
         TextBlock txtToast;
         readonly List<TrayItem> trayHz = new List<TrayItem>();
         TrayIcon tray;
-        readonly TrayItem[] trayModes = new TrayItem[3];
+        readonly TrayItem[] trayModes = new TrayItem[4];
         TrayItem trayHead;                                  // the menu's first line: the state the Windows tooltip carries
-        readonly WindowIcon[] icons = new WindowIcon[3];
-        readonly WindowIcon[] appIcons = new WindowIcon[3];
+        readonly WindowIcon[] icons = new WindowIcon[4];
+        readonly WindowIcon[] appIcons = new WindowIcon[4];
         bool syncing, exiting, reading, autostart;
         int shownMode = -1, lastBiosTemp = -1;
         int[] lastFans;
@@ -218,10 +219,13 @@ namespace Ohman {
         bool hotkeysRegistered, hotkeysNoted;
         bool onBattery;                                    // last known power source; PollRate uses it
 
+        /// <summary>The modes this laptop has: three, and Unleashed on the few boards it is proven on.</summary>
+        string[] ModeNames { get { var r = new string[E.ModeCount]; Array.Copy(Engine.ModeNames, r, r.Length); return r; } }
         static readonly string[] ModeSubs = {
             "Power saver profile · GPU base power",
             "Default thermal policy · GPU boost",
-            "Performance thermal policy · GPU max"
+            "Performance thermal policy · GPU max",
+            "Unleashed thermal policy · GPU max · on the charger"
         };
 
         // ---------- what WPF supplies and Avalonia does not ----------
@@ -330,7 +334,6 @@ namespace Ohman {
             Wire();
             PlaceWindow();
             GuardText();
-            if (!E.P.HasPowerGain) powerRow.IsVisible = false;
             SetAccent(E.ModeIndex, false);
             Navigate(Page.Home, false);
             root.Measure(new Size(Width, double.PositiveInfinity));
@@ -560,6 +563,7 @@ namespace Ohman {
             btnSupport = F<TextBlock>("BtnSupport");
             btnReset = F<TextBlock>("BtnReset");
             btnLog = F<TextBlock>("BtnLog");
+            Ui.LeftUp(F<Border>("BtnStar"), delegate { OpenUrl(Update.RepoUrl); });
             btnExit = F<TextBlock>("BtnExit");
             txtDiag = F<TextBlock>("TxtDiag");
             txtDriverTitle = F<TextBlock>("TxtDriverTitle");
@@ -670,7 +674,7 @@ namespace Ohman {
         }
 
         void BuildHome() {
-            modeSeg = new Seg(Engine.ModeNames, ModeSubs, null, Seg.Kind.Page);
+            modeSeg = new Seg(ModeNames, ModeSubs, null, Seg.Kind.Page);
             F<Border>("ModeHost").Child = modeSeg;
             modeSeg.Picked += ApplyModeAsync;
             fanLinks = new LinkSeg(new[] { "Auto", "Max", "Manual" }, 18, 13, 3, new[] { "This model's own curve", "Both fans at full speed", "Your own levels or curve, on the Fans page" });
@@ -1006,7 +1010,7 @@ namespace Ohman {
                 Program.DisplayName, MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
         }
         void BuildIcons() {
-            for (int i = 0; i < 3; i++) icons[i] = MakeIcon(Ui.ModeColor(i), 32);     // tray: 32 px, the mark fills the box
+            for (int i = 0; i < E.ModeCount; i++) icons[i] = MakeIcon(Ui.ModeColor(i), 32);     // tray: 32 px, the mark fills the box
         }
         void SetAppIcon(int mode) {
             try {
@@ -1101,7 +1105,7 @@ namespace Ohman {
             trayHead = head;
             menu.Items.Add(head);
             menu.Items.Add(new NativeMenuItemSeparator());
-            for (int i = 0; i < 3; i++) {
+            for (int i = 0; i < E.ModeCount; i++) {
                 int idx = i;
                 var it = Item(Engine.ModeNames[i], delegate { ApplyModeAsync(idx); });
                 trayModes[i] = it;
@@ -1167,7 +1171,7 @@ namespace Ohman {
         void RefreshTray() {
             if (tray == null) return;
             var S = E.S;
-            for (int i = 0; i < 3; i++) trayModes[i].Checked = i == E.ModeIndex;
+            for (int i = 0; i < E.ModeCount; i++) trayModes[i].Checked = i == E.ModeIndex;
             for (int i = 0; i < trayFan.Count; i++) trayFan[i].Checked = S.Fan == Choice.FanModes[i];
             int hzNow = Display.CurrentHz();
             foreach (var it in trayHz) it.Checked = (int)it.Tag == hzNow;
@@ -1551,6 +1555,8 @@ namespace Ohman {
             F<Border>("KbdModeHost").Child = kbdModes;
             if (E.Light.Inert)
                 for (int i = 1; i <= 4; i++) kbdModes.SetEnabled(i, false, "This keyboard offers no lighting interface Ohman can drive; see the note below");
+            if (E.StillOnly)
+                for (int i = 2; i <= 4; i++) kbdModes.SetEnabled(i, false, "This keyboard keeps its colours in memory, and an animation would wear it out");
             if (Host.HasDynamicLighting && E.Light is McuKeyboardLighting) kbdModes.SetEnabled(5, false, "Windows Dynamic Lighting cannot drive this keyboard");
             kbdModes.Picked += delegate(int i) {
                 int m = Choice.LightMode(i), fx = Choice.LightEffect(i);
@@ -1948,7 +1954,7 @@ namespace Ohman {
             if (tray == null) return;
             if (!E.S.TrayTemp || double.IsNaN(cpu)) { if (trayTempShown != int.MinValue) { trayTempShown = int.MinValue; try { tray.Icon = icons[E.ModeIndex]; } catch { } } return; }
             int t = (int)Math.Round(cpu);
-            int key = t * 4 + E.ModeIndex;
+            int key = t * 8 + E.ModeIndex;
             if (key == trayTempShown) return;
             trayTempShown = key;
             try { tray.Icon = TempIcon(t, Ui.ModeColor(E.ModeIndex)); }
@@ -2248,7 +2254,10 @@ namespace Ohman {
                 SelectMode(mi, true);
                 slPower.Value = S.TdpOffset;
                 txtPower.Text = "+" + S.TdpOffset + " W";
-                if (E.PowerRefused) powerRow.IsVisible = false;      // the firmware said no; see ApplyPowerCore
+                bool gain = E.HasPowerGain;      // not on this laptop, not in this mode, or the firmware said no (ApplyPowerCore)
+                if (powerRow.IsVisible != gain) { powerRow.IsVisible = gain; Remeasure(Page.Home); }
+                txtPower.Opacity = E.GainHeld ? 0.45 : 1;
+                ToolTip.SetTip(txtPower, E.GainHeld ? "Waiting for the charger and 40% battery" : null);
                 gpuRow.IsVisible = E.P.HasGpuPower;   // a later answer to 0x21 brings it in
                 GpuLevel g = E.EffectiveGpu;
                 string gpuName = g == GpuLevel.Max ? "GPU max" : g == GpuLevel.Boost ? "GPU boost" : "GPU base";
@@ -2258,7 +2267,7 @@ namespace Ohman {
                 // (FanCurve.UseChassis), and showing it beside real temperatures is the same mistake one layer up.
                 // Same rule as the chassis reading: a board whose firmware never reported a base TDP has no
                 // wattage to show, and CurrentTdp there is a leftover slider offset with nothing under it.
-                txtHomeStatus.Text = (E.P.HasGpuPower ? gpuName : E.P.HasPowerGain ? E.CurrentTdp + " W" : "")
+                txtHomeStatus.Text = (E.P.HasGpuPower ? gpuName : E.HasPowerGain ? E.CurrentTdp + " W" : "")
                     + (ShowChassis(lastBiosTemp) ? " · ambient " + lastBiosTemp + "°" : "");
                 fanLinks.SetText(2, S.Fan == FanMode.Custom ? "Curve" : "Manual");
                 fanLinks.Select(S.Fan == FanMode.Auto ? 0 : S.Fan == FanMode.Max ? 1 : 2, IsVisible);
@@ -2329,6 +2338,7 @@ namespace Ohman {
             E.NoteCpuSource(s);
             E.CpuTemp = s.CpuTemp;
             E.CpuTempNow = s.CpuTempNow;
+            E.BatteryPercent = s.BatteryPercent;
             if (!double.IsNaN(s.CpuTemp)) { int d = (int)Math.Round(s.CpuTemp); if (d != cpuTipFor) { cpuTipFor = d; Ui.Tip(chipCpu, "CPU is " + d + "\u00b0 right now"); } }
             // a sleeping GPU makes no heat; its last reading is from before it slept and must not drive the fans (#95)
             E.GpuTemp = s.GpuAsleep ? double.NaN : s.GpuTemp;
@@ -2396,7 +2406,7 @@ namespace Ohman {
                     if (t >= 0 && t != lastBiosTemp) {
                         lastBiosTemp = t;
                         GpuLevel g = E.EffectiveGpu;
-                        txtHomeStatus.Text = (E.P.HasGpuPower ? (g == GpuLevel.Max ? "GPU max" : g == GpuLevel.Boost ? "GPU boost" : "GPU base") : E.P.HasPowerGain ? E.CurrentTdp + " W" : "")
+                        txtHomeStatus.Text = (E.P.HasGpuPower ? (g == GpuLevel.Max ? "GPU max" : g == GpuLevel.Boost ? "GPU boost" : "GPU base") : E.HasPowerGain ? E.CurrentTdp + " W" : "")
                             + (ShowChassis(t) ? " · ambient " + t + "°" : "");
                     }
                     reading = false;
@@ -2416,11 +2426,12 @@ namespace Ohman {
         /// Auto says so: a Max picked once in Performance came back with every switch to Performance, and its owner
         /// read that as the mode itself sending the fans to max (#98).</summary>
         string ModeDetail(int idx) {
-            FanMode f = E.S.Modes[Math.Max(0, Math.Min(2, idx))].Fan;
+            if (idx == Engine.Unleashed && E.OnBattery) return "Runs as Performance until you plug in";
+            FanMode f = E.S.Modes[Math.Max(0, Math.Min(E.ModeCount - 1, idx))].Fan;
             return ModeSubs[idx] + (f == FanMode.Max ? " · max fan" : f == FanMode.Manual ? " · manual fans" : "");
         }
         void CycleWithFlash() {
-            int next = (E.ModeIndex + 1) % 3;
+            int next = (E.ModeIndex + 1) % E.ModeCount;
             Flash(Engine.ModeNames[next] + " mode", ModeDetail(next), next);
             ApplyModeAsync(next);
         }
@@ -2562,14 +2573,16 @@ namespace Ohman {
             var g = new Grid();
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            for (int r = 0; r < b.Length; r++) g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(26) });
+            var list = HotkeyTable.Shown(E.HasUnleashed);
+            int rows = list.Length;
+            for (int r = 0; r < rows; r++) g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(26) });
             if (E.HotkeysCustomised) g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(26) });
-            for (int i = 0; i < b.Length; i++) {
-                int idx = i;
+            for (int row = 0; row < rows; row++) {
+                int i = (int)list[row], idx = i;
                 var name = new WpfTextBlock { Text = HotkeyTable.Names[i], FontFamily = Ui.UiFont, FontSize = 13, Foreground = Ui.TextB, VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand };
-                Grid.SetRow(name, i);
+                Grid.SetRow(name, row);
                 var cell = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right, Cursor = Cursors.Hand, Background = Brushes.Transparent };
-                Grid.SetRow(cell, i); Grid.SetColumn(cell, 1);
+                Grid.SetRow(cell, row); Grid.SetColumn(cell, 1);
                 if (listening == i) {
                     Border cap = KeyCap("Press keys…", accent);
                     listeningCap = (TextBlock)cap.Child;
@@ -2590,7 +2603,7 @@ namespace Ohman {
             }
             if (E.HotkeysCustomised) {
                 var reset = new WpfTextBlock { Text = "Reset all", FontFamily = Ui.UiFont, FontSize = 12.5, Foreground = accent, Cursor = Cursors.Hand, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
-                Grid.SetRow(reset, b.Length); Grid.SetColumn(reset, 1);
+                Grid.SetRow(reset, rows); Grid.SetColumn(reset, 1);
                 Ui.LeftUp(reset, delegate { StopListening(); UnregisterHotkeys(); E.ResetHotkeys(); if (HotkeysOn) RegisterHotkeys(); BuildHotkeyPanel(); });
                 g.Children.Add(reset);
             }
@@ -2737,6 +2750,7 @@ namespace Ohman {
         /// <summary>A global hotkey was pressed (WM_HOTKEY in the WPF window's Hook). id is the action.</summary>
         void OnHotkey(int id) {
             if (id >= 0 && id <= 2) { Flash(Engine.ModeNames[id] + " mode", ModeDetail(id), id); ApplyModeAsync(id); }
+            else if (id == (int)HotkeyAction.Unleashed) { Flash(Engine.ModeNames[Engine.Unleashed] + " mode", ModeDetail(Engine.Unleashed), Engine.Unleashed); ApplyModeAsync(Engine.Unleashed); }
             else if (id == (int)HotkeyAction.MaxFan) ToggleMaxWithFlash();
             else if (id == (int)HotkeyAction.Cycle) CycleWithFlash();
             else if (id == (int)HotkeyAction.Benchmark) ToggleBench();   // BENCH

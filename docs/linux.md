@@ -94,7 +94,7 @@ cannot corrupt each other. See [hp-wmi and the fans](#hp-wmi-is-fighting-ohman-o
 place they can disagree.
 
 The programs carry their own .NET runtime, one copy shared by the three in `/opt/ohman`; you do not need
-.NET installed. That is also why the download is about 39 MB when the Windows one is 1.6.
+.NET installed. That is also why the download is about 39 MB when the Windows one is 1.7.
 
 ## Secure Boot
 
@@ -176,6 +176,7 @@ the tray menu, the on-screen flash, start at login, and the same window, page fo
 - **The tray icon needs a desktop that shows tray icons.** KDE, Cinnamon, XFCE and most others do. GNOME
   needs the AppIndicator extension; without it there is no icon, and starting Ohman again brings the window
   back.
+- **No overlay of its own.** MangoHud already is one, and a good one.
 - **The benchmark measures through [MangoHud](https://github.com/flightlessmango/MangoHud)** instead of
   PresentMon. The game has to be started with MangoHud and its control socket; the Benchmark page gives the
   launch option to copy when it finds no such game. See [benchmark.md](benchmark.md).

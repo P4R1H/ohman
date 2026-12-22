@@ -110,7 +110,7 @@ namespace Ohman {
             sb.AppendLine("Board " + e.Board + ", " + (e.Supported ? (e.Generic ? "driven from the firmware's own answers" : "verified profile") : "fan and performance controls unavailable") + (e.Desktop ? " (desktop)" : ""));
             if (e.P != null && e.Supported)
                 sb.AppendLine("Mode bytes: eco 0x" + e.P.ModeEco.ToString("X2") + " balanced 0x" + e.P.ModeBalanced.ToString("X2")
-                    + " performance 0x" + e.P.ModePerformance.ToString("X2") + " (v" + e.P.ThermalPolicy + ")"
+                    + " performance 0x" + e.P.ModePerformance.ToString("X2") + (e.HasUnleashed ? " unleashed 0x" + e.P.ModeUnleashed.ToString("X2") : "") + " (v" + e.P.ThermalPolicy + ")"
                     + (e.P.ModeEco == e.P.ModeBalanced ? "  [eco and balanced are the same byte on this firmware]" : ""));
             sb.AppendLine("Fans: " + (e.FanCount > 0 ? "" + e.FanCount : "not reported") + "   Lighting: " + (e.Light == null ? (e.LightHidden != null ? "hidden in Settings" : "none detected") : e.Light.Describe));
             sb.AppendLine("Power gain: " + (e.Supported && e.P != null && e.P.HasPowerGain ? "yes" : "no") + "   GPU power: " + (e.Supported && e.P != null && e.P.HasGpuPower ? "yes" : "no"));
@@ -280,7 +280,7 @@ namespace Ohman {
             sb.AppendLine("  bios ok:  " + e.BiosOk + (e.LastError.Length > 0 ? "   last error: " + Scrub(e.LastError) : ""));
             if (e.P != null && e.Supported)
                 sb.AppendLine("  modes:    eco 0x" + e.P.ModeEco.ToString("X2") + " balanced 0x" + e.P.ModeBalanced.ToString("X2")
-                    + " performance 0x" + e.P.ModePerformance.ToString("X2") + " cool 0x" + e.P.ModeCool.ToString("X2")
+                    + " performance 0x" + e.P.ModePerformance.ToString("X2") + (e.HasUnleashed ? " unleashed 0x" + e.P.ModeUnleashed.ToString("X2") : "") + " cool 0x" + e.P.ModeCool.ToString("X2")
                     + "   (v" + e.P.ThermalPolicy + ")"
                     + (e.P.ModeEco == e.P.ModeBalanced ? "   <- eco and balanced are the same byte on this firmware" : ""));
             sb.AppendLine("  lighting: " + (e.Light == null ? (e.LightHidden != null ? "hidden in Settings by the owner (" + e.LightHidden + ")" : "none detected") : e.Light.Describe + (e.Light.Inert ? "  (firmware answers but drives nothing; per-key board)" : "")));

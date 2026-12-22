@@ -25,6 +25,7 @@ namespace Ohman {
 
     public static partial class Update {
         public const string Repo = "P4R1H/Ohman";
+        public const string RepoUrl = "https://github.com/" + Repo;
         public static string ReleasesUrl { get { return "https://github.com/" + Repo + "/releases/latest"; } }
         // ---------- asking ----------
         /// <summary>The newest release, or null when the check failed.</summary>

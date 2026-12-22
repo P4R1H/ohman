@@ -68,10 +68,10 @@ namespace Ohman {
     }
 
     public sealed class Settings {
-        public int ModeIndex = 1;                   // 0 Eco, 1 Balanced, 2 Performance
-        // one profile per mode; Performance defaults to OGH's +15 W gain, the others to +0
-        public readonly ModeProfile[] Modes = { new ModeProfile(), new ModeProfile(), new ModeProfile { TdpOffset = 15 } };
-        public ModeProfile Cur { get { return Modes[Math.Max(0, Math.Min(2, ModeIndex))]; } }
+        public int ModeIndex = 1;                   // 0 Eco, 1 Balanced, 2 Performance, 3 Unleashed (where the board has it)
+        // one profile per mode; Performance defaults to OGH's +15 W gain, Unleashed to all of it (Init brings it down to the board's own), the others to +0
+        public readonly ModeProfile[] Modes = { new ModeProfile(), new ModeProfile(), new ModeProfile { TdpOffset = 15 }, new ModeProfile { TdpOffset = 30 } };
+        public ModeProfile Cur { get { return Modes[Math.Max(0, Math.Min(Modes.Length - 1, ModeIndex))]; } }
         public FanMode Fan { get { return Cur.Fan; } set { Cur.Fan = value; } }
         public int Fan1 { get { return Cur.Fan1; } set { Cur.Fan1 = value; } }
         public int Fan2 { get { return Cur.Fan2; } set { Cur.Fan2 = value; } }
@@ -112,6 +112,7 @@ namespace Ohman {
         public bool TookWinLighting = false;        // we switched Windows Dynamic Lighting off and owe it back
         public bool PerKeyReset = false;            // the one-time clear of the all-white per-key array
         public bool McuLightChosen = false;         // a Primax per-key keyboard is left alone until its owner picks a mode
+        public bool StoredChosen = false;           // a keyboard that keeps its colours in memory keeps them until its owner picks one here
         public bool McuLayoutMigrated = false;      // 1.2.3: keys first drawn in 1.2.3 took their old neighbour's colour
         public string AutostartExe = "";            // the exe the logon task was last registered for
         public int FanBeforeMax = 0;                // FanMode that Max interrupted; survives a restart
@@ -137,6 +138,7 @@ namespace Ohman {
         public int BenchWarm = 0, BenchMeasure = 1; // benchmark: warm up auto / 2:00 / skip, measure 0:30 / 1:00 / 3:00
         public int ShareLayout = 0;                 // share card: 0 Summary, 1 Graphs, 2 Square
         public bool BenchPill = true;               // the small overlay over the game during a run
+        public OverlayLook Overlay = new OverlayLook();   // the in-game overlay; replaced whole, never edited in place
         public readonly Dictionary<string, string> GameSettings = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);   // per game (exe name, lower case): the settings line the owner typed
 
         static readonly string File_ = AppPaths.StateFile;
@@ -179,13 +181,14 @@ namespace Ohman {
         public void Apply(string k, string v) {
             var s = this;
             try {
-                // per-mode keys: M0.Fan=… M1.TdpOffset=… (M0 Eco, M1 Balanced, M2 Performance)
-                if (k.Length > 3 && k[0] == 'M' && char.IsDigit(k[1]) && k[2] == '.') { int mi = k[1] - '0'; if (mi >= 0 && mi < 3) Modes[mi].Apply(k.Substring(3), v); return; }
+                // per-mode keys: M0.Fan=… M1.TdpOffset=… (M0 Eco, M1 Balanced, M2 Performance, M3 Unleashed)
+                if (k.Length > 3 && k[0] == 'M' && char.IsDigit(k[1]) && k[2] == '.') { int mi = k[1] - '0'; if (mi >= 0 && mi < Modes.Length) Modes[mi].Apply(k.Substring(3), v); return; }
                 if (k.StartsWith("Game.", StringComparison.Ordinal)) {
                     string g = k.Substring(5).Trim().ToLowerInvariant();
                     if (g.Length > 0 && v.Trim().Length > 0) s.GameSettings[g] = v.Trim().Length > 80 ? v.Trim().Substring(0, 80) : v.Trim();
                     return;
                 }
+                if (k.StartsWith(OverlayLook.Prefix, StringComparison.Ordinal)) { s.Overlay.Apply(k.Substring(OverlayLook.Prefix.Length), v); return; }
                 if (k.StartsWith("Hotkey.", StringComparison.Ordinal)) {
                     int hi = Array.IndexOf(HotkeyTable.Keys, k.Substring(7));
                     if (hi >= 0) s.HotkeyText[hi] = v.Trim();
@@ -198,7 +201,7 @@ namespace Ohman {
                     bool b;
                     switch (k) {
                         case "Ver": if (TryInt(v, out n)) s.Ver = n; break;
-                        case "ModeIndex": if (TryInt(v, out n)) s.ModeIndex = Math.Max(0, Math.Min(2, n)); break;
+                        case "ModeIndex": if (TryInt(v, out n)) s.ModeIndex = Math.Max(0, Math.Min(Modes.Length - 1, n)); break;
                         case "EcoCool": if (bool.TryParse(v, out b)) s.EcoCool = b; break;
                         case "Key": if (TryInt(v, out n)) s.Key = (KeyAction)Math.Max(0, Math.Min(4, n)); break;
                         case "KeyId": if (TryInt(v, out n)) s.KeyId = (uint)n; break;
@@ -217,6 +220,7 @@ namespace Ohman {
                         case "TookWinLighting": if (bool.TryParse(v, out b)) s.TookWinLighting = b; break;
                         case "PerKeyReset": if (bool.TryParse(v, out b)) s.PerKeyReset = b; break;
                         case "McuLightChosen": if (bool.TryParse(v, out b)) s.McuLightChosen = b; break;
+                        case "StoredChosen": if (bool.TryParse(v, out b)) s.StoredChosen = b; break;
                         case "McuLayoutMigrated": if (bool.TryParse(v, out b)) s.McuLayoutMigrated = b; break;
                         case "AutostartExe": s.AutostartExe = v.Length > 400 ? "" : v; break;
                         case "FanBeforeMax": if (TryInt(v, out n)) s.FanBeforeMax = Math.Max(0, Math.Min(3, n)); break;
@@ -299,8 +303,8 @@ namespace Ohman {
                 sb.AppendLine("Ver=" + FileVer);
                 sb.AppendLine("ModeIndex=" + (SavedModeOverride >= 0 ? SavedModeOverride : ModeIndex));
                 sb.AppendLine("EcoCool=" + EcoCool);
-                sb.AppendLine("# per-mode profiles: M0 = Eco, M1 = Balanced, M2 = Performance");
-                for (int i = 0; i < 3; i++) Modes[i].Write(sb, "M" + i + ".");
+                sb.AppendLine("# per-mode profiles: M0 = Eco, M1 = Balanced, M2 = Performance, M3 = Unleashed");
+                for (int i = 0; i < Modes.Length; i++) Modes[i].Write(sb, "M" + i + ".");
                 sb.AppendLine("Key=" + (int)Key);
                 sb.AppendLine("KeyId=" + KeyId);
                 sb.AppendLine("KeyData=" + KeyData);
@@ -345,6 +349,7 @@ namespace Ohman {
                 sb.AppendLine("TookWinLighting=" + TookWinLighting);
                 sb.AppendLine("PerKeyReset=" + PerKeyReset);
                 sb.AppendLine("McuLightChosen=" + McuLightChosen);
+                sb.AppendLine("StoredChosen=" + StoredChosen);
                 if (McuLayoutMigrated) sb.AppendLine("McuLayoutMigrated=True");
                 if (AutostartExe.Length > 0) sb.AppendLine("AutostartExe=" + AutostartExe);
                 sb.AppendLine("FanBeforeMax=" + FanBeforeMax);
@@ -356,6 +361,7 @@ namespace Ohman {
                 sb.AppendLine("BenchMeasure=" + BenchMeasure);
                 sb.AppendLine("ShareLayout=" + ShareLayout);
                 sb.AppendLine("BenchPill=" + BenchPill);
+                Overlay.Write(sb);
                 var games = new List<string>(GameSettings.Keys);
                 games.Sort(StringComparer.Ordinal);
                 foreach (string g in games) if (g.IndexOf('=') < 0) sb.AppendLine("Game." + g + "=" + GameSettings[g].Replace('\r', ' ').Replace('\n', ' '));   // a key with '=' would read back as another
@@ -394,8 +400,13 @@ namespace Ohman {
         public event Action<uint, uint> AnyKeyEvent;      // every hpqBEvnt
         public event Action<Rgb[]> FrameChanged;           // an effect frame was written to the keyboard (worker thread)
 
-        public static readonly string[] ModeNames = { "Eco", "Balanced", "Performance" };
-        public byte[] ModeBytes { get { return new byte[] { S.EcoCool ? P.ModeCool : P.ModeEco, P.ModeBalanced, P.ModePerformance }; } }
+        public static readonly string[] ModeNames = { "Eco", "Balanced", "Performance", "Unleashed" };
+        public const int Unleashed = 3;
+        public bool HasUnleashed { get { return P.ModeUnleashed != 0; } }
+        public int ModeCount { get { return HasUnleashed ? 4 : 3; } }
+        /// <summary>Unleashed draws more than some chargers give and takes the rest from the battery, so it is a mode for
+        /// the charger: on battery the laptop runs it as Performance.</summary>
+        public byte[] ModeBytes { get { return new byte[] { S.EcoCool ? P.ModeCool : P.ModeEco, P.ModeBalanced, P.ModePerformance, HasUnleashed && !OnBattery ? P.ModeUnleashed : P.ModePerformance }; } }
         public bool OnBattery;                              // mirrored into the SetMode payload like OGH does (BiosAutoFanControlInDc)
         public volatile bool ScreenOff;                     // the console display is off (screen timeout, lid shut with no other screen, modern standby)
 
@@ -478,12 +489,19 @@ namespace Ohman {
             if (which == 'f') FanTick(); else if (which == 'g') GuardTick(); else if (which == 'h') Heartbeat();
         }
 
-        public int ModeIndex { get { return Math.Max(0, Math.Min(2, S.ModeIndex)); } }
+        public int ModeIndex { get { return Math.Max(0, Math.Min(ModeCount - 1, S.ModeIndex)); } }
         public byte ModeByte { get { return ModeBytes[ModeIndex]; } }
         public string ModeName { get { return ModeNames[ModeIndex]; } }
         public int BaseTdp { get { return Info.Valid && Info.DefaultConcurrentTdp > 0 ? Info.DefaultConcurrentTdp : P.TdpBase; } }
         public int MaxOffset { get { return P.TdpGainMax; } }
-        public int CurrentTdp { get { return BaseTdp + Math.Max(0, Math.Min(MaxOffset, S.TdpOffset)); } }   // clamped here too: the file is hand-editable
+        /// <summary>Whether this mode has a power gain to set. The slider follows it.</summary>
+        public bool HasPowerGain { get { return P.HasPowerGain && !PowerRefused && (!P.GainOnlyUnleashed || ModeIndex == Unleashed); } }
+        public volatile int BatteryPercent = -1;            // from the sensors, -1 unknown
+        const int UnleashedMinBattery = 40;                 // UnleashedModeMinimumBatteryValue in OGH's log on 8D88 and 8D26
+        /// <summary>Unleashed's extra budget is not sent on battery, nor with the charger in and the battery under OGH's
+        /// own minimum: past what the charger gives it comes out of the battery, and a long game would empty it.</summary>
+        public bool GainHeld { get { return ModeIndex == Unleashed && (OnBattery || (BatteryPercent >= 0 && BatteryPercent < UnleashedMinBattery)); } }
+        public int CurrentTdp { get { return BaseTdp + (!HasPowerGain || GainHeld ? 0 : Math.Max(0, Math.Min(MaxOffset, S.TdpOffset))); } }   // clamped here too: the file is hand-editable
         public uint KeyId { get { return S.KeyId != 0 ? S.KeyId : P.KeyEventId; } }       // learned value wins, else the profile's
         public uint KeyData { get { return S.KeyId != 0 ? S.KeyData : P.KeyEventData; } }
         public GpuLevel EffectiveGpu { get { return S.GpuAuto ? GpuForMode(ModeIndex) : S.Gpu; } }
@@ -600,7 +618,7 @@ namespace Ohman {
                         P = g;
                         Supported = true;
                         Generic = true;
-                        Log.Write("generic profile: " + g.Notes + " · modes " + g.ModeEco.ToString("X2") + "/" + g.ModeBalanced.ToString("X2") + "/" + g.ModePerformance.ToString("X2") + " · powerGain=" + g.HasPowerGain + " (base " + g.TdpBase + " W) · gpuPower=" + g.HasGpuPower + " · fan ceiling " + g.Curve.Ceiling);
+                        Log.Write("generic profile: " + g.Notes + " · modes " + g.ModeEco.ToString("X2") + "/" + g.ModeBalanced.ToString("X2") + "/" + g.ModePerformance.ToString("X2") + (g.ModeUnleashed != 0 ? "/" + g.ModeUnleashed.ToString("X2") : "") + " · powerGain=" + g.HasPowerGain + " (base " + g.TdpBase + " W) · gpuPower=" + g.HasGpuPower + " · fan ceiling " + g.Curve.Ceiling);
                     } else Log.Write("generic profile not possible (" + (Desktop ? "desktop" : Info != null && Info.Valid ? "thermal policy v" + Info.ThermalPolicy : "thermal policy unknown") + "); read-only");
                 }
                 ApplyMeasuredCeiling();
@@ -621,6 +639,12 @@ namespace Ohman {
             // Everything above only looked. Everything below changes the machine, and the support report wants the
             // first half without the second: it must describe this laptop, not reconfigure it.
             if (!apply) { InitLight(false); Log.Write("probe only: nothing was applied"); return; }
+            // A settings file from a laptop with Unleashed, on one without it: Performance is the nearest thing here. Only
+            // once the board is known: a start the firmware did not answer knows no fourth mode, and must not forget the choice.
+            if (Supported) {
+                if (S.ModeIndex >= ModeCount) S.ModeIndex = ModeCount - 1;
+                S.Modes[Unleashed].TdpOffset = Math.Min(MaxOffset, S.Modes[Unleashed].TdpOffset);
+            }
             // take the key over only where we can also take over the fans; on an unknown board OGH stays in charge
             if (S.SuppressOgh && !Hw.IsDemo && Supported) { KillOgh(); new Thread(delegate() { SetOghTasks(true); }) { IsBackground = true }.Start(); }
             if (S.EcoOnBattery && OnBattery && ModeIndex != 0) { ecoForcedByBattery = true; modeBeforeBattery = ModeIndex; S.SavedModeOverride = modeBeforeBattery; S.ModeIndex = 0; Log.Write("on battery at start: Eco (user mode " + ModeNames[modeBeforeBattery] + " kept)"); }
@@ -842,7 +866,9 @@ namespace Ohman {
                 // not: quitting with max fan on left 0x62 at 0x06 and both fans stopped at 101 C, and OMEN Gaming
                 // Hub could not start them either. The level above stays for firmware that ignores the byte. The
                 // next start clears it again in ApplyAll before the first level is written.
-                byte m = exitMode >= 0 ? (byte)exitMode : ModeByte;
+                // Unleashed is not left running with nobody watching it.
+                byte m = exitMode >= 0 ? (byte)exitMode : ModeIndex == Unleashed ? P.ModePerformance : ModeByte;
+                if (ModeIndex == Unleashed && P.HasPowerGain && !PowerRefused) lock (applySync) Try(delegate { Hw.SetConcurrentTdp(BaseTdp); }, "Power on exit", false);
                 bool handed;
                 lock (applySync) handed = Try(delegate { Hw.SetMode(m, true); }, "Fans to the firmware on exit");
                 if (handed) Log.Write("fans handed to the firmware's own curve (mode 0x" + m.ToString("X2") + ", fan control by BIOS)");
@@ -1743,9 +1769,13 @@ namespace Ohman {
         // refusals in a row are an answer: stop sending it, hide the row, say so once. A new start asks again.
         int powerFailures;
         public bool PowerRefused;
+        bool gainWasHeld;
         void ApplyPowerCore() {
+            // The charger, or the battery passing the minimum: the window shows whether the extra budget is in use.
+            bool held = GainHeld;
+            if (held != gainWasHeld) { gainWasHeld = held; Changed(); }
             if (P.HasPowerGain && !PowerRefused && !ReadOnly) {
-                if (Try(delegate { Hw.SetConcurrentTdp(CurrentTdp); }, "Set power", powerFailures == 0)) powerFailures = 0;
+                if (Try(delegate { Hw.SetConcurrentTdp(CurrentTdp); }, "Set power", powerFailures == 0 && HasPowerGain)) powerFailures = 0;
                 else if (++powerFailures >= 3) {
                     PowerRefused = true;
                     Log.Write("power gain: 0x29 refused " + powerFailures + " times running (" + LastError + ")" + (GpuMode == 3 ? " in iGPU-only mode" : "") + "; not sent again this session");
@@ -1760,7 +1790,7 @@ namespace Ohman {
         /// with the heartbeat, as OGH re-applies it: a limit some other HP component left behind does not survive.</summary>
         void ApplyCpuLimits() {
             if (P.CpuPl1 == null || P.CpuPl1.Length < 3 || ReadOnly || cpuLimitFailures >= 3) return;
-            int pl1 = P.CpuPl1[ModeIndex], pl2 = P.CpuPl2 > 0 ? Math.Max(pl1, P.CpuPl2) : pl1;
+            int pl1 = P.CpuPl1[Math.Min(ModeIndex, P.CpuPl1.Length - 1)], pl2 = P.CpuPl2 > 0 ? Math.Max(pl1, P.CpuPl2) : pl1;
             if (P.CpuLimitVia == CpuLimitRoute.Mailbox) {
                 if (Try(delegate { Hw.SetCpuPowerLimits(pl1, pl2); }, "CPU power limit", cpuLimitFailures == 0)) cpuLimitFailures = 0;
                 else if (++cpuLimitFailures >= 3) Log.Write("cpu power limit: refused three times; not sent again this session");
@@ -1815,7 +1845,7 @@ namespace Ohman {
             SetModeCore(index, announce);
         }
         void SetModeCore(int index, bool announce) {
-            index = Math.Max(0, Math.Min(2, index));
+            index = Math.Max(0, Math.Min(ModeCount - 1, index));
             S.ModeIndex = index;
             S.Save();
             NoteFanMode(S.Fan);                                      // the new mode brings its own fan setting with it
@@ -1888,6 +1918,7 @@ namespace Ohman {
         public Hotkey GetHotkey(HotkeyAction a) {
             string t = S.HotkeyText[(int)a];
             Hotkey h;
+            if (!HotkeyTable.Exists(a, HasUnleashed)) return Hotkey.None;
             if (t != null) return Hotkey.TryParse(t, out h) ? h : HotkeyTable.Defaults[(int)a];
             // A default the owner already gave to another action stays with that action: a new action's default
             // (Benchmark, in 1.3) must not take a key somebody bound by hand before it existed.
@@ -1919,6 +1950,7 @@ namespace Ohman {
         public void SetLowHzOnBattery(bool on) { S.LowHzOnBattery = on; S.Save(); Changed(); }
         public void SetTrayTemp(bool on) { S.TrayTemp = on; S.Save(); Changed(); }
         public void SetBenchPill(bool on) { S.BenchPill = on; S.Save(); Changed(); }
+        public void SetOverlay(OverlayLook look) { S.Overlay = look; S.Save(); Changed(); }
         /// <summary>Hiding takes effect now: the effect timer stops, Windows gets back a keyboard we took from it,
         /// and Light goes null so nothing reaches the keyboard again. Showing it again needs a restart, because
         /// the window builds the keyboard page once, from the keyboard it found at start.</summary>
@@ -2219,7 +2251,10 @@ namespace Ohman {
                 if (onBattery && !ecoForcedByBattery && ModeIndex != 0) { ecoForcedByBattery = true; modeBeforeBattery = ModeIndex; S.SavedModeOverride = modeBeforeBattery; Say("On battery → Eco"); SetModeCore(0, false); return; }
                 if (!onBattery && ecoForcedByBattery) { ecoForcedByBattery = false; S.SavedModeOverride = -1; SetModeCore(modeBeforeBattery, false); Say("Plugged in → " + ModeName); return; }
             }
-            if (changed) lock (applySync) Try(delegate { Hw.SetMode(ModeByte, FansByBios); }, "Set mode");   // re-send with the DC flag like OGH
+            if (changed) lock (applySync) {
+                Try(delegate { Hw.SetMode(ModeByte, FansByBios); }, "Set mode");   // re-send with the DC flag like OGH
+                if (ModeIndex == Unleashed) ApplyPowerCore();                      // its budget goes with the charger
+            }
         }
 
         // ---------- OGH suppression ----------
@@ -2352,7 +2387,7 @@ namespace Ohman {
                 // Not !ReadOnly (see TryLight), but not a desktop either: there is no built-in keyboard for 0x20009 to light,
                 // and on 89B5 (#83) 1.3.0 rewrote its backlight byte at start on a machine it showed as read-only.
                 Light = Hw.IsDemo ? (ILighting)new DemoLighting() : (BiosOk && !Desktop ? BiosLighting.Detect() : null);
-                { var bios = Light as BiosLighting; if (bios != null) { bios.Slots = Platforms.ZoneSlots(Board); if (bios.Slots != null) Log.Write("keyboard lighting: this board's colour table lists the zones in its own order (zones 0-3 are slots " + string.Join(",", Array.ConvertAll(bios.Slots, x => x.ToString())) + "); the colours above are in table order"); } }
+                { var bios = Light as BiosLighting; if (bios != null) { bios.Stored = Platforms.StoresColours(Board); bios.Slots = Platforms.ZoneSlots(Board); if (bios.Slots != null) Log.Write("keyboard lighting: this board's colour table lists the zones in its own order (zones 0-3 are slots " + string.Join(",", Array.ConvertAll(bios.Slots, x => x.ToString())) + "); the colours above are in table order"); } }
                 // A keyboard the firmware describes as white-only (BiosLighting.WhiteOnly) starts hidden, once. It
                 // goes through the owner's own switch rather than around it, so Settings > Keyboard lighting
                 // controls still brings the page back and that choice then stands.
@@ -2390,7 +2425,7 @@ namespace Ohman {
                     if (apply) WinLighting.Warm();
                 }
                 if (Light == null) return;
-                if (WhiteBacklight && apply) S.LightEffect = 0;
+                if ((WhiteBacklight || StillOnly) && apply) S.LightEffect = 0;
                 // Until its owner picks a mode, a Primax keyboard keeps showing whatever its own firmware shows: we
                 // cannot read its map back, and a saved mode from the years it was inert ("off", mostly) would
                 // otherwise blank it the first time this build starts. The colours start black, not invented.
@@ -2454,6 +2489,12 @@ namespace Ohman {
             try { var mk = Light as McuKeyboardLighting; if (mk != null) mk.Release(); } catch (Exception ex) { Log.Write("release mcu keyboard: " + ex.Message); }
         }
         public bool WhiteBacklight { get { var b = Light as BiosLighting; return b != null && b.WhiteOnly; } }
+        /// <summary>The keyboard shows only colours written to its memory, so nothing on it moves (BiosLighting.Store).</summary>
+        public bool StillOnly { get { return Light != null && Light.Kind == LightKind.Zones && Platforms.StoresColours(Board); } }
+        /// <summary>What such a keyboard shows cannot be read: after a restart its table holds HP's defaults while the keys
+        /// show what is stored (#176). So nothing goes to its memory until the owner has picked a colour here, or the first
+        /// start would replace theirs with those defaults, in Hub and on the other system too.</summary>
+        bool ColoursTheirs { get { return StillOnly && !S.StoredChosen; } }
         public bool BlackZones {
             get {
                 if (S.Light != 1 || S.LightEffect > 1 || WhiteBacklight || Light == null || Light.Inert || Light.Zones != 4 || LightColors.Length != 4) return false;
@@ -2479,6 +2520,7 @@ namespace Ohman {
             // Windows cannot drive a Primax keyboard (it has no LampArray), so "Windows" there means hands off, and
             // Dynamic Lighting is never switched either way on its behalf.
             if (mcu && (LightUntouched || S.Light == 2)) return;
+            { var b = Light as BiosLighting; if (b != null && S.Light != 1) b.ForgetStored(); }
             if (S.Light == 2) { ReleasePerKey(); WinLighting.SetControl(true); return; }      // Windows paints; we stay out of it
             // Record that we took it. Plenty of people switch Dynamic Lighting off themselves because it fights
             // vendor software, and handing it back on exit to someone who never had it on would be us turning a
@@ -2488,7 +2530,7 @@ namespace Ohman {
             if (!mcu && !Scripted && WinLighting.HasControl) { S.TookWinLighting = true; S.Save(); WinLighting.SetControl(false); }   // take the keyboard first or Windows overwrites us
             { var pk = Light as PerKeyLighting; if (pk != null) pk.Retake(); }                                 // the keyboard may have gone back to its own lighting since (#109)
             TryLight(delegate {
-                if (S.Light == 1) Light.SetColors(Scaled(LightColors));
+                if (S.Light == 1 && !ColoursTheirs) Light.SetColors(Scaled(LightColors));
                 Light.SetBacklight(S.Light == 1, FirmwareLevel());                                  // brightness is in the colours; the level byte is the Fn key's
             }, "Keyboard lighting");
             if (S.Light == 1 && S.LightEffect != 0) StartEffect();
@@ -2505,7 +2547,7 @@ namespace Ohman {
         }
         public void SetLight(int mode, int effect, bool announce) {
             S.Light = Math.Max(0, Math.Min(2, mode));
-            S.LightEffect = WhiteBacklight ? 0 : Math.Max(0, Math.Min(3, effect));
+            S.LightEffect = WhiteBacklight || StillOnly ? 0 : Math.Max(0, Math.Min(3, effect));
             if (Light is McuKeyboardLighting) S.McuLightChosen = true;
             S.Save();
             lock (applySync) ApplyLightCore();
@@ -2519,6 +2561,7 @@ namespace Ohman {
             S.LightColors = JoinColors(LightColors);
             if (S.Light != 1) S.Light = 1;
             if (Light is McuKeyboardLighting) S.McuLightChosen = true;
+            if (StillOnly) S.StoredChosen = true;
             S.Save();
             lock (applySync) ApplyLightCore();
             Changed();
@@ -2529,7 +2572,7 @@ namespace Ohman {
             S.LightLevel = Math.Max(0, Math.Min(100, level));
             S.Save();
             lock (applySync) {
-                if (S.Light == 1 && Light != null && S.LightEffect == 0 && !LightUntouched && !WhiteBacklight) {
+                if (S.Light == 1 && Light != null && S.LightEffect == 0 && !LightUntouched && !WhiteBacklight && !ColoursTheirs) {
                     { var pk = Light as PerKeyLighting; if (pk != null) pk.Retake(); }   // as in ApplyLightCore (#109)
                     TryLight(delegate { Light.SetColors(Scaled(LightColors)); }, "Keyboard brightness");
                 }
@@ -2608,7 +2651,7 @@ namespace Ohman {
             try { sb.AppendLine("gpu power: " + Hw.GetGpuPower()); } catch (Exception ex) { sb.AppendLine("gpu power: " + ex.Message); }
             sb.AppendLine("settings: mode=" + ModeName + " (BIOS 0x" + ModeByte.ToString("X2") + (OnBattery ? ", DC" : ", AC") + ") fan=" + S.Fan + " " + S.Fan1 + "/" + S.Fan2 + " tdp=" + CurrentTdp + "W gpu=" + EffectiveGpu + (S.GpuAuto ? "(auto)" : "") + " key=" + KeyId + "/" + KeyData + "→" + S.Key + " ecoCool=" + S.EcoCool);
             // Fans remembered per mode: a Max picked once in Performance comes back with Performance (#98).
-            sb.AppendLine("per mode: eco " + S.Modes[0].Fan + " · balanced " + S.Modes[1].Fan + " · performance " + S.Modes[2].Fan);
+            sb.AppendLine("per mode: eco " + S.Modes[0].Fan + " · balanced " + S.Modes[1].Fan + " · performance " + S.Modes[2].Fan + (HasUnleashed ? " · unleashed " + S.Modes[Unleashed].Fan : ""));
             // The limits the owner set, not only the profile's: three reports of the guard holding long after a game
             // (#101, #115, #127) could not say whether a lowered limit was the reason.
             // "chassis" as the Settings panel says it; the same 0x23 reading the Home page and the engage line call ambient.

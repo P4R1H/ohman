@@ -240,10 +240,11 @@ namespace Ohman {
                     if (gpuQuiet >= 3) CloseNvml();             // quiet: let it sleep, nothing of ours held open
                     if (!double.IsNaN(s.GpuTemp)) s.GpuRead = DateTime.UtcNow;
                 }
-                else lock (sync) { s.GpuTemp = last.GpuTemp; s.GpuLoad = last.GpuLoad; s.GpuWatts = last.GpuWatts; s.GpuMhz = last.GpuMhz; s.GpuLimits = last.GpuLimits; s.GpuRead = last.GpuRead; s.GpuAsleep = last.GpuAsleep; }
+                else lock (sync) { s.GpuTemp = last.GpuTemp; s.GpuLoad = last.GpuLoad; s.GpuWatts = last.GpuWatts; s.GpuMhz = last.GpuMhz; s.GpuLimits = last.GpuLimits; s.GpuMemUsed = last.GpuMemUsed; s.GpuMemTotal = last.GpuMemTotal; s.GpuRead = last.GpuRead; s.GpuAsleep = last.GpuAsleep; }
                 // carrying the last number forward is fine for a display; it is not fine for the fan curve, which would
                 // believe an idle GPU while a job heats it up between two backed-off reads
-                if (s.GpuRead != DateTime.MinValue && (DateTime.UtcNow - s.GpuRead).TotalMilliseconds > GpuStaleMs) { s.GpuTemp = double.NaN; s.GpuLoad = double.NaN; s.GpuWatts = double.NaN; s.GpuMhz = double.NaN; s.GpuLimits = ulong.MaxValue; }
+                if (s.GpuRead != DateTime.MinValue && (DateTime.UtcNow - s.GpuRead).TotalMilliseconds > GpuStaleMs) { s.GpuTemp = double.NaN; s.GpuLoad = double.NaN; s.GpuWatts = double.NaN; s.GpuMhz = double.NaN; s.GpuMemUsed = double.NaN; s.GpuLimits = ulong.MaxValue; }
+                if (Ram) ReadRam(s);
                 // Serialize publication with shutdown.  This makes the stop flag and the
                 // callback a single lifecycle decision: Dispose cannot begin shutdown
                 // between the check and invoking a subscriber.
@@ -257,6 +258,17 @@ namespace Ohman {
                 wake.WaitOne(warm > 0 ? Math.Min(1000, intervalMs) : intervalMs);
                 if (warm > 0) warm--;
             }
+        }
+
+        // ---- memory, asked for only while the overlay shows it
+        public volatile bool Ram;
+        [StructLayout(LayoutKind.Sequential)] struct MemoryStatus { public uint Length, Load; public ulong TotalPhys, AvailPhys, TotalPage, AvailPage, TotalVirtual, AvailVirtual, AvailExtended; }
+        [DllImport("kernel32.dll")] static extern bool GlobalMemoryStatusEx(ref MemoryStatus m);
+        static void ReadRam(SensorSnapshot s) {
+            var m = new MemoryStatus { Length = (uint)Marshal.SizeOf(typeof(MemoryStatus)) };
+            if (!GlobalMemoryStatusEx(ref m) || m.TotalPhys == 0) return;
+            s.RamTotal = m.TotalPhys / 1073741824.0;
+            s.RamUsed = (m.TotalPhys - m.AvailPhys) / 1073741824.0;
         }
 
         /// <summary>Three readings, middle one wins. A temperature is worth acting on only if it is still there a
@@ -382,6 +394,8 @@ namespace Ohman {
         [DllImport("nvml.dll")] static extern int nvmlDeviceGetUtilizationRates(IntPtr device, out NvmlUtil util);
         [DllImport("nvml.dll")] static extern int nvmlDeviceGetPowerUsage(IntPtr device, out uint milliwatts);
         [DllImport("nvml.dll")] static extern int nvmlDeviceGetClockInfo(IntPtr device, int type, out uint mhz);
+        [StructLayout(LayoutKind.Sequential)] struct NvmlMemory { public ulong Total, Free, Used; }
+        [DllImport("nvml.dll")] static extern int nvmlDeviceGetMemoryInfo(IntPtr device, out NvmlMemory memory);
         // What is holding the clock back. The current name exists from NVML 12.2; older drivers only have the old one.
         [DllImport("nvml.dll", EntryPoint = "nvmlDeviceGetCurrentClocksEventReasons")] static extern int nvmlClocksEventReasons(IntPtr device, out ulong reasons);
         [DllImport("nvml.dll", EntryPoint = "nvmlDeviceGetCurrentClocksThrottleReasons")] static extern int nvmlClocksThrottleReasons(IntPtr device, out ulong reasons);
@@ -433,6 +447,7 @@ namespace Ohman {
                     if (rr == 0) s.GpuLimits = why;
                 }
                 uint mhz; if (nvmlDeviceGetClockInfo(nvmlDev, 0, out mhz) == 0 && mhz >= 100) s.GpuMhz = mhz;   // 0 = graphics clock
+                NvmlMemory m; if (nvmlDeviceGetMemoryInfo(nvmlDev, out m) == 0 && m.Total > 0) { s.GpuMemUsed = m.Used / 1073741824.0; s.GpuMemTotal = m.Total / 1073741824.0; }
                 nvmlFail = 0;
                 return true;
             } catch (Exception ex) {

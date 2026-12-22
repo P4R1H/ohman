@@ -138,6 +138,7 @@ namespace Ohman {
             if (!demo && !route && File.Exists(Path.Combine(AppContext.BaseDirectory, "ohman-helper")))
                 for (int i = 0, tries = hidden ? 40 : 12; i < tries && !route; i++) { Thread.Sleep(500); route = FirmwareReachable(); }
             IHardware hw = (demo || !route) ? (IHardware)new DemoHardware() : new Bios();
+            if (!hw.IsDemo) Platforms.BoardOverride = null;                        // another board's commands are for simulated hardware only
             Log.Write("---- " + AppName + " " + Version + " start · route=" + route + " · hardware=" + (hw.IsDemo ? "demo" : "bios") + (hidden ? " · hidden" : ""));
             if (!demo && !route) {
                 Log.Write("no route to the firmware: " + NoRouteWhy());

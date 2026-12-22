@@ -168,7 +168,7 @@ namespace Ohman {
                 Check(light.IsChecked, "tray: ticked again");
             }
             // ticks are refreshed when the menu opens, whatever happened before
-            foreach (var x in G<object[]>("trayModes").Cast<NativeMenuItem>()) x.IsChecked = false;
+            foreach (var x in G<object[]>("trayModes").OfType<NativeMenuItem>()) x.IsChecked = false;
             foreach (var i in tray.Menu.GetType().GetInterfaces()) { var m = i.GetMethod("RaiseOpening"); if (m != null) m.Invoke(tray.Menu, null); }
             TraySync("tray: opening the menu");
             var show = item("Show " + Program.DisplayName);

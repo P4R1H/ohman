@@ -12,25 +12,26 @@
 
 Don't you love paying $2,500 for a laptop and still having ads pushed down your throat by mandatory software
 with no alternative? Ohman is the alternative. Modes, fan curves, power, graphics switching, keyboard
-lighting and a game benchmark in one 1.6 MB executable, replacing OMEN Gaming Hub and OMEN Light Studio and speaking the same
+lighting, a game benchmark and an in-game overlay in one 1.7 MB executable, replacing OMEN Gaming Hub and OMEN Light Studio and speaking the same
 firmware interface, without any ads, services, or accounts. For Windows and [Linux](#linux).
 
 ## Features
 
 | | |
 |---|---|
-| **Modes** | Eco · Balanced · Performance, one click, the OMEN key, or a hotkey. Each mode remembers its own fans, power gain and GPU choice, and the whole window takes that mode's colour. |
+| **Modes** | Eco · Balanced · Performance, one click, the OMEN key, or a hotkey. Each mode remembers its own fans, power gain and GPU choice, and the whole window takes that mode's colour. **Unleashed** joins them on the laptops where OGH has it and an owner's log shows how it is set. |
 | **Fans** | Auto (this model's own curve), Max, Manual per fan, or your own curve: seven points you drag, a floor, a ramp delay, and a separate GPU curve if you unlink it. The live reading rides the curve. |
 | **Max fan** | Full speed with a way back: it returns to Auto once the chips are below 60° for two minutes, or after 15, 30 or 60 minutes. |
-| **Power gain** | OGH's "Smart Performance Gain": +0 to +15 W on the CPU+GPU budget NVIDIA Dynamic Boost draws from. |
+| **Power gain** | OGH's "Smart Performance Gain": +0 to +15 W on the CPU+GPU budget NVIDIA Dynamic Boost draws from, and more on the boards that allow it. |
 | **GPU power** | Base · Boost · Max, or follow the mode. |
 | **Graphics** | Hybrid, Optimus, Discrete (the MUX) or iGPU only, whichever the firmware offers, with the restart it needs. |
 | **Lighting** | The keyboard drawn as it actually lights. Select a key, a row, a zone or the whole board, then pick a hue and a shade; or Breathe, Cycle, Wave, or hand it to Windows Dynamic Lighting. One zone, four zones or per key, whichever your keyboard has. |
 | **Display** | Refresh rate, and the lowest rate on battery if you want it. |
 | **Benchmark** | Ctrl+Alt+R in a game: it warms up, then measures average FPS, 1% and 0.1% lows and stutter, with temperatures, power and fans beside them. Every run is kept and makes a card to share. [How it's measured](docs/benchmark.md). |
+| **Overlay** | Ctrl+Alt+O. FPS, 1% low, frame times, temperatures, watts and fans over your game, as a line or a card. Nothing is put inside the game. For borderless and windowed games, on Windows. |
 | **Live** | CPU and GPU temperature, CPU package watts, fan speeds, load, clocks, chassis sensor, battery. CPU temperature on the tray icon. |
 | **Tray** | Modes, fan mode, the backlight, refresh rate and graphics, without opening the window. |
-| **OMEN key** | Opens the panel, cycles modes, toggles max fan, or runs a command of your choice. OGH's key handler is stopped, reversibly. Shift+F11 cycles modes; Ctrl+Alt+E/B/P/M/O for the rest. |
+| **OMEN key** | Opens the panel, cycles modes, toggles max fan, or runs a command of your choice. OGH's key handler is stopped, reversibly. Shift+F11 cycles modes; Ctrl+Alt+E/B/P for the modes, M for max fan, O for the overlay, R for a benchmark. |
 | **Safety** | A thermal guard forces max fan when the CPU stays at its limit for a minute while the fans are quiet, or when the fans stall. It can be switched off, with a warning. Levels between 1 and 1800 rpm are refused, because no fan holds them; 0 is allowed, and stops them. |
 | **Updates** | A newer build is fetched in the background and waits. Restart into it when it suits you, from Settings or the rail. Nothing is installed behind your back. |
 | **Driver** | Optional. One click in Settings installs [PawnIO](https://pawnio.eu), the signed driver FanControl and LibreHardwareMonitor use. With it Ohman reads the CPU's own die temperature, power limits and throttle reasons, and on boards whose firmware refuses fan levels it sets them through the embedded controller instead. Without it, Ohman is exactly what it was. |
@@ -151,6 +152,7 @@ src\Cpu.cs        the CPU's registers through it: die temperature, power limits,
 src\Engine.cs     settings, apply logic, keep-alive, thermal guard, OMEN key, OGH takeover
 src\Sensors.cs    perf counters + nvidia-smi
 src\Curve.cs      the fan-curve graph
+src\Overlay.cs    the overlay's settings and frame arithmetic; OverlayUi.cs draws it, win\Frames.cs counts the frames
 src\Keyboard.cs   the keyboard drawing
 src\Ui.xaml, .cs  window, pages, tray, hotkeys, on-screen flash
 src\Program.cs    entry point
@@ -162,7 +164,6 @@ Pushing a `v*` tag builds on a Windows runner and attaches the binaries to a rel
 ## Later
 
 - **Inbuilt stress test**
-- **FPS overlay**
 
 Ideas and issues are welcome.
 

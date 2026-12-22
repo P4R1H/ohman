@@ -29,25 +29,27 @@ namespace Ohman {
 
 
     public sealed class MainWindow : Window {
-        enum Page { Home = 0, Fans = 1, Keyboard = 2, Settings = 3, Bench = 4 }
+        enum Page { Home = 0, Fans = 1, Keyboard = 2, Settings = 3, Bench = 4, Overlay = 5 }
         const double RailW = 62, PageW = 398, KbdPageW = 638, SettingsH = 640;
 
         Osd osd;
         public void Flash(string title, string detail, int modeIndex) {
             if (osd == null) osd = new Osd();
-            string[] paths = { LEAF, SCALE, BOLT };
+            string[] paths = { LEAF, SCALE, BOLT, FLAME };
             osd.Flash(title, detail, modeIndex >= 0 ? Ui.ModeColor(modeIndex) : Ui.Accent.Color, modeIndex >= 0 ? paths[modeIndex] : FAN);
         }
         const string FAN = "M12 12 C9.6 8.4 8.4 5 10.3 2 C14.6 2.4 15.9 6.6 12 9 M12 12 C15.3 13.2 17.6 16.2 16.6 19.6 C12.5 20.6 9.4 17.6 12 15 M12 12 C11.1 15.4 8 17.8 4.6 16.4 C4 12.2 7.2 9.8 12 9";
         const string LEAF = "M4 20 C4 11 10 4 20 4 C20 13 14 20 4 20 Z M4 20 L13 11";
         const string SCALE = "M12 3 L12 21 M8 21 L16 21 M4 7 L20 7 M4 7 L1.5 13 A2.5 2 0 0 0 6.5 13 Z M20 7 L17.5 13 A2.5 2 0 0 0 22.5 13 Z";
         const string BOLT = "M13 2 L4 14 L11 14 L10 22 L20 9 L13 9 Z";
+        const string FLAME = "M12 21 C8 21 5.5 18.2 5.5 14.6 C5.5 10.6 9.4 8.8 9.8 3 C13.4 4.8 14.6 7.6 14.4 10.2 C15.3 9.7 15.9 8.9 16.1 7.8 C17.8 9.6 18.5 12 18.5 14.4 C18.5 18.2 16 21 12 21 Z";
         const string ICO_HOME_RING = "M12 3.5 A8.5 8.5 0 1 0 12 20.5 A8.5 8.5 0 1 0 12 3.5 Z";
         const string ICO_HOME_DOT = "M12 8.6 A3.4 3.4 0 1 0 12 15.4 A3.4 3.4 0 1 0 12 8.6 Z";
         const string ICO_UPDATE = "M12 4 V14.2 M7.6 10.2 L12 14.8 L16.4 10.2 M4.6 19 H19.4";
-        const string ICO_FANS = "M3 8.5 C5.5 5.5 8.5 11.5 12 8.5 C15.5 5.5 18.5 11.5 21 8.5 M3 15.5 C5.5 12.5 8.5 18.5 12 15.5 C15.5 12.5 18.5 18.5 21 15.5";
+        const string ICO_FANS = "M12 12 L12 7.2 A4.4 4.4 0 0 1 16.4 2.9 C18.6 6.4 16.4 10.4 12 12 M12 12 L16.8 12 A4.4 4.4 0 0 1 21.1 16.4 C17.6 18.6 13.6 16.4 12 12 M12 12 L12 16.8 A4.4 4.4 0 0 1 7.6 21.1 C5.4 17.6 7.6 13.6 12 12 M12 12 L7.2 12 A4.4 4.4 0 0 1 2.9 7.6 C6.4 5.4 10.4 7.6 12 12";
         const string ICO_BENCH = "M4.2 17.5 A8.5 8.5 0 1 1 19.8 17.5 M12 13.5 L16.2 9.3", ICO_BENCH_DOT = "M12 12 A1.5 1.5 0 1 0 12 15 A1.5 1.5 0 1 0 12 12 Z";
-        const string ICO_KBD = "M2.5 7.5 A2 2 0 0 1 4.5 5.5 H19.5 A2 2 0 0 1 21.5 7.5 V16.5 A2 2 0 0 1 19.5 18.5 H4.5 A2 2 0 0 1 2.5 16.5 Z M6 9.5 H6.4 M9.8 9.5 H10.2 M13.6 9.5 H14 M17.4 9.5 H17.8 M6 12.5 H6.4 M9.8 12.5 H10.2 M13.6 12.5 H14 M17.4 12.5 H17.8 M7.5 15.5 H16.5";
+        const string ICO_OVERLAY = "M12 3.6 L20.8 8.7 L12 13.8 L3.2 8.7 Z M3.2 14.4 L12 19.5 L20.8 14.4";
+        const string ICO_KBD = "M2.5 8 A2.5 2.5 0 0 1 5 5.5 H19 A2.5 2.5 0 0 1 21.5 8 V16 A2.5 2.5 0 0 1 19 18.5 H5 A2.5 2.5 0 0 1 2.5 16 Z M6.8 9.9 H6.81 M10.3 9.9 H10.31 M13.7 9.9 H13.71 M17.2 9.9 H17.21 M6.8 14.1 H6.81 M10.3 14.1 H13.7 M17.2 14.1 H17.21";
 
         readonly Engine E;
         readonly Sensors sensors;
@@ -56,14 +58,19 @@ namespace Ohman {
         FrameworkElement root;
         Grid pageHost;
         ScrollViewer scroll;
-        readonly FrameworkElement[] pages = new FrameworkElement[5];
+        readonly FrameworkElement[] pages = new FrameworkElement[6];
         Page cur = Page.Home;
         bool pageShown;
-        readonly NavBtn[] nav = new NavBtn[5];
+        readonly NavBtn[] nav = new NavBtn[6];
         // benchmark
         Bench bench;
         BenchPage benchPage;
         BenchPill pill;
+        // in-game overlay
+        OverlayHost overlay;
+        OverlayPage overlayPage;
+        DispatcherTimer overlaySave;
+        SensorSnapshot lastSensors = new SensorSnapshot();
         Border railPill;
         TranslateTransform railPillT;
         Canvas railCanvas;
@@ -109,6 +116,7 @@ namespace Ohman {
         bool hexTyping;
         // settings
         Seg keySeg, gfxSeg, hzSeg, gpuSeg, pollSeg;
+        FrameworkElement btnStar;
         TextBlock txtMachine, txtKeyInfo, txtGfxSub, txtGpuSub, txtDiag, txtUpdate, txtUpdateTitle, btnLearn, btnUpdate, btnDiag, btnLog, btnExit;
         // driver
         TextBlock txtDriverTitle, txtDriverSub, btnDriver, txtDriverNudge, txtDriverNudgeSub, btnDriverNudge;
@@ -157,9 +165,9 @@ namespace Ohman {
         TextBlock txtToast;
         readonly List<WF.ToolStripMenuItem> trayHz = new List<WF.ToolStripMenuItem>();
         WF.NotifyIcon tray;
-        readonly WF.ToolStripMenuItem[] trayModes = new WF.ToolStripMenuItem[3];
-        readonly SD.Icon[] icons = new SD.Icon[3];
-        readonly BitmapSource[] appIcons = new BitmapSource[3];
+        readonly WF.ToolStripMenuItem[] trayModes = new WF.ToolStripMenuItem[4];
+        readonly SD.Icon[] icons = new SD.Icon[4];
+        readonly BitmapSource[] appIcons = new BitmapSource[4];
         bool syncing, exiting, reading, autostart;
         int shownMode = -1, lastBiosTemp = -1;
         int[] lastFans;
@@ -172,10 +180,13 @@ namespace Ohman {
         bool hotkeysRegistered;
         bool onBattery;                                    // last known power source; PollRate uses it
 
+        /// <summary>The modes this laptop has: three, and Unleashed on the few boards it is proven on.</summary>
+        string[] ModeNames { get { var r = new string[E.ModeCount]; Array.Copy(Engine.ModeNames, r, r.Length); return r; } }
         static readonly string[] ModeSubs = {
             "Windows efficiency mode · GPU base power",
             "Default thermal policy · GPU boost",
-            "Performance thermal policy · GPU max"
+            "Performance thermal policy · GPU max",
+            "Unleashed thermal policy · GPU max · on the charger"
         };
 
         const int WM_HOTKEY = 0x0312;
@@ -243,12 +254,12 @@ namespace Ohman {
             BuildKeyboard();
             BuildSettings();
             BuildBench();
+            BuildOverlay();
             BuildIcons();
             BuildTray();
             Wire();
             Position();
             GuardText();
-            if (!E.P.HasPowerGain) powerRow.Visibility = Visibility.Collapsed;
             SetAccent(E.ModeIndex, false);
             Navigate(Page.Home, false);
             root.Measure(new Size(Width, double.PositiveInfinity));
@@ -294,6 +305,7 @@ namespace Ohman {
             // may never be shown at all, and without a handle there is nowhere to register a hotkey or to hook
             // WM_HOTKEY: every hotkey was silently dead after a reboot.
             new WindowInteropHelper(this).EnsureHandle();
+            UseOverlay(E.S.Overlay);                             // from here on it may come up by itself, window or no window
         }
 
         // ---------- construction ----------
@@ -452,6 +464,7 @@ namespace Ohman {
             btnReset = F<TextBlock>("BtnReset");
             btnLog = F<TextBlock>("BtnLog");
             btnExit = F<TextBlock>("BtnExit");
+            btnStar = F<FrameworkElement>("BtnStar");
             txtDiag = F<TextBlock>("TxtDiag");
             txtDriverTitle = F<TextBlock>("TxtDriverTitle");
             txtDriverSub = F<TextBlock>("TxtDriverSub");
@@ -506,11 +519,13 @@ namespace Ohman {
             nav[2] = new NavBtn(2, "Keyboard", new[] { ICO_KBD }, new string[0]);
             nav[3] = new NavBtn(3, "Settings", new string[0], new[] { GearPath(12, 12, 10, 7.6, 8, 3.4) });
             nav[4] = new NavBtn(4, "Benchmark", new[] { ICO_BENCH }, new[] { ICO_BENCH_DOT });
+            nav[5] = new NavBtn(5, "Overlay", new[] { ICO_OVERLAY }, new string[0]);
             for (int i = 0; i < nav.Length; i++) { nav[i].HorizontalAlignment = HorizontalAlignment.Center; nav[i].Clicked += delegate(int idx) { Navigate((Page)idx, true); }; }
             host.Children.Add(nav[0]);
             host.Children.Add(nav[1]);
             host.Children.Add(nav[2]);
             host.Children.Add(nav[4]);
+            host.Children.Add(nav[5]);
             // Above Settings, and only while there is something to install. It is a signpost rather than a page:
             // it goes where the update lives instead of doing anything itself, so nothing is one stray click from
             // restarting the app. It stays out of nav[] deliberately -- the rail pill tracks the current page, and
@@ -556,7 +571,7 @@ namespace Ohman {
         }
 
         void BuildHome() {
-            modeSeg = new Seg(Engine.ModeNames, ModeSubs, null, Seg.Kind.Page);
+            modeSeg = new Seg(ModeNames, ModeSubs, null, Seg.Kind.Page);
             F<Border>("ModeHost").Child = modeSeg;
             modeSeg.Picked += ApplyModeAsync;
             fanLinks = new LinkSeg(new[] { "Auto", "Max", "Manual" }, 18, 13, 3, new[] { "This model's own curve", "Both fans at full speed", "Your own levels or curve, on the Fans page" });
@@ -787,6 +802,7 @@ namespace Ohman {
             // One button instead of "download the zip, find tools\, run it as administrator". Ohman is already
             // elevated, so it can ask the firmware the same questions directly, and the answer goes straight to
             // the clipboard because the next thing anyone does with it is paste it into an issue.
+            btnStar.MouseLeftButtonUp += delegate { OpenPage(Update.RepoUrl, "the project page"); };
             btnSupport.MouseLeftButtonUp += delegate {
                 btnSupport.Text = "collecting…";
                 Slow(delegate {
@@ -919,7 +935,7 @@ namespace Ohman {
                 Program.DisplayName, MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
         }
         void BuildIcons() {
-            for (int i = 0; i < 3; i++) icons[i] = MakeIcon(Ui.ModeColor(i), 32);     // tray: 32 px, the mark fills the box
+            for (int i = 0; i < E.ModeCount; i++) icons[i] = MakeIcon(Ui.ModeColor(i), 32);     // tray: 32 px, the mark fills the box
         }
         void SetAppIcon(int mode) {
             try {
@@ -1058,7 +1074,7 @@ namespace Ohman {
             var head = new WF.ToolStripMenuItem(Program.DisplayName + "   " + Program.Version) { Enabled = false };
             menu.Items.Add(head);
             menu.Items.Add(new WF.ToolStripSeparator());
-            for (int i = 0; i < 3; i++) {
+            for (int i = 0; i < E.ModeCount; i++) {
                 int idx = i;
                 var it = Item(Engine.ModeNames[i], delegate { ApplyModeAsync(idx); });
                 trayModes[i] = it;
@@ -1121,7 +1137,7 @@ namespace Ohman {
         void RefreshTray() {
             if (tray == null) return;
             var S = E.S;
-            for (int i = 0; i < 3; i++) trayModes[i].Checked = i == E.ModeIndex;
+            for (int i = 0; i < E.ModeCount; i++) trayModes[i].Checked = i == E.ModeIndex;
             for (int i = 0; i < trayFan.Count; i++) trayFan[i].Checked = S.Fan == Choice.FanModes[i];
             int hzNow = Display.CurrentHz();
             foreach (var it in trayHz) it.Checked = (int)it.Tag == hzNow;
@@ -1180,10 +1196,10 @@ namespace Ohman {
         }
         /// <summary>The key that stops a run from inside the game, or none: shortcuts off, unset, or refused by Windows
         /// because another program has it. A hint must not name a key that does nothing.</summary>
-        Hotkey BenchKey() {
-            int i = (int)HotkeyAction.Benchmark;
-            Hotkey hk = E.GetHotkey(HotkeyAction.Benchmark);
-            return E.S.Hotkeys && !hk.IsEmpty && !hotkeyBusy[i] ? hk : Hotkey.None;
+        Hotkey BenchKey() { return KeyFor(HotkeyAction.Benchmark); }
+        Hotkey KeyFor(HotkeyAction a) {
+            Hotkey hk = E.GetHotkey(a);
+            return E.S.Hotkeys && !hk.IsEmpty && !hotkeyBusy[(int)a] ? hk : Hotkey.None;
         }
         void ToggleBench() { if (bench.Running) bench.Stop(); else StartBench(); }
         /// <summary>--bench-selftest, simulated build only: the whole state machine once, on simulated frames, and out.</summary>
@@ -1199,7 +1215,7 @@ namespace Ohman {
         BenchPhase lastPhase = BenchPhase.Idle;
         void OnBenchChanged() {
             var v = bench.Snapshot();
-            if (v.Phase != lastPhase) { lastPhase = v.Phase; PollRate(); }
+            if (v.Phase != lastPhase) { lastPhase = v.Phase; PollRate(); overlay.Hold(displayOff || bench.Running); }
             if (cur == Page.Bench && IsVisible) benchPage.Render();
             UpdatePill(v);
             TrayTip();
@@ -1259,10 +1275,63 @@ namespace Ohman {
             tray.Text = tip.Length > 63 ? tip.Substring(0, 63) : tip;
         }
 
+        // ---------- in-game overlay ----------
+        void BuildOverlay() {
+            overlayPage = new OverlayPage(E.S.Overlay, OverlayNow) { Key = delegate { return KeyFor(HotkeyAction.Overlay); },
+                Taken = delegate { return E.S.Hotkeys && hotkeyBusy[(int)HotkeyAction.Overlay] ? E.GetHotkey(HotkeyAction.Overlay) : Hotkey.None; } };
+            pageHost.Children.Add(overlayPage);
+            pages[(int)Page.Overlay] = overlayPage;
+            overlay = new OverlayHost(E.S.Overlay, Dispatcher, OverlayNow);
+            overlay.ShowingChanged += PollRate;
+            // Seen at once, saved once the hand is off the slider.
+            OverlayLook unsaved = null;
+            overlaySave = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
+            overlaySave.Tick += delegate { overlaySave.Stop(); OverlayLook l = unsaved; Bg(delegate { E.SetOverlay(l); }); };
+            overlayPage.Changed += delegate(OverlayLook l) {
+                bool taller = l.Layout != overlayLook.Layout;
+                UseOverlay(l); unsaved = l; overlaySave.Stop(); overlaySave.Start();
+                if (taller && IsVisible && cur == Page.Overlay && screenshotPath == null) Morph(true);      // now, not later: the rows on the page set off this frame
+            };
+            overlayPage.IsVisibleChanged += delegate { if (screenshotPath == null) overlay.Preview(overlayPage.IsVisible ? new WindowInteropHelper(this).Handle : IntPtr.Zero); };
+            // Set right there, unless the shortcuts are switched off as a whole: then the row with that switch is the answer.
+            overlayPage.KeysClicked += delegate {
+                if (!HotkeysOn) { if (!hotkeysOpen) ToggleHotkeyPanel(); ShowRow(hotkeyPanel); }
+                else if (listening < 0) StartListening((int)HotkeyAction.Overlay);
+            };
+        }
+        OverlayLook overlayLook;                      // what the page and the game show now; the settings follow a moment later
+        void UseOverlay(OverlayLook l) {
+            overlayLook = l;
+            sensors.Ram = l.Has(OverlayItem.Ram) && (l.On || cur == Page.Overlay);
+            if (screenshotPath == null) overlay.Set(l);
+            PollRate();
+        }
+        /// <summary>The numbers as they stand, for the overlay and for its page.</summary>
+        OverlayData OverlayNow() {
+            return new OverlayData { S = lastSensors, Fans = E.RecentFanLevels(30) ?? lastFans, RpmPerLevel = E.P.RpmPerLevel, FanCeiling = E.P.Curve == null ? 0 : E.P.Curve.Ceiling,
+                Accent = Ui.ModeColor(E.ModeIndex), WarnAt = E.P.Guard.WarnAt, HotAt = E.GuardCpuHot };
+        }
+        /// <summary>The hotkey. Over a game the overlay itself is the answer; anywhere else nothing would seem to happen,
+        /// so the flash says it.</summary>
+        void ToggleOverlay() {
+            var l = overlayLook.Clone();
+            l.On = !l.On;
+            if (l.On) overlay.AskHere();
+            bool was = overlay.Showing;
+            overlaySave.Stop();
+            UseOverlay(l);
+            overlayPage.Sync(l, true);
+            Bg(delegate { E.SetOverlay(l); });
+            if (l.On ? !overlay.Following : !was) {
+                if (osd == null) osd = new Osd();
+                osd.Flash(l.On ? "Overlay on" : "Overlay off", l.On && !l.Always ? "Comes up when a game is in front" : "", Ui.Accent.Color, ICO_OVERLAY);
+            }
+        }
+
         void Wire() {
             foreach (string n in new[] { "HeadHome", "HeadFans", "HeadKbd", "HeadSettings", "DragStrip" })
                 F<FrameworkElement>(n).MouseLeftButtonDown += delegate(object o, MouseButtonEventArgs me) { if (me.LeftButton == MouseButtonState.Pressed) Drag(); };
-            foreach (var h in new[] { benchPage.Head, benchPage.RunsHead, benchPage.ShareHead })
+            foreach (var h in new[] { benchPage.Head, benchPage.RunsHead, benchPage.ShareHead, overlayPage.Head })
                 h.MouseLeftButtonDown += delegate(object o, MouseButtonEventArgs me) { if (me.LeftButton == MouseButtonState.Pressed) Drag(); };
             btnClose.Click += delegate { HideToTray(); };
             powerDebounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
@@ -1275,7 +1344,7 @@ namespace Ohman {
 
         // ---------- pages ----------
         void Navigate(Page p, bool animate) {
-            if (p != Page.Settings) StopListening();
+            if (p != Page.Settings || cur != Page.Settings) StopListening();
             if (p == cur && pageShown) return;
             StopScroll();
             bool wasKbd = cur == Page.Keyboard;
@@ -1297,6 +1366,7 @@ namespace Ohman {
                 txtMachine.Text = E.Hw.IsDemo && screenshotPath == null ? "simulated hardware" : (E.BiosOk ? "board " + E.Board : "firmware unavailable");
             }
             if (p == Page.Fans) RefreshFans(false);
+            if (overlayLook != null) sensors.Ram = overlayLook.Has(OverlayItem.Ram) && (overlayLook.On || p == Page.Overlay);
             // the page has to be Visible before Morph measures it: a Collapsed element reports no desired size at all
             if (!live) ShowPage(page, true);
             else { page.BeginAnimation(UIElement.OpacityProperty, null); page.Opacity = 0; page.IsHitTestVisible = true; page.RenderTransform = null; page.Visibility = Visibility.Visible; }
@@ -1357,7 +1427,7 @@ namespace Ohman {
         const uint SWP_NOZORDER = 0x0004, SWP_NOACTIVATE = 0x0010, SWP_NOCOPYBITS = 0x0100, SWP_NOOWNERZORDER = 0x0200;
         // springs in Apple's (duration, bounce) form: w0 = 2π/duration, zeta = 1 - bounce. Grow: 1.5 px of overshoot on 240 px, 90 % there
         // at 208 ms. Shrink: critically damped, 90 % at 200 ms; a window that shrinks and comes back reads as a glitch.
-        const double GrowDur = 0.40, GrowBounce = 0.15, ShrinkDur = 0.32, ShrinkBounce = 0.0, MorphMaxSec = 1.2;
+        internal const double GrowDur = 0.40, GrowBounce = 0.15, ShrinkDur = 0.32, ShrinkBounce = 0.0, MorphMaxSec = 1.2;
         bool morphing, morphGrow, morphTicking, morphSizeMove;
         TimeSpan morphLast;
         long morphWall;
@@ -1466,6 +1536,7 @@ namespace Ohman {
         double NaturalHeight() {
             if (cur == Page.Settings) return SettingsH;
             if (cur == Page.Bench) return benchPage.Fit(CurrentWorkHeightDip() - 24);
+            if (cur == Page.Overlay) return overlayPage.Fit(CurrentWorkHeightDip() - 24);
             var page = pages[(int)cur];
             if (page == null || pageHost.Width <= 0) return 0;
             page.Measure(new Size(pageHost.Width, double.PositiveInfinity));
@@ -1539,6 +1610,8 @@ namespace Ohman {
             F<Border>("KbdModeHost").Child = kbdModes;
             if (E.Light.Inert)
                 for (int i = 1; i <= 4; i++) kbdModes.SetEnabled(i, false, "This keyboard offers no lighting interface Ohman can drive; see the note below");
+            if (E.StillOnly)
+                for (int i = 2; i <= 4; i++) kbdModes.SetEnabled(i, false, "This keyboard keeps its colours in memory, and an animation would wear it out");
             if (E.Light is McuKeyboardLighting) kbdModes.SetEnabled(5, false, "Windows Dynamic Lighting cannot drive this keyboard");
             kbdModes.Picked += delegate(int i) {
                 int m = Choice.LightMode(i), fx = Choice.LightEffect(i);
@@ -1938,7 +2011,7 @@ namespace Ohman {
             if (tray == null || exiting) return;
             if (!E.S.TrayTemp || double.IsNaN(cpu)) { if (trayTempShown != int.MinValue) { trayTempShown = int.MinValue; try { tray.Icon = icons[E.ModeIndex]; } catch { } } return; }
             int t = (int)Math.Round(cpu);
-            int key = t * 4 + E.ModeIndex;
+            int key = t * 8 + E.ModeIndex;
             if (key == trayTempShown) return;
             trayTempShown = key;
             try {
@@ -2175,9 +2248,10 @@ namespace Ohman {
                 } catch { }
             });
         }
-        void OpenReleases() {
-            try { Process.Start(new ProcessStartInfo(Update.ReleasesUrl) { UseShellExecute = true }); }
-            catch (Exception ex) { ShowToast("Cannot open the releases page: " + ex.Message, true); }
+        void OpenReleases() { OpenPage(Update.ReleasesUrl, "the releases page"); }
+        void OpenPage(string url, string what) {
+            try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
+            catch (Exception ex) { ShowToast("Cannot open " + what + ": " + ex.Message, true); }
         }
         void DoUpdate() {
             string err;
@@ -2209,7 +2283,10 @@ namespace Ohman {
                 SelectMode(mi, true);
                 slPower.Value = S.TdpOffset;
                 txtPower.Text = "+" + S.TdpOffset + " W";
-                if (E.PowerRefused) powerRow.Visibility = Visibility.Collapsed;      // the firmware said no; see ApplyPowerCore
+                Visibility gain = E.HasPowerGain ? Visibility.Visible : Visibility.Collapsed;      // not on this laptop, not in this mode, or the firmware said no (ApplyPowerCore)
+                if (powerRow.Visibility != gain) { powerRow.Visibility = gain; Remeasure(Page.Home); }
+                txtPower.Opacity = E.GainHeld ? 0.45 : 1;
+                txtPower.ToolTip = E.GainHeld ? "Waiting for the charger and 40% battery" : null;
                 gpuRow.Visibility = E.P.HasGpuPower ? Visibility.Visible : Visibility.Collapsed;   // a later answer to 0x21 brings it in
                 GpuLevel g = E.EffectiveGpu;
                 string gpuName = g == GpuLevel.Max ? "GPU max" : g == GpuLevel.Boost ? "GPU boost" : "GPU base";
@@ -2219,7 +2296,7 @@ namespace Ohman {
                 // (FanCurve.UseChassis), and showing it beside real temperatures is the same mistake one layer up.
                 // Same rule as the chassis reading: a board whose firmware never reported a base TDP has no
                 // wattage to show, and CurrentTdp there is a leftover slider offset with nothing under it.
-                txtHomeStatus.Text = (E.P.HasGpuPower ? gpuName : E.P.HasPowerGain ? E.CurrentTdp + " W" : "")
+                txtHomeStatus.Text = (E.P.HasGpuPower ? gpuName : E.HasPowerGain ? E.CurrentTdp + " W" : "")
                     + (ShowChassis(lastBiosTemp) ? " · ambient " + lastBiosTemp + "°" : "");
                 fanLinks.SetText(2, S.Fan == FanMode.Custom ? "Curve" : "Manual");
                 fanLinks.Select(S.Fan == FanMode.Auto ? 0 : S.Fan == FanMode.Max ? 1 : 2, IsVisible);
@@ -2288,6 +2365,7 @@ namespace Ohman {
             E.NoteCpuSource(s);
             E.CpuTemp = s.CpuTemp;
             E.CpuTempNow = s.CpuTempNow;
+            E.BatteryPercent = s.BatteryPercent;
             if (!double.IsNaN(s.CpuTemp)) { int d = (int)Math.Round(s.CpuTemp); if (d != cpuTipFor) { cpuTipFor = d; chipCpu.ToolTip = "CPU is " + d + "\u00b0 right now"; } }
             // a sleeping GPU makes no heat; its last reading is from before it slept and must not drive the fans (#95)
             E.GpuTemp = s.GpuAsleep ? double.NaN : s.GpuTemp;
@@ -2297,6 +2375,8 @@ namespace Ohman {
             if (!double.IsNaN(s.CpuTemp)) { tempTrail.Add(s.CpuTemp); if (tempTrail.Count > 8) tempTrail.RemoveAt(0); sensorsSeen = true; }
             bench.Feed(s);
             benchPage.OnSensors(s);
+            lastSensors = s;
+            if (cur == Page.Overlay) overlayPage.Refresh(false);
             if (!IsVisible) return;          // the rest of this writes text nobody is looking at
             if (cur == Page.Fans) { UpdateCurveLive(); UpdateMaxBlock(); UpdateFanFooter(); }
             bigCpu.Text = double.IsNaN(s.CpuTemp) ? "--" : s.CpuTemp.ToString("0", CultureInfo.InvariantCulture);
@@ -2352,7 +2432,7 @@ namespace Ohman {
                     if (t >= 0 && t != lastBiosTemp) {
                         lastBiosTemp = t;
                         GpuLevel g = E.EffectiveGpu;
-                        txtHomeStatus.Text = (E.P.HasGpuPower ? (g == GpuLevel.Max ? "GPU max" : g == GpuLevel.Boost ? "GPU boost" : "GPU base") : E.P.HasPowerGain ? E.CurrentTdp + " W" : "")
+                        txtHomeStatus.Text = (E.P.HasGpuPower ? (g == GpuLevel.Max ? "GPU max" : g == GpuLevel.Boost ? "GPU boost" : "GPU base") : E.HasPowerGain ? E.CurrentTdp + " W" : "")
                             + (ShowChassis(t) ? " · ambient " + t + "°" : "");
                     }
                     reading = false;
@@ -2372,11 +2452,12 @@ namespace Ohman {
         /// Auto says so: a Max picked once in Performance came back with every switch to Performance, and its owner
         /// read that as the mode itself sending the fans to max (#98).</summary>
         string ModeDetail(int idx) {
-            FanMode f = E.S.Modes[Math.Max(0, Math.Min(2, idx))].Fan;
+            if (idx == Engine.Unleashed && E.OnBattery) return "Runs as Performance until you plug in";
+            FanMode f = E.S.Modes[Math.Max(0, Math.Min(E.ModeCount - 1, idx))].Fan;
             return ModeSubs[idx] + (f == FanMode.Max ? " · max fan" : f == FanMode.Manual ? " · manual fans" : "");
         }
         void CycleWithFlash() {
-            int next = (E.ModeIndex + 1) % 3;
+            int next = (E.ModeIndex + 1) % E.ModeCount;
             Flash(Engine.ModeNames[next] + " mode", ModeDetail(next), next);
             ApplyModeAsync(next);
         }
@@ -2433,9 +2514,11 @@ namespace Ohman {
             // a machine where the GPU is the only thing there is, it polls as before.
             // From warm-up on: waiting for a game (up to ten minutes in a launcher) reads nothing, so it costs nothing
             bool benchOn = bench != null && bench.Sampling;
-            sensors.Bench = benchOn;
-            sensors.SkipGpu = E.GpuMode == 3 || (onBattery && !watched && !benchOn);
-            int ms = benchOn ? 1000                                         // a benchmark keeps a sample a second
+            // The overlay over a game reads at the same pace, and so gets the same cheap GPU reads
+            bool every = benchOn || (overlay != null && overlay.Showing);
+            sensors.Bench = every;
+            sensors.SkipGpu = E.GpuMode == 3 || (onBattery && !watched && !every);
+            int ms = every ? 1000                                           // a benchmark keeps a sample a second
                    : watched ? E.S.PollMs
                    : curveDrivesFans ? 5000
                    : E.S.TrayTemp ? (onBattery ? 10000 : 5000)
@@ -2506,19 +2589,18 @@ namespace Ohman {
             var g = new Grid();
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            for (int r = 0; r < b.Length; r++) g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(26) });
+            var list = HotkeyTable.Shown(E.HasUnleashed);
+            int rows = list.Length;
+            for (int r = 0; r < rows; r++) g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(26) });
             if (E.HotkeysCustomised) g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(26) });
-            for (int i = 0; i < b.Length; i++) {
-                int idx = i;
+            for (int row = 0; row < rows; row++) {
+                int i = (int)list[row], idx = i;
                 var name = new TextBlock { Text = HotkeyTable.Names[i], FontFamily = Ui.UiFont, FontSize = 13, Foreground = Ui.TextB, VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand };
-                Grid.SetRow(name, i);
+                Grid.SetRow(name, row);
                 var cell = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right, Cursor = Cursors.Hand, Background = Brushes.Transparent };
-                Grid.SetRow(cell, i); Grid.SetColumn(cell, 1);
-                if (listening == i) {
-                    Border cap = KeyCap("Press keys…", accent);
-                    listeningCap = (TextBlock)cap.Child;
-                    cap.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(1, 0.45, TimeSpan.FromMilliseconds(600)) { AutoReverse = true, RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever });
-                    cell.Children.Add(cap);
+                Grid.SetRow(cell, row); Grid.SetColumn(cell, 1);
+                if (listening == i && cur != Page.Overlay) {
+                    cell.Children.Add(WaitingCap());
                 } else if (b[i].IsEmpty) {
                     cell.Children.Add(KeyCap("none", Ui.Desc));
                 } else {
@@ -2534,11 +2616,20 @@ namespace Ohman {
             }
             if (E.HotkeysCustomised) {
                 var reset = new TextBlock { Text = "Reset all", FontFamily = Ui.UiFont, FontSize = 12.5, Foreground = accent, Cursor = Cursors.Hand, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
-                Grid.SetRow(reset, b.Length); Grid.SetColumn(reset, 1);
+                Grid.SetRow(reset, rows); Grid.SetColumn(reset, 1);
                 reset.MouseLeftButtonUp += delegate { StopListening(); UnregisterHotkeys(); E.ResetHotkeys(); if (HotkeysOn) RegisterHotkeys(); BuildHotkeyPanel(); };
                 g.Children.Add(reset);
             }
             hotkeyPanel.Children.Add(g);
+            ShowOverlayKeys();
+        }
+        /// <summary>The Overlay page has its own shortcut on it, and takes a new one there.</summary>
+        void ShowOverlayKeys() { if (overlayPage != null) overlayPage.ShowKeys(listening == (int)HotkeyAction.Overlay && cur == Page.Overlay ? WaitingCap() : null); }
+        Border WaitingCap() {
+            Border cap = KeyCap("Press keys…", accent);
+            listeningCap = (TextBlock)cap.Child;
+            cap.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(1, 0.45, TimeSpan.FromMilliseconds(600)) { AutoReverse = true, RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever });
+            return cap;
         }
         Border KeyCap(string text, Brush fg) {
             return new Border {
@@ -2562,7 +2653,7 @@ namespace Ohman {
             if (listening < 0) return;
             listening = -1;
             if (HotkeysOn) RegisterHotkeys();
-            if (hotkeysOpen) BuildHotkeyPanel();
+            if (hotkeysOpen) BuildHotkeyPanel(); else ShowOverlayKeys();
         }
         void OnHotkeyCapture(object o, KeyEventArgs e) {
             if (listening < 0) return;
@@ -2677,9 +2768,11 @@ namespace Ohman {
                 int id = wp.ToInt32() - 1;
                 if (id >= 0 && id < HotkeyTable.Count && PassAltGr(id)) { handled = true; return IntPtr.Zero; }
                 if (id >= 0 && id <= 2) { Flash(Engine.ModeNames[id] + " mode", ModeDetail(id), id); ApplyModeAsync(id); }
+                else if (id == (int)HotkeyAction.Unleashed) { Flash(Engine.ModeNames[Engine.Unleashed] + " mode", ModeDetail(Engine.Unleashed), Engine.Unleashed); ApplyModeAsync(Engine.Unleashed); }
                 else if (id == (int)HotkeyAction.MaxFan) ToggleMaxWithFlash();
                 else if (id == (int)HotkeyAction.Cycle) CycleWithFlash();
                 else if (id == (int)HotkeyAction.Benchmark) ToggleBench();
+                else if (id == (int)HotkeyAction.Overlay) ToggleOverlay();
                 handled = true;
             }
             else if (msg == WM_POWERBROADCAST && wp.ToInt32() == PBT_POWERSETTINGCHANGE && lp != IntPtr.Zero) {
@@ -2689,6 +2782,7 @@ namespace Ohman {
                     bool on = Marshal.ReadInt32(lp, 20) != 0;         // dimmed counts as on: somebody is still there
                     displayOff = !on;
                     PollRate();
+                    overlay.Hold(displayOff || bench.Running);
                     if (on && IsVisible) ReadHardwareAsync();
                     Bg(delegate { E.OnDisplay(on); });
                 }
@@ -2733,6 +2827,7 @@ namespace Ohman {
             else if (page == "guard") { Navigate(Page.Settings, false); btnGuard.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); }
             else if (page == "guardrow") Navigate(Page.Settings, false);      // the row closed, for screenshots
             else if (page == "bench") { if (Program.BenchPose != null) bench.Pose(Program.BenchPose); Navigate(Page.Bench, false); if (Program.BenchPose != null) benchPage.Pose(Program.BenchPose); }
+            else if (page == "overlay") Navigate(Page.Overlay, false);
             Morph(false);
             if (Program.BenchSelfTest && E.Hw.IsDemo) BenchSelfTest();
             if (Program.JustUpdated) ShowToast("Updated to " + Program.Version, false);
@@ -2842,6 +2937,7 @@ namespace Ohman {
             try { if (trayTempIcon != null) { IntPtr h = trayTempIcon.Handle; trayTempIcon.Dispose(); DestroyIcon(h); } } catch { }
             try { E.Park(quietExit); } catch { }   // before Dispose: the timers must still be alive to write
             // After the fans are handed back: stopping a capture can take a few seconds, and at logoff Windows may not wait.
+            try { overlay.Dispose(); } catch { }
             try { bench.Dispose(); } catch { }
             try { if (pill != null) pill.Close(); } catch { }
             // Reset promises nothing is left beside the exe: PresentMon and the runs go too

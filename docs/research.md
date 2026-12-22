@@ -43,6 +43,20 @@ is Default → `0x30`, Performance → `0x31`, Cool → `0x50`, Eco → `0x30`. 
 Windows power-mode overlay, GPU power `{0,0,1,75}`, and OGH's own governor. `0x11` is OGH's legacy "L5"
 slider mode and is not sent on this platform.
 
+### Unleashed
+
+OGH's fourth mode on some 2025 boards. The mode byte is `0x04` through the same `0x1A` call; OGH refuses it on
+battery and below 40 % charge. What comes with it is per board, from owners' OGH logs:
+
+| Board | Evidence | Concurrent budget |
+|---|---|---|
+| 8D88 | [#10](https://github.com/P4R1H/ohman/issues/10) | 95 W base, up to 125 W |
+| 8D26 | [#203](https://github.com/P4R1H/ohman/issues/203) | 45 W base, up to 65 W, in Unleashed only |
+| 8E41 | [#62](https://github.com/P4R1H/ohman/issues/62) | the mode byte alone |
+
+Ohman runs it as Performance on battery, keeps the same thermal guard, and does not write the CPU limits OGH's
+logs show beside it.
+
 ## 4. Fan control
 
 ### OGH's behaviour
@@ -140,7 +154,13 @@ On [8F21](https://github.com/P4R1H/ohman/issues/176), table slots 0–3 light th
 respectively. The owner verified the mapping by eye. A successful table readback does not prove the LEDs
 changed. On one unit the live table changed while the keys kept their previous colours. The reporter traced
 a separate persistent command (`0x20009/0x0B`) to HP's OMENLighting.sys 18.39.5.0 and observed colours
-surviving a reboot. Ohman does not send that command. Live animation frames use only the volatile table.
+surviving a reboot. The buffer is 128 bytes: `01 00 00 FF 00 00 04`, then from byte 7 the RGB of WASD, left,
+middle and right, all four every time (black is off). The issue's prose puts the colours at byte 8; the owner's
+script that lit the keys uses 7, and so does Ohman.
+
+Ohman sends it on `8F21` only, when the owner picks a colour, and never twice for the same colours, because the
+keyboard keeps them in memory. Animations would rewrite that memory several times a second, so they are off
+there. `8F1E` (#208) shows the same symptom and is unproven: `tools/check-keycolour.ps1` asks it.
 
 ### 7a. Per-key keyboards (type 3): the firmware interface is inert
 

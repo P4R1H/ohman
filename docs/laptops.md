@@ -45,8 +45,11 @@ by a person yet. See [Verifying your laptop](#verifying-your-laptop), it takes f
 | Other boards `hp-wmi` lists as OMEN | `8DD6` |
 
 On [8D88](https://github.com/P4R1H/ohman/issues/10) with BIOS F.07, the owner’s OMEN Gaming Hub log
-shows a 95–125 W concurrent budget and a 125 W request. Ohman currently offers up to +15 W on this
-board. The report also identifies HP's Unleashed mode, which Ohman does not currently offer.
+shows a 95–125 W concurrent budget and a 125 W request, so power gain goes to +30 W there.
+
+HP's Unleashed mode is offered on `8D88` (#10), `8D26` (#203) and `8E41` (#62), where an owner's log or test
+shows the mode byte and the budget that goes with it. If OMEN Gaming Hub shows Unleashed on yours and Ohman does
+not, open an issue with OGH's log from a session where you switched to it.
 
 ### OMEN 15 and OMEN 17
 

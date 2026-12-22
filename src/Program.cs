@@ -99,6 +99,7 @@ namespace Ohman {
             try { using (var me = System.Diagnostics.Process.GetCurrentProcess()) if (me.PriorityClass == System.Diagnostics.ProcessPriorityClass.BelowNormal) me.PriorityClass = System.Diagnostics.ProcessPriorityClass.Normal; }
             catch (Exception ex) { Log.Write("priority: " + ex.Message); }
             IHardware hw = (demo || !elevated) ? (IHardware)new DemoHardware() : new Bios();
+            if (!hw.IsDemo) Platforms.BoardOverride = null;                        // another board's commands are for simulated hardware only
             Log.Write("---- " + AppName + " " + Version + " start · elevated=" + elevated + " · hardware=" + (hw.IsDemo ? "demo" : "bios") + (hidden ? " · hidden" : ""));
             // The build we replaced is still on disk under its own name until its process lets go of it, which is
             // why this waits on a thread of its own rather than holding up the window.

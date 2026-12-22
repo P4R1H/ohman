@@ -34,7 +34,7 @@ namespace Ohman {
         public static IFrameSource Start(int pid, out string error) { return PresentMonSource.Start(pid, out error); }
         /// <summary>Clear up after a run that ended badly. A session left behind by a crash keeps tracing every
         /// present on the machine until a reboot. Ours has a name of its own, so ending it is safe and costs one call.</summary>
-        public static void Recover() { Etw.Stop(PresentMon.Session, true); }
+        public static void Recover() { Etw.Stop(PresentMon.Session, true); Etw.Stop(FrameMeter.Session, true); }
         /// <summary>What the page says while it waits for a game, and under it.</summary>
         public const string WaitTitle = "Switch to your game", WaitHint = "It starts once a game in front is drawing";
         /// <summary>The line to copy into a launcher so the tool is loaded with the game. Empty: nothing is needed.</summary>
