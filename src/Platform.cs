@@ -369,6 +369,7 @@ namespace Ohman {
         /// the ordinary table, read it back correctly and leave the keys as they were.</summary>
         static readonly string[] StoredColours = {
             "8F21",     // #176: only writes that carried 0x0B were seen on the keys; #196 and #206 the same, keys black with the table red
+            "8F1E",     // #208: tools/check-keycolour.ps1, red in the table left the keys alone, red through 0x0B lit them
         };
         public static bool StoresColours(string board) { return Families.In(StoredColours, board); }
         public static int[] ZoneSlots(string board) { int[] o; return board != null && ZoneSlotOrder.TryGetValue(board, out o) ? o : null; }

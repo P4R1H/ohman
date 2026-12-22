@@ -247,7 +247,7 @@ static class BoardTests {
     }
     /// <summary>The keyboards that show only what is stored in them (#176, #196, #206).</summary>
     static void StoredColourTests() {
-        Check(Platforms.StoresColours("8F21") && !Platforms.StoresColours("8EEC"), "only the board it was seen on stores its colours");
+        Check(Platforms.StoresColours("8F21") && Platforms.StoresColours("8F1E") && !Platforms.StoresColours("8EEC"), "only the boards it was seen on store their colours");
         Mailbox.Takes = true;
         var l = BiosLighting.Detect();
         var c = new[] { new Rgb(1, 2, 3), new Rgb(4, 5, 6), new Rgb(7, 8, 9), new Rgb(10, 11, 12) };      // right, middle, left, WASD
