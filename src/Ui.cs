@@ -48,8 +48,15 @@ namespace Ohman {
         const string ICO_UPDATE = "M12 4 V14.2 M7.6 10.2 L12 14.8 L16.4 10.2 M4.6 19 H19.4";
         const string ICO_FANS = "M11.00 8.90 C8.00 7.20 7.60 3.20 11.20 2.30 C15.40 1.60 18.60 4.20 18.40 8.00 C16.40 6.90 13.60 7.20 12.60 8.80 C12.10 8.70 11.50 8.70 11.00 8.90 Z M15.18 12.68 C18.16 10.94 21.82 12.59 20.80 16.16 C19.31 20.14 15.45 21.62 12.26 19.54 C14.22 18.36 15.36 15.79 14.47 14.12 C14.81 13.74 15.11 13.22 15.18 12.68 Z M9.82 14.42 C9.84 17.86 6.58 20.21 4.00 17.54 C1.29 14.26 1.95 10.18 5.34 8.46 C5.38 10.74 7.04 13.01 8.93 13.08 C9.09 13.56 9.39 14.08 9.82 14.42 Z", ICO_FANS_DOT = "M12 10 A2 2 0 1 0 12 14 A2 2 0 1 0 12 10 Z";
         const string ICO_BENCH = "M4.2 17.5 A8.5 8.5 0 1 1 19.8 17.5 M12 13.5 L16.2 9.3", ICO_BENCH_DOT = "M12 12 A1.5 1.5 0 1 0 12 15 A1.5 1.5 0 1 0 12 12 Z";
-        const string ICO_OVERLAY = "M12 3.6 L20.8 8.7 L12 13.8 L3.2 8.7 Z M3.2 14.4 L12 19.5 L20.8 14.4";
-        const string ICO_OVERLAY_TOP = "M12 2.6 L21.8 8.6 L12 14.6 L2.2 8.6 Z", ICO_OVERLAY_UNDER = "M3.2 14.4 L12 19.5 L20.8 14.4";      // on the rail; ICO_OVERLAY is the same in outline, for the flash
+        const string ICO_OVERLAY_TOP = "M12 2.6 L21.8 8.6 L12 14.6 L2.2 8.6 Z", ICO_OVERLAY_UNDER = "M3.2 14.4 L12 19.5 L20.8 14.4";
+        static readonly Geometry OverlaySolid = MakeOverlaySolid();      // the rail's icon as one filled shape, for the flash
+        static Geometry MakeOverlaySolid() {
+            var g = new GeometryGroup { FillRule = FillRule.Nonzero };
+            g.Children.Add(Geometry.Parse(ICO_OVERLAY_TOP));
+            g.Children.Add(Geometry.Parse(ICO_OVERLAY_UNDER).GetWidenedPathGeometry(new Pen(Brushes.Black, 2.13) { LineJoin = PenLineJoin.Round, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }));
+            g.Freeze();
+            return g;
+        }
         const string ICO_KBD = "M2.5 8 A2.5 2.5 0 0 1 5 5.5 H19 A2.5 2.5 0 0 1 21.5 8 V16 A2.5 2.5 0 0 1 19 18.5 H5 A2.5 2.5 0 0 1 2.5 16 Z M6.8 9.9 H6.81 M10.3 9.9 H10.31 M13.7 9.9 H13.71 M17.2 9.9 H17.21 M6.8 14.1 H6.81 M10.3 14.1 H13.7 M17.2 14.1 H17.21";
 
         readonly Engine E;
@@ -1317,8 +1324,7 @@ namespace Ohman {
             return new OverlayData { S = lastSensors, Fans = E.RecentFanLevels(30), RpmPerLevel = E.P.RpmPerLevel, FanCeiling = E.P.Curve == null ? 0 : E.P.Curve.Ceiling,
                 Accent = Ui.ModeColor(E.ModeIndex), WarnAt = E.P.Guard.WarnAt, HotAt = E.GuardCpuHot };
         }
-        /// <summary>The hotkey. The overlay itself is the answer; the flash is for when it cannot be: a benchmark is
-        /// running, or nothing is picked to show.</summary>
+        /// <summary>The hotkey: the overlay comes or goes, and the flash says which.</summary>
         void ToggleOverlay() {
             var l = overlayLook.Clone();
             // What is on the screen decides, not the tab: not to be seen means show it, right here.
@@ -1328,10 +1334,8 @@ namespace Ohman {
             UseOverlay(l);
             overlayPage.Sync(l, true);
             Bg(delegate { E.SetOverlay(l); });
-            if (overlay.Held || !l.WantsAny) {
-                if (osd == null) osd = new Osd();
-                osd.Flash(!l.On ? "Overlay off" : overlay.Held ? "Overlay comes up after the benchmark" : "Nothing picked for the overlay to show", "", Ui.Accent.Color, ICO_OVERLAY);
-            }
+            if (osd == null) osd = new Osd();
+            osd.Switch("Overlay", !l.On ? "Off" : overlay.Held ? "After the benchmark" : l.WantsAny ? "On" : "Nothing picked to show", l.On, Ui.Accent.Color, OverlaySolid);
         }
 
         void Wire() {

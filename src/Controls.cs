@@ -334,12 +334,25 @@ namespace Ohman {
                 SetWindowLong(h, -20, GetWindowLong(h, -20) | 0x08000000 | 0x00000080 | 0x00000020);
             };
         }
+        /// <summary>Something went on or off: one line, a solid mark, and the state in its own colour.</summary>
+        public void Switch(string what, string state, bool on, Color c, Geometry solid) {
+            Brush b = on ? (Brush)Ui.Brush(c) : Ui.Desc;
+            txt.Inlines.Clear();
+            txt.Inlines.Add(new System.Windows.Documents.Run(what));
+            txt.Inlines.Add(new System.Windows.Documents.Run("   " + state) { Foreground = b, FontWeight = FontWeights.Medium });
+            sub.Visibility = Visibility.Collapsed;
+            icon.Data = solid; icon.Fill = b; icon.Stroke = null;
+            Come();
+        }
         public void Flash(string title, string detail, Color c, string pathData) {
             txt.Text = title;
             sub.Text = detail;
             sub.Visibility = string.IsNullOrEmpty(detail) ? Visibility.Collapsed : Visibility.Visible;
             icon.Data = Geometry.Parse(pathData);
-            icon.Stroke = Ui.Brush(c);
+            icon.Stroke = Ui.Brush(c); icon.Fill = null;
+            Come();
+        }
+        void Come() {
             if (!IsVisible) { Opacity = 0; Show(); }
             UpdateLayout();
             var wa = SystemParameters.WorkArea;
