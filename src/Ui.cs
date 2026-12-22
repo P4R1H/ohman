@@ -1139,6 +1139,7 @@ namespace Ohman {
             try { ChangeWindowMessageFilter(RegisterWindowMessage("TaskbarCreated"), 1); } catch (Exception ex) { Log.Write("tray: " + ex.Message); }
             tray = new WF.NotifyIcon { Icon = icons[1], Text = Program.DisplayName, Visible = true, ContextMenuStrip = menu };
             tray.MouseClick += delegate(object o, WF.MouseEventArgs me) { if (me.Button == WF.MouseButtons.Left) TogglePanel(); };
+            tray.MouseMove += delegate { TrayHovered(); };
             tray.BalloonTipClicked += delegate { ShowPanel(); Navigate(Page.Bench, true); };          // the only balloon is the benchmark's
         }
         /// <summary>Tick what is currently true. Called when the menu opens and after every state change.</summary>
@@ -1272,15 +1273,38 @@ namespace Ohman {
             PollRate();
             TrayTip();
         }
+        DispatcherTimer trayHover;                    // running while the mouse is on the icon, and a little after
+        /// <summary>The mouse on the icon is somebody reading the numbers, so they are read as they are for an open
+        /// window: on battery the GPU is otherwise not read at all, and the CPU only now and then.</summary>
+        void TrayHovered() {
+            if (exiting) return;
+            if (trayHover == null) {
+                trayHover = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+                trayHover.Tick += delegate { trayHover.Stop(); PollRate(); };
+            }
+            bool was = trayHover.IsEnabled;
+            trayHover.Stop(); trayHover.Start();
+            if (!was) PollRate();
+        }
+        /// <summary>The second line of the tip. What is not known is left out, and a GPU nobody reads is not called asleep.</summary>
+        string TrayTemps() {
+            string cpu = double.IsNaN(E.CpuTemp) ? "" : "CPU " + Ink.F0(E.CpuTemp) + "°";
+            string gpu = sensors == null || sensors.SkipGpu ? "" : E.GpuAsleep ? "GPU asleep" : double.IsNaN(E.GpuTemp) ? "" : "GPU " + Ink.F0(E.GpuTemp) + "°";
+            return cpu + (cpu.Length > 0 && gpu.Length > 0 ? " · " : "") + gpu;
+        }
         void TrayTip() {
-            if (tray == null) return;
-            string tip;
+            if (tray == null || exiting) return;
+            string tip, brief;                        // brief: the same without its least useful word, for when the temperatures need the room
             var v = bench == null ? null : bench.Snapshot();
             if (v != null && v.Phase != BenchPhase.Idle && v.Phase != BenchPhase.Fetching)
                 tip = Program.DisplayName + " · benchmark · " + (v.Phase == BenchPhase.Waiting ? "waiting for a game" : v.Paused ? "paused" : v.Phase == BenchPhase.Warming ? "warming up " + Ink.Clock(v.WarmSec)
                     : v.Phase == BenchPhase.Countdown ? "starting" : "measuring " + Ink.Clock(v.MeasuredSec) + " of " + Ink.Clock(v.MeasureTarget));
             else tip = Program.DisplayName + " · " + E.ModeName + " · " + E.CurrentTdp + " W budget" + (E.GuardActive ? " · thermal guard" : E.S.Fan == FanMode.Max ? " · max fan" : "");
-            tray.Text = tip.Length > 63 ? tip.Substring(0, 63) : tip;
+            brief = tip.Replace(" · benchmark", "").Replace(" · " + E.CurrentTdp + " W budget", "");
+            string temps = TrayTemps();
+            if (temps.Length > 0) tip = (tip.Length + 1 + temps.Length > 63 ? brief : tip) + "\n" + temps;
+            if (tip.Length > 63) tip = tip.Substring(0, 63);          // all NotifyIcon takes
+            if (tray.Text != tip) try { tray.Text = tip; } catch (Exception ex) { Log.Write("tray tip: " + ex.Message); }
         }
 
         // ---------- in-game overlay ----------
@@ -2382,6 +2406,7 @@ namespace Ohman {
             E.GpuAsleep = s.GpuAsleep;
             onBattery = s.OnBattery;
             UpdateTrayTemp(s.CpuTemp);
+            TrayTip();
             if (!double.IsNaN(s.CpuTemp)) { tempTrail.Add(s.CpuTemp); if (tempTrail.Count > 8) tempTrail.RemoveAt(0); sensorsSeen = true; }
             bench.Feed(s);
             benchPage.OnSensors(s);
@@ -2530,9 +2555,10 @@ namespace Ohman {
             // The overlay over a game reads at the same pace, and so gets the same cheap GPU reads
             bool every = benchOn || (overlay != null && overlay.Showing);
             sensors.Bench = every;
-            sensors.SkipGpu = E.GpuMode == 3 || (onBattery && !watched && !every);
+            bool hovered = trayHover != null && trayHover.IsEnabled;        // the tray tip is being read
+            sensors.SkipGpu = E.GpuMode == 3 || (onBattery && !watched && !every && !hovered);
             int ms = every ? 1000                                           // a benchmark keeps a sample a second
-                   : watched ? E.S.PollMs
+                   : watched || hovered ? E.S.PollMs
                    : curveDrivesFans ? 5000
                    : E.S.TrayTemp ? (onBattery ? 10000 : 5000)
                    : (onBattery ? 30000 : 15000);
