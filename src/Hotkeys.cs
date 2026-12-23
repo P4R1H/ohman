@@ -87,7 +87,7 @@ namespace Ohman {
     public static class HotkeyTable {
         public const int Count = 8;
         public static readonly string[] NamesEn = { "Eco", "Balanced", "Performance", "Max fan", "Cycle modes", "Benchmark", "Overlay", "Unleashed" };
-        static readonly string[] NamesZh = { "节能模式", "均衡模式", "狂暴模式", "强冷风扇", "循环切换模式", "性能测试", "覆盖层", "极限释放" };
+        static readonly string[] NamesZh = { "节能模式", "平衡模式", "狂暴模式", "强冷风扇", "循环切换模式", "性能测试", "覆盖层", "大师模式" };
         public static string[] Names { get { return L.Pick(NamesEn, NamesZh); } }
         public static readonly string[] Keys = { "Eco", "Balanced", "Performance", "MaxFan", "Cycle", "Benchmark", "Overlay", "Unleashed" };
         public static readonly Hotkey[] Defaults = {

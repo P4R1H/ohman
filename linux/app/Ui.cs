@@ -1997,6 +1997,7 @@ namespace Ohman {
         /// <summary>"HP OMEN Transcend 14 (2024, 14-fb0xxx)" reads as "Transcend 14" in a footer.</summary>
         string ShortModel() {
             string n = E.P.Name ?? "";
+            if (n == "(detecting)") return L.T("(detecting)");
             int p = n.IndexOf('(');
             if (p > 0) n = n.Substring(0, p);
             n = n.Replace("HP ", "").Replace("OMEN ", "").Trim();
