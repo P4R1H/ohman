@@ -13,7 +13,8 @@ namespace Ohman {
 
     public sealed class Sensors : IDisposable {
         PerformanceCounter[] thermals = new PerformanceCounter[0];
-        PerformanceCounter cpuUtil, cpuFreq, cpuPerf, cpuPower;
+        PerformanceCounter cpuUtil, cpuTime, cpuFreq, cpuPerf, cpuPower;
+        double cpuWork = double.NaN;                      // "% Processor Utility", 0 to 100: for the checks below, never shown
         string nvsmi;
         int nvFail;
         // Asking nvidia-smi anything wakes the discrete GPU. On a hybrid laptop, asking every few seconds stops it
@@ -95,6 +96,11 @@ namespace Ohman {
                 if (thermals.Length > 0) Log.Write("thermal zones: " + thermals.Length + " usable of " + inst.Length + ", hottest wins each poll");
                 else Log.Write("no usable thermal zone among " + inst.Length + "; CPU temperature unavailable");
             } catch (Exception ex) { Log.Write("no thermal zone counter: " + ex.Message); }
+            // Two loads. Shown: the share of time the cores are busy, what HWiNFO, RTSS and Task Manager call CPU usage.
+            // "% Processor Utility" multiplies that by how far the chip boosts over its base clock, so a busy 38 % at
+            // 1.7 times base read 66 here, and an Ultra 5 225H showed 80 to 90 against HWiNFO's 30 to 40 (#217). It is
+            // the better measure of work done, so the checks whose limits were set on it keep it.
+            try { cpuTime = new PerformanceCounter("Processor Information", "% Processor Time", "_Total", true); cpuTime.NextValue(); } catch (Exception ex) { Log.Write("no cpu time counter: " + ex.Message); }
             try { cpuUtil = new PerformanceCounter("Processor Information", "% Processor Utility", "_Total", true); cpuUtil.NextValue(); } catch (Exception ex) { Log.Write("no cpu util counter: " + ex.Message); }
             // "Processor Frequency" is the *base* clock on most machines and never moves, which is what a Ryzen
             // AI 7 350 owner saw: the number sat at base while the chip boosted. "% Processor Performance" is the
@@ -195,13 +201,14 @@ namespace Ohman {
                     disagreementLogged = true;
                     Log.Write("cpu temperature: the driver reads " + s.CpuTemp.ToString("0") + ", the ACPI zone " + s.AcpiTemp.ToString("0") + "; the driver's number is used");
                 }
-                try { if (cpuUtil != null) s.CpuLoad = Math.Min(100, cpuUtil.NextValue()); } catch { }
+                try { if (cpuTime != null) s.CpuLoad = Math.Max(0, Math.Min(100, cpuTime.NextValue())); } catch { }
+                try { if (cpuUtil != null) cpuWork = Math.Min(100, cpuUtil.NextValue()); } catch { }
                 // The load just read covers the time since the last tick; count it against the zone while the zone
                 // has still never moved. Capped, so one long tray-rate gap is not most of the minute by itself.
                 DateTime tickAt = DateTime.UtcNow;
-                if (!zoneMoved && zoneFirst != 0 && zoneTick != DateTime.MinValue && s.CpuLoad >= ZoneBusyLoad)
+                if (!zoneMoved && zoneFirst != 0 && zoneTick != DateTime.MinValue && cpuWork >= ZoneBusyLoad)
                     zoneBusy += Math.Min(10, (tickAt - zoneTick).TotalSeconds);
-                if (zoneFirst != 0 && zoneTick != DateTime.MinValue && s.CpuLoad >= ZoneBusyLoad && s.AcpiDeciKelvin > 0 && s.AcpiDeciKelvin < ZoneColdBelow)
+                if (zoneFirst != 0 && zoneTick != DateTime.MinValue && cpuWork >= ZoneBusyLoad && s.AcpiDeciKelvin > 0 && s.AcpiDeciKelvin < ZoneColdBelow)
                     zoneColdBusy += Math.Min(10, (tickAt - zoneTick).TotalSeconds);
                 zoneTick = tickAt;
                 try {
@@ -304,7 +311,7 @@ namespace Ohman {
         /// <summary>Every other tick while the GPU is busy; every 30 s once it has been idle three times running. Work
         /// that could be heating the GPU almost always shows on the CPU first, so a busy CPU brings the rate back at once.</summary>
         bool DueForGpu(SensorSnapshot s) {
-            bool cpuBusy = !double.IsNaN(s.CpuLoad) && s.CpuLoad > 25;
+            bool cpuBusy = cpuWork > 25;
             // With the window shut (the tray rates are 5 s and slower) nobody is watching the GPU numbers; only the
             // fan curve reads them, so a busy GPU is asked every 15 s at the most often (slower tray rates keep twice their
             // interval), well inside GpuStaleMs (45 s). A lag spike every 10 s while gaming was reported (#72); see
@@ -510,7 +517,7 @@ namespace Ohman {
             // Past the cap the thread is a background one and goes with the process.
             if (worker != null && worker != Thread.CurrentThread) worker.Join(3000);
             CloseNvml();
-            try { for (int i = 0; i < thermals.Length; i++) { try { thermals[i].Dispose(); } catch { } } if (cpuUtil != null) cpuUtil.Dispose(); if (cpuFreq != null) cpuFreq.Dispose(); if (cpuPower != null) cpuPower.Dispose(); } catch { }
+            try { for (int i = 0; i < thermals.Length; i++) { try { thermals[i].Dispose(); } catch { } } if (cpuTime != null) cpuTime.Dispose(); if (cpuUtil != null) cpuUtil.Dispose(); if (cpuFreq != null) cpuFreq.Dispose(); if (cpuPower != null) cpuPower.Dispose(); } catch { }
         }
     }
 }
