@@ -201,7 +201,13 @@ namespace Ohman {
             try {
                 Say(progress, "Finding the installer…");
                 Release r = Update.LatestOf(SetupRepo, SetupAsset);
-                if (r == null || string.IsNullOrEmpty(r.AssetUrl)) throw new Exception("could not find " + SetupAsset + " on " + SetupRepo);
+                // GitHub's API answers 403 once an address has asked it 60 times in an hour, which a shared or
+                // carrier address does on its own (#178). The release's own download link is not counted against
+                // that, and the file is checked for its author's signature below either way, so it needs no size.
+                if (r == null || string.IsNullOrEmpty(r.AssetUrl)) {
+                    r = new Release { AssetUrl = "https://github.com/" + SetupRepo + "/releases/latest/download/" + SetupAsset };
+                    Log.Write("PawnIO: the release list did not answer; downloading the latest installer directly");
+                }
                 Say(progress, "Downloading " + (r.Size > 0 ? (r.Size / 1024 / 1024.0).ToString("0.0") + " MB" : "the installer") + "…");
                 Update.Download(r.AssetUrl, setup, r.Size);
                 // Checked and launched through one handle. Checking a path and then running that path are two

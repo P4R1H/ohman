@@ -32,28 +32,74 @@ namespace Ohman {
         static readonly Color OffCap = Color.FromRgb(0x1F, 0x1C, 0x1A), OffLegend = Color.FromRgb(0x84, 0x7F, 0x7B),
             WinLegend = Color.FromRgb(0xA2, 0x9D, 0x99), MiniOff = Color.FromRgb(0x2B, 0x28, 0x26), Card = Color.FromRgb(0x16, 0x13, 0x11);
 
-        /// <summary>animate = true eases the drawing toward the new colours (35 % per rendered frame) instead of jumping.</summary>
+        static readonly int[] order = { KeyboardLayouts.ZoneLeft, KeyboardLayouts.ZoneMiddle, KeyboardLayouts.ZoneRight };
+        static readonly Pen selectedPen = Outline(Color.FromRgb(0xFC, 0xFA, 0xF9), 2),
+            hoverPen = Outline(WithA(Colors.White, 0.5), 2), normalPen = Outline(WithA(Colors.Black, 0.22), 1);
+        static Pen Outline(Color c, double width) {
+            var pen = new Pen(B(c), width);
+            pen.Freeze();
+            return pen;
+        }
+        readonly Dictionary<Color, Dictionary<string, FormattedText>> legends = new Dictionary<Color, Dictionary<string, FormattedText>>();
+        FormattedText Legend(string label, Color color) {
+            Dictionary<string, FormattedText> labels;
+            if (!legends.TryGetValue(color, out labels)) legends[color] = labels = new Dictionary<string, FormattedText>();
+            FormattedText text;
+            if (!labels.TryGetValue(label, out text))
+                labels[label] = text = new FormattedText(label, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, face, 10, B(color), 1.0);
+            return text;
+        }
+
+        public KeyboardView() {
+            IsVisibleChanged += delegate { if (!IsVisible && animating) FinishColors(); };
+        }
+        void FinishColors() {
+            StopAnim();
+            Array.Copy(target, shown, shown.Length);
+            InvalidateVisual();
+        }
         public void SetColors(Rgb[] c, bool animate) {
-            if (c == null) c = new Rgb[0];
-            if (!animate || shown.Length != c.Length) { shown = (Rgb[])c.Clone(); target = (Rgb[])c.Clone(); StopAnim(); InvalidateVisual(); return; }
-            target = (Rgb[])c.Clone();
+            int count = c == null ? 0 : c.Length;
+            if (shown.Length != count) {
+                shown = new Rgb[count];
+                target = new Rgb[count];
+                animate = false;
+            }
+            if (count > 0) Array.Copy(c, target, count);
+            if (!animate || !IsVisible || !SystemParameters.ClientAreaAnimation) { FinishColors(); return; }
             if (!animating) { animating = true; CompositionTarget.Rendering += Tick; }
         }
+        TimeSpan? lastFrame;
         void Tick(object o, EventArgs e) {
+            var now = ((RenderingEventArgs)e).RenderingTime;
+            if (lastFrame == now) return;
+            double dt = lastFrame.HasValue ? (now - lastFrame.Value).TotalSeconds : 1.0 / 60;
+            lastFrame = now;
+            double blend = 1 - Math.Pow(0.65, 60 * Math.Max(0, dt));
             bool done = true;
             for (int i = 0; i < shown.Length; i++) {
                 var a = shown[i];
                 var b = target[i];
-                shown[i] = new Rgb(Ease(a.R, b.R), Ease(a.G, b.G), Ease(a.B, b.B));
+                shown[i] = new Rgb(Ease(a.R, b.R, blend), Ease(a.G, b.G, blend), Ease(a.B, b.B, blend));
                 if (shown[i].R != b.R || shown[i].G != b.G || shown[i].B != b.B) done = false;
             }
             InvalidateVisual();
             if (done) StopAnim();
         }
-        static byte Ease(byte a, byte b) { int d = b - a; if (Math.Abs(d) <= 1) return b; return (byte)(a + d * 0.35); }
-        void StopAnim() { if (animating) { animating = false; CompositionTarget.Rendering -= Tick; } }
+        // Always advance at least one step. Truncating a 35% step from 0 toward 2 used to loop forever.
+        static byte Ease(byte a, byte b, double blend) {
+            int d = b - a;
+            return d == 0 ? b : (byte)(a + Math.Sign(d) * Math.Max(1, (int)Math.Round(Math.Abs(d) * blend)));
+        }
+        void StopAnim() {
+            if (!animating) return;
+            animating = false;
+            lastFrame = null;
+            CompositionTarget.Rendering -= Tick;
+        }
 
         public void SetLayout(List<KeyDef> keys) {
+            legends.Clear();
             Keys = keys;
             unitsW = 0;
             unitsH = 0;
@@ -102,7 +148,6 @@ namespace Ohman {
             // the right-hand keys, where the keyboard never shows it (#87).
             if (zones != 4 || shown.Length < 4) return ToColor(shown[Math.Min(shown.Length - 1, Math.Max(0, k.Zone))]);
             if (k.Zone == KeyboardLayouts.ZoneWasd) return ToColor(shown[KeyboardLayouts.ZoneWasd]);
-            int[] order = { KeyboardLayouts.ZoneLeft, KeyboardLayouts.ZoneMiddle, KeyboardLayouts.ZoneRight };
             const int n = 3;
             double t = (k.X + k.W / 2) / unitsW * n - 0.5;                       // position in zone-centre units
             int i0 = (int)Math.Floor(t), i1 = i0 + 1;
@@ -138,12 +183,12 @@ namespace Ohman {
                 if (anyHover && !hov && !sel) { fill = Mix(Card, fill, 0.32); legend = WithA(legend, 0.45); }
                 dc.DrawRoundedRectangle(B(fill), null, r, radius, radius);
                 if (!Interactive) continue;
-                if (sel) dc.DrawRoundedRectangle(null, new Pen(B(Color.FromRgb(0xFC, 0xFA, 0xF9)), 2), new Rect(r.X + 1, r.Y + 1, Math.Max(0, r.Width - 2), Math.Max(0, r.Height - 2)), radius, radius);
-                else if (hov) dc.DrawRoundedRectangle(null, new Pen(B(WithA(Colors.White, 0.5)), 2), new Rect(r.X + 1, r.Y + 1, Math.Max(0, r.Width - 2), Math.Max(0, r.Height - 2)), radius, radius);
-                else dc.DrawRoundedRectangle(null, new Pen(B(WithA(Colors.Black, 0.22)), 1), new Rect(r.X + 0.5, r.Y + 0.5, Math.Max(0, r.Width - 1), Math.Max(0, r.Height - 1)), radius, radius);
+                if (sel) dc.DrawRoundedRectangle(null, selectedPen, new Rect(r.X + 1, r.Y + 1, Math.Max(0, r.Width - 2), Math.Max(0, r.Height - 2)), radius, radius);
+                else if (hov) dc.DrawRoundedRectangle(null, hoverPen, new Rect(r.X + 1, r.Y + 1, Math.Max(0, r.Width - 2), Math.Max(0, r.Height - 2)), radius, radius);
+                else dc.DrawRoundedRectangle(null, normalPen, new Rect(r.X + 0.5, r.Y + 0.5, Math.Max(0, r.Width - 1), Math.Max(0, r.Height - 1)), radius, radius);
                 string label = k.Label.Trim();
                 if (label.Length > 0 && r.Width >= 14) {
-                    var ft = new FormattedText(label, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, face, 10, B(legend), 1.0);
+                    var ft = Legend(label, legend);
                     dc.DrawText(ft, new Point(r.X + (r.Width - ft.Width) / 2, r.Y + (r.Height - ft.Height) / 2));
                 }
             }

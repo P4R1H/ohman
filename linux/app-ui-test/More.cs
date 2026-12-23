@@ -168,7 +168,7 @@ namespace Ohman {
                 Check(light.IsChecked, "tray: ticked again");
             }
             // ticks are refreshed when the menu opens, whatever happened before
-            foreach (var x in G<object[]>("trayModes").Cast<NativeMenuItem>()) x.IsChecked = false;
+            foreach (var x in G<object[]>("trayModes").OfType<NativeMenuItem>()) x.IsChecked = false;
             foreach (var i in tray.Menu.GetType().GetInterfaces()) { var m = i.GetMethod("RaiseOpening"); if (m != null) m.Invoke(tray.Menu, null); }
             TraySync("tray: opening the menu");
             var show = item("Show " + Program.DisplayName);
@@ -196,6 +196,11 @@ namespace Ohman {
             Check(close.Opacity == 1, "window: the close button fades in when the pointer is over the window");
             var ui = G<DispatcherTimer>("uiTimer");
             Check(ui.IsEnabled, "window: the readouts' timer runs while the window is shown");
+            // The charger, as the sensors report it: the engine has to hear of it both ways.
+            foreach (bool bat in new[] { true, false }) {
+                // Said again on each look: the real sensors run beside this and report this machine's own supply.
+                Check(Until(delegate { if (E.OnBattery == bat) return true; Call("OnSensors", new SensorSnapshot { OnBattery = bat }); return false; }, 1500), "window: " + (bat ? "unplugging" : "plugging in") + " reaches the engine");
+            }
             Click(close, "window: the close button");
             Check(!win.IsVisible && !ui.IsEnabled, "window: it hides the window and stops the readouts' timer");
             Check(open.Contains(win) || !G<bool>("exiting"), "window: hidden, not closed");

@@ -7,14 +7,23 @@ setlocal
 cd /d "%~dp0"
 set CSC=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe
 set WPF=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\WPF
-set REFS=/r:System.Management.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Xaml.dll /r:"%WPF%\PresentationCore.dll" /r:"%WPF%\PresentationFramework.dll" /r:"%WPF%\WindowsBase.dll"
-set SRC=src\Meta.cs src\Lang.cs src\App.cs src\Choice.cs src\win\Support.cs src\Platform.cs src\Hardware.cs src\win\Mailbox.cs src\win\Dmi.cs src\win\BiosEvents.cs src\win\KeyNames.cs src\win\Sensors.cs src\win\EcLock.cs src\win\Power.cs src\win\Host.cs src\win\Display.cs src\win\AppPaths.cs src\win\Driver.cs src\win\Hid.cs src\win\WinLighting.cs src\win\Update.cs src\Ec.cs src\Cpu.cs src\Hid.cs src\McuKeyboard.cs src\Lighting.cs src\Keyboard.cs src\KeyboardView.cs src\Update.cs src\Theme.cs src\Controls.cs src\Curve.cs src\Sensors.cs src\Hotkeys.cs src\Engine.cs src\Scenario.cs src\Bench.cs src\win\Bench.cs src\BenchUi.cs src\Ui.cs src\Program.cs
+set REFS=/r:System.Runtime.Serialization.dll /r:System.Management.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Xaml.dll /r:"%WPF%\PresentationCore.dll" /r:"%WPF%\PresentationFramework.dll" /r:"%WPF%\WindowsBase.dll"
+set SRC=src\Meta.cs src\Lang.cs src\App.cs src\Choice.cs src\win\Support.cs src\Platform.cs src\Hardware.cs src\win\Mailbox.cs src\win\Dmi.cs src\win\BiosEvents.cs src\win\KeyNames.cs src\win\Sensors.cs src\win\EcLock.cs src\win\Power.cs src\win\Host.cs src\win\Display.cs src\win\AppPaths.cs src\win\Driver.cs src\win\Hid.cs src\win\WinLighting.cs src\win\Update.cs src\Ec.cs src\Cpu.cs src\Hid.cs src\McuKeyboard.cs src\Lighting.cs src\Keyboard.cs src\KeyboardView.cs src\Update.cs src\Theme.cs src\Controls.cs src\Curve.cs src\Sensors.cs src\Hotkeys.cs src\Engine.cs src\Scenario.cs src\Bench.cs src\Overlay.cs src\win\Bench.cs src\win\Frames.cs src\BenchUi.cs src\OverlayUi.cs src\Ui.cs src\Program.cs
 set RES=/resource:src\Ui.xaml,Ohman.Ui.xaml /resource:fonts\IBMPlexSans-Regular.ttf,Ohman.fonts.IBMPlexSans-Regular.ttf /resource:fonts\IBMPlexSans-Medium.ttf,Ohman.fonts.IBMPlexSans-Medium.ttf /resource:fonts\IBMPlexSans-SemiBold.ttf,Ohman.fonts.IBMPlexSans-SemiBold.ttf /resource:fonts\IBMPlexMono-Regular.ttf,Ohman.fonts.IBMPlexMono-Regular.ttf /resource:fonts\IBMPlexMono-Medium.ttf,Ohman.fonts.IBMPlexMono-Medium.ttf /resource:fonts\OFL.txt,Ohman.fonts.OFL.txt
 :: Signed PawnIO modules (third_party\PawnIO.Modules, LGPL-2.1): the driver loads only these, so they travel inside the exe.
 :: Game names for the benchmark (third_party\CapFrameX, MIT): exe name to the name people know the game by.
 set RES=%RES% /resource:third_party\CapFrameX\games.txt,Ohman.games.txt
 set RES=%RES% /resource:third_party\PawnIO.Modules\LpcACPIEC.bin,Ohman.pawnio.LpcACPIEC.bin /resource:third_party\PawnIO.Modules\IntelMSR.bin,Ohman.pawnio.IntelMSR.bin /resource:third_party\PawnIO.Modules\AMDFamily17.bin,Ohman.pawnio.AMDFamily17.bin /resource:third_party\PawnIO.Modules\COPYING,Ohman.pawnio.COPYING
 if not exist preview mkdir preview
+
+:: Hardware-free regression checks. Compile in a fake mailbox instead of the Windows WMI implementation.
+if /i "%~1"=="board-tests" (
+    "%CSC%" /nologo /target:exe /main:BoardTests /platform:x64 /optimize+ /warn:1 /out:preview\board-tests.exe %REFS% %SRC:src\win\Mailbox.cs=tools\board-tests.cs%
+    if errorlevel 1 exit /b 1
+    :: || and not errorlevel 1: a test that throws exits with a negative code, which errorlevel 1 does not see.
+    preview\board-tests.exe || exit /b 1
+    exit /b 0
+)
 
 :: 1. preview build without an icon, used to generate app.ico
 "%CSC%" /nologo /target:winexe /platform:x64 /optimize+ /warn:1 /out:preview\Ohman.exe /win32manifest:app.demo.manifest %RES% %REFS% %SRC%

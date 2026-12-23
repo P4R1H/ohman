@@ -155,6 +155,12 @@ namespace Ohman {
                 Check(slPower.Value == 10 && Txt(txtPower) == "+10 W", "home: the slider and its text follow the drag (" + slPower.Value + ", \"" + Txt(txtPower) + "\")");
                 Check(Until(delegate { return E.S.TdpOffset == 10; }), "home: the engine has +10 W");
                 Settle();
+                // Unleashed's gain exists in no other mode on some boards: the row comes and goes, and the window with it.
+                double tall = win.ClientSize.Height;
+                E.P.HasPowerGain = false; win.Refresh(); Settle(500);
+                double less = win.ClientSize.Height;
+                E.P.HasPowerGain = true; win.Refresh(); Settle(500);
+                Check(less < tall - 20 && win.ClientSize.Height == tall, "home: the window is as tall as the page without the power row, and with it again (" + tall + ", " + less + ", " + win.ClientSize.Height + ")");
                 Drag(slPower, 7, "home: power gain to 7");
                 Check(slPower.Value == 5 && Txt(txtPower) == "+5 W", "home: a drag between ticks snaps to the nearest (" + slPower.Value + ")");
                 Check(Until(delegate { return E.S.TdpOffset == 5; }), "home: the engine has +5 W");

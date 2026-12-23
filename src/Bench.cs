@@ -324,7 +324,7 @@ namespace Ohman {
                         case "gpu": r.Gpu = v; break;
                         case "gpudriver": r.GpuDriver = v; break;
                         case "mode": r.Mode = v; break;
-                        case "modeindex": r.ModeIndex = Math.Max(0, Math.Min(2, I(v))); break;
+                        case "modeindex": r.ModeIndex = Math.Max(0, Math.Min(Engine.ModeNames.Length - 1, I(v))); break;
                         case "ac": r.OnAc = v != "0"; break;
                         case "res": { int x = v.IndexOf('x'); if (x > 0) { r.ResW = I(v.Substring(0, x)); r.ResH = I(v.Substring(x + 1)); } break; }
                         case "hz": r.Hz = I(v); break;
@@ -428,7 +428,7 @@ namespace Ohman {
             "paradox launcher", "xboxapp", "xboxpcapp", "gamingservices", "playnite.desktopapp", "playnite.fullscreenapp", "launchbox", "skif", "launcher", "setup", "updater",
             "nvidia overlay", "nvidia share", "nvidia app", "nvidia geforce experience", "nvcplui", "radeonsoftware", "radeonsettings", "amdrsserv", "intelgraphicssoftware", "arccontrol",
             "rtss", "msiafterburner", "obs64", "obs32", "streamlabs obs", "medal", "medalencoder", "discord", "wgc_renderer", "wgc_renderer_host", "losslessscaling", "magpie",
-            "wallpaper32", "wallpaper64", "livelywpf", "slack", "teams", "ms-teams", "telegram", "whatsapp", "spotify", "code", "devenv",
+            "vlc", "mpv", "mpc-hc64", "mpc-be64", "potplayermini64", "microsoft.media.player", "powerpnt", "mstsc", "wallpaper32", "wallpaper64", "livelywpf", "slack", "teams", "ms-teams", "telegram", "whatsapp", "spotify", "code", "devenv",
             "armourycrate", "icue", "lghub", "steelseriesgg", "nzxt cam", "fancontrol", "hwinfo64", "omen command center", "omencommandcenterbackground", "hp.omen.omencommandcenter",
             "presentmon", "capframex", "ocat", "ohman", "vrcompositor", "vrmonitor", "oculusclient"
         };
@@ -440,6 +440,11 @@ namespace Ohman {
         }
 
         static Dictionary<string, string> names;
+        /// <summary>An exe name on the list of games people know.</summary>
+        public static bool Known(string stem) {
+            if (names == null) names = LoadNames();
+            return !string.IsNullOrEmpty(stem) && names.ContainsKey(stem.ToLowerInvariant());
+        }
         /// <summary>The name people know a game by, from CapFrameX's list (third_party\CapFrameX), else the exe's
         /// own description, else its window title, else the exe name.</summary>
         public static string Name(string stem, string exePath, IntPtr hwnd) {
@@ -927,7 +932,7 @@ namespace Ohman {
             if (seen != null) { fan1 = seen[0]; fan2 = seen[1]; }
             else if (Mono() - fanRead >= 10) {
                 fanRead = Mono();
-                try { int[] lv = E.Hw.GetFanLevels(); if (lv != null && lv.Length >= 2) { fan1 = lv[0]; fan2 = lv[1]; E.NoteFanLevels(lv); } } catch { }
+                try { int[] lv = E.ReadFans(); if (lv != null && lv.Length >= 2) { fan1 = lv[0]; fan2 = lv[1]; E.NoteFanLevels(lv); } } catch { }
             }
             var b = new BenchSample { Q0 = q0, Q1 = q1 };
             sampleFrom = q1;

@@ -43,6 +43,11 @@ jobs:
           Copy-Item Ohman.exe dist\Ohman.exe
           Get-ChildItem dist
 
+      # Run after packaging so the simulated test executable stays out of the ZIP.
+      - name: Check updater and board regressions
+        shell: cmd
+        run: build.cmd board-tests
+
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:

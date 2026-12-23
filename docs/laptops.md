@@ -6,10 +6,9 @@ the only model-specific thing in the app, and it lives in one table: [`src/Platf
 
 ## The two states
 
-Every OMEN and Victus laptop is **supported**, and there is no "unsupported" list. A board nobody has ever seen
-still runs: Ohman reads the firmware's own system-design data, works out which generation it is, and drives it
+Ohman checks each laptop at startup. On an unfamiliar board, it reads the firmware's own system-design data, works out which generation it is, and drives it
 with the mode bytes documented for that generation. Power, GPU and lighting appear only where the firmware
-answers for them. If it answers with nothing usable, Ohman stays read-only and says so in the window.
+answers for them. If the thermal policy is unknown, Ohman leaves fans and performance modes alone. Keyboard lighting can still work independently, as reported on [8575](https://github.com/P4R1H/ohman/issues/195).
 
 A model becomes **verified** once somebody has run the checklist below on that exact board and every control
 did what it says. Its settings are then fixed rather than worked out at run time.
@@ -40,9 +39,17 @@ by a person yet. See [Verifying your laptop](#verifying-your-laptop), it takes f
 | Model | Board ids |
 |---|---|
 | OMEN 16 (2021–2022) | `8A42`, `8A43`, `8A44`, `8A4C` ✓, `8A4D` |
-| OMEN 16 (2023–2025) | `8BA9` ✓, `8BAA`, `8BAB` ✓, `8BCA` ✓, `8BCD` ✓, `8C76` ✓, `8C77`, `8C78`, `8D24` ✓, `8D26`, `8D2F` ✓, `8D3F` ✓, `8E35` ✓, `8E71` ✓ |
+| OMEN 16 (2023–2025) | `8BA9` ✓, `8BAA`, `8BAB` ✓, `8BAC` ✓, `8BCA` ✓, `8BCD` ✓, `8C76` ✓, `8C77`, `8C78`, `8CC0` ✓, `8D24` ✓, `8D26` ✓, `8D2F` ✓, `8D3F` ✓, `8E35` ✓, `8E71` ✓ |
 | OMEN MAX 16 (2025) | `8D41` ✓, `8D87` ✓, `8D88` |
+| HyperX OMEN MAX 16-ah1xxx (2026) | [`8E9A`](https://github.com/P4R1H/ohman/issues/199) (partial report, Eco and Balanced share the same mode byte) |
 | Other boards `hp-wmi` lists as OMEN | `8DD6` |
+
+On [8D88](https://github.com/P4R1H/ohman/issues/10) with BIOS F.07, the owner’s OMEN Gaming Hub log
+shows a 95–125 W concurrent budget and a 125 W request, so power gain goes to +30 W there.
+
+HP's Unleashed mode is offered on `8D88` (#10), `8D26` (#203) and `8E41` (#62), where an owner's log or test
+shows the mode byte and the budget that goes with it. If OMEN Gaming Hub shows Unleashed on yours and Ohman does
+not, open an issue with OGH's log from a session where you switched to it.
 
 ### OMEN 15 and OMEN 17
 
@@ -55,7 +62,7 @@ by a person yet. See [Verifying your laptop](#verifying-your-laptop), it takes f
 | OMEN 17 (17-db1xxx) | `8E10` ✓ |
 | HyperX OMEN 15-gb0xxx (2026) | `8EEC` ✓ |
 | HyperX OMEN 15-ga0xxx (2026) | `8EDD` ✓ |
-| OMEN 15 / 17, 2018–2021 generations | `84DA`, `84DB`, `84DC`, `8572`, `8573`, `8575`, `8601`, `8602`, `8604`, `8605`, `8606`, `8607`, `860A`, `8746`, `8747`, `8748` ✓, `8749`, `874A`, `8786`, `8787` ✓, `8788`, `878A`, `878B`, `878C`, `87B5`, `886B`, `886C`, `88C8`, `88CB`, `88D1` ✓, `88D2` ✓, `88F4` ✓, `88F5`, `88F6`, `88F7`, `88FD`, `88FE` ✓, `88FF`, `8900`, `8901`, `8902`, `8912` ✓, `8917`, `8918`, `8949`, `894A`, `89EB` |
+| OMEN 15 / 17, 2018–2021 generations | `84DA`, `84DB`, `84DC`, `8572`, `8573`, `8575`, `8601`, `8602`, `8604`, `8605`, `8606`, `8607`, `860A`, `8746`, `8747`, `8748` ✓, `8749`, `874A`, `8786`, `8787` ✓, `8788`, `878A`, `878B`, `878C`, `87B5`, `886B`, `886C`, `88C8`, `88CB`, `88D1` ✓, `88D2` ✓, `88F4` ✓, `88F5`, `88F6`, `88F7` ✓, `88FD`, `88FE` ✓, `88FF`, `8900`, `8901`, `8902`, `8912` ✓, `8917`, `8918`, `8949`, `894A`, `89EB` |
 
 ### Victus
 
@@ -66,10 +73,11 @@ are written down:
 | Model | Board ids | Mode bytes |
 |---|---|---|
 | Victus 16 (2021–2023) | `88F8`, `8A25` ✓ | from `hp-wmi` |
+| Victus 15-fa0xxx | [`8A4F`](https://github.com/P4R1H/ohman/issues/93) | v0 firmware reporting no software fan control needs the driver and a verified controller map for Manual and Curve |
 | Victus 15-fb0xxx | `8A3D` ✓ | from `hp-wmi`, no quiet mode |
 | Victus 16-r0xxx | `8BC2` ✓ | OMEN bytes; `hp-wmi` lists it as OMEN despite the name |
-| Victus 16 S / R (2023–2024) | `8B2F`, `8BBE` ✓, `8BD4` ✓, `8BD5` ✓, `8C99` ✓, `8C9C` ✓ | from `hp-wmi`, no quiet mode |
-| Victus 15 and 16, other models | `88D9`, `88DA`, `88EB` ✓, `88EE` ✓, `8A26` ✓, `8A3E`, `8A3F` ✓, `8BB1` ✓, `8C2F`, `8C30`, `8C3F`, `8C40` ✓, `8D07`, `8DCD` ✓, `8DCF` ✓, `8DD0` ✓, `8DD2` ✓, `8E5C` ✓, `8E5E`, `8E5F` ✓ | from the firmware |
+| Victus 16 S / R (2023–2024) | `8B2F`, `8BBE` ✓, `8BD4` ✓, `8BD5` ✓, `8C99` ✓, `8C9C` ✓, `8C9D` ✓ | from `hp-wmi`, no quiet mode |
+| Victus 15 and 16, other models | `88D9`, `88DA`, `88EB` ✓, `88EE` ✓, `88F9` ✓, `8A26` ✓, `8A3E`, `8A3F` ✓, `8BB1` ✓, `8BC8` ✓, `8C2F` ✓, `8C30` ✓, `8C3F`, `8C40` ✓, `8D07`, `8DCD` ✓, `8DCF` ✓, `8DD0` ✓, `8DD2` ✓, `8E5C` ✓, `8E5E`, `8E5F` ✓ | from the firmware |
 
 "from the firmware" is the same path every unlisted OMEN takes: Ohman asks the board which firmware generation
 it is and drives it with that generation's bytes. On a v0 Victus that includes the quiet byte `0x03` for Eco:

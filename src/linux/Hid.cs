@@ -81,9 +81,13 @@ namespace Ohman {
             }
             // The HID device's parent is the USB interface ("1-5:1.2"), whose bInterfaceNumber is the mi_ in a
             // Windows path. Not a USB device (I2C, Bluetooth): no interface number, and no "mi_" in the path.
+            //
+            // Not "device/..": .NET collapses the ".." before the symlink is followed, so bInterfaceNumber was
+            // looked for in the hidraw node's own directory and no device ever got an mi_.
             string mi = "";
             try {
-                string n = Host.ReadText(System.IO.Path.Combine(hid, "..", "bInterfaceNumber"));
+                string iface = InterfaceDir(sysDir);
+                string n = iface != null ? Host.ReadText(System.IO.Path.Combine(iface, "bInterfaceNumber")) : "";
                 if (n.Length > 0) mi = "#mi_" + Convert.ToInt32(n, 16).ToString("x2");
             } catch { }
             // Not File.ReadAllBytes: sysfs says this file is 4096 bytes long whatever the descriptor's size, and
@@ -99,6 +103,18 @@ namespace Ohman {
                 c.VendorId = vid; c.ProductId = pid; c.Product = name;
                 found.Add(c);
             }
+        }
+
+        /// <summary>The USB interface directory a HID device hangs off, or null when it is not on USB.</summary>
+        static string InterfaceDir(string sysDir) {
+            try {
+                // Two steps: the "device" link is relative to the node it sits in, so the node is followed first.
+                var node = Directory.ResolveLinkTarget(sysDir, true);
+                string dir = node != null ? node.FullName : sysDir;
+                var dev = Directory.ResolveLinkTarget(System.IO.Path.Combine(dir, "device"), true);
+                if (dev != null) return System.IO.Path.GetDirectoryName(dev.FullName);
+            } catch { }
+            return null;
         }
 
         /// <summary>A report descriptor as its top-level collections: the usage each declares and the longest

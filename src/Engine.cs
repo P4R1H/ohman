@@ -68,10 +68,10 @@ namespace Ohman {
     }
 
     public sealed class Settings {
-        public int ModeIndex = 1;                   // 0 Eco, 1 Balanced, 2 Performance
-        // one profile per mode; Performance defaults to OGH's +15 W gain, the others to +0
-        public readonly ModeProfile[] Modes = { new ModeProfile(), new ModeProfile(), new ModeProfile { TdpOffset = 15 } };
-        public ModeProfile Cur { get { return Modes[Math.Max(0, Math.Min(2, ModeIndex))]; } }
+        public int ModeIndex = 1;                   // 0 Eco, 1 Balanced, 2 Performance, 3 Unleashed (where the board has it)
+        // one profile per mode; Performance defaults to OGH's +15 W gain, Unleashed to all of it (Init brings it down to the board's own), the others to +0
+        public readonly ModeProfile[] Modes = { new ModeProfile(), new ModeProfile(), new ModeProfile { TdpOffset = 15 }, new ModeProfile { TdpOffset = 30 } };
+        public ModeProfile Cur { get { return Modes[Math.Max(0, Math.Min(Modes.Length - 1, ModeIndex))]; } }
         public FanMode Fan { get { return Cur.Fan; } set { Cur.Fan = value; } }
         public int Fan1 { get { return Cur.Fan1; } set { Cur.Fan1 = value; } }
         public int Fan2 { get { return Cur.Fan2; } set { Cur.Fan2 = value; } }
@@ -113,6 +113,7 @@ namespace Ohman {
         public bool TookWinLighting = false;        // we switched Windows Dynamic Lighting off and owe it back
         public bool PerKeyReset = false;            // the one-time clear of the all-white per-key array
         public bool McuLightChosen = false;         // a Primax per-key keyboard is left alone until its owner picks a mode
+        public bool StoredChosen = false;           // a keyboard that keeps its colours in memory keeps them until its owner picks one here
         public bool McuLayoutMigrated = false;      // 1.2.3: keys first drawn in 1.2.3 took their old neighbour's colour
         public string AutostartExe = "";            // the exe the logon task was last registered for
         public int FanBeforeMax = 0;                // FanMode that Max interrupted; survives a restart
@@ -138,6 +139,7 @@ namespace Ohman {
         public int BenchWarm = 0, BenchMeasure = 1; // benchmark: warm up auto / 2:00 / skip, measure 0:30 / 1:00 / 3:00
         public int ShareLayout = 0;                 // share card: 0 Summary, 1 Graphs, 2 Square
         public bool BenchPill = true;               // the small overlay over the game during a run
+        public OverlayLook Overlay = new OverlayLook();   // the in-game overlay; replaced whole, never edited in place
         public readonly Dictionary<string, string> GameSettings = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);   // per game (exe name, lower case): the settings line the owner typed
 
         static readonly string File_ = AppPaths.StateFile;
@@ -180,13 +182,14 @@ namespace Ohman {
         public void Apply(string k, string v) {
             var s = this;
             try {
-                // per-mode keys: M0.Fan=… M1.TdpOffset=… (M0 Eco, M1 Balanced, M2 Performance)
-                if (k.Length > 3 && k[0] == 'M' && char.IsDigit(k[1]) && k[2] == '.') { int mi = k[1] - '0'; if (mi >= 0 && mi < 3) Modes[mi].Apply(k.Substring(3), v); return; }
+                // per-mode keys: M0.Fan=… M1.TdpOffset=… (M0 Eco, M1 Balanced, M2 Performance, M3 Unleashed)
+                if (k.Length > 3 && k[0] == 'M' && char.IsDigit(k[1]) && k[2] == '.') { int mi = k[1] - '0'; if (mi >= 0 && mi < Modes.Length) Modes[mi].Apply(k.Substring(3), v); return; }
                 if (k.StartsWith("Game.", StringComparison.Ordinal)) {
                     string g = k.Substring(5).Trim().ToLowerInvariant();
                     if (g.Length > 0 && v.Trim().Length > 0) s.GameSettings[g] = v.Trim().Length > 80 ? v.Trim().Substring(0, 80) : v.Trim();
                     return;
                 }
+                if (k.StartsWith(OverlayLook.Prefix, StringComparison.Ordinal)) { s.Overlay.Apply(k.Substring(OverlayLook.Prefix.Length), v); return; }
                 if (k.StartsWith("Hotkey.", StringComparison.Ordinal)) {
                     int hi = Array.IndexOf(HotkeyTable.Keys, k.Substring(7));
                     if (hi >= 0) s.HotkeyText[hi] = v.Trim();
@@ -199,7 +202,7 @@ namespace Ohman {
                     bool b;
                     switch (k) {
                         case "Ver": if (TryInt(v, out n)) s.Ver = n; break;
-                        case "ModeIndex": if (TryInt(v, out n)) s.ModeIndex = Math.Max(0, Math.Min(2, n)); break;
+                        case "ModeIndex": if (TryInt(v, out n)) s.ModeIndex = Math.Max(0, Math.Min(Modes.Length - 1, n)); break;
                         case "EcoCool": if (bool.TryParse(v, out b)) s.EcoCool = b; break;
                         case "Key": if (TryInt(v, out n)) s.Key = (KeyAction)Math.Max(0, Math.Min(4, n)); break;
                         case "KeyId": if (TryInt(v, out n)) s.KeyId = (uint)n; break;
@@ -219,6 +222,7 @@ namespace Ohman {
                         case "TookWinLighting": if (bool.TryParse(v, out b)) s.TookWinLighting = b; break;
                         case "PerKeyReset": if (bool.TryParse(v, out b)) s.PerKeyReset = b; break;
                         case "McuLightChosen": if (bool.TryParse(v, out b)) s.McuLightChosen = b; break;
+                        case "StoredChosen": if (bool.TryParse(v, out b)) s.StoredChosen = b; break;
                         case "McuLayoutMigrated": if (bool.TryParse(v, out b)) s.McuLayoutMigrated = b; break;
                         case "AutostartExe": s.AutostartExe = v.Length > 400 ? "" : v; break;
                         case "FanBeforeMax": if (TryInt(v, out n)) s.FanBeforeMax = Math.Max(0, Math.Min(3, n)); break;
@@ -301,8 +305,8 @@ namespace Ohman {
                 sb.AppendLine("Ver=" + FileVer);
                 sb.AppendLine("ModeIndex=" + (SavedModeOverride >= 0 ? SavedModeOverride : ModeIndex));
                 sb.AppendLine("EcoCool=" + EcoCool);
-                sb.AppendLine("# per-mode profiles: M0 = Eco, M1 = Balanced, M2 = Performance");
-                for (int i = 0; i < 3; i++) Modes[i].Write(sb, "M" + i + ".");
+                sb.AppendLine("# per-mode profiles: M0 = Eco, M1 = Balanced, M2 = Performance, M3 = Unleashed");
+                for (int i = 0; i < Modes.Length; i++) Modes[i].Write(sb, "M" + i + ".");
                 sb.AppendLine("Key=" + (int)Key);
                 sb.AppendLine("KeyId=" + KeyId);
                 sb.AppendLine("KeyData=" + KeyData);
@@ -348,6 +352,7 @@ namespace Ohman {
                 sb.AppendLine("TookWinLighting=" + TookWinLighting);
                 sb.AppendLine("PerKeyReset=" + PerKeyReset);
                 sb.AppendLine("McuLightChosen=" + McuLightChosen);
+                sb.AppendLine("StoredChosen=" + StoredChosen);
                 if (McuLayoutMigrated) sb.AppendLine("McuLayoutMigrated=True");
                 if (AutostartExe.Length > 0) sb.AppendLine("AutostartExe=" + AutostartExe);
                 sb.AppendLine("FanBeforeMax=" + FanBeforeMax);
@@ -359,6 +364,7 @@ namespace Ohman {
                 sb.AppendLine("BenchMeasure=" + BenchMeasure);
                 sb.AppendLine("ShareLayout=" + ShareLayout);
                 sb.AppendLine("BenchPill=" + BenchPill);
+                Overlay.Write(sb);
                 var games = new List<string>(GameSettings.Keys);
                 games.Sort(StringComparer.Ordinal);
                 foreach (string g in games) if (g.IndexOf('=') < 0) sb.AppendLine("Game." + g + "=" + GameSettings[g].Replace('\r', ' ').Replace('\n', ' '));   // a key with '=' would read back as another
@@ -397,8 +403,13 @@ namespace Ohman {
         public event Action<uint, uint> AnyKeyEvent;      // every hpqBEvnt
         public event Action<Rgb[]> FrameChanged;           // an effect frame was written to the keyboard (worker thread)
 
-        public static readonly string[] ModeNames = { "Eco", "Balanced", "Performance" };
-        public byte[] ModeBytes { get { return new byte[] { S.EcoCool ? P.ModeCool : P.ModeEco, P.ModeBalanced, P.ModePerformance }; } }
+        public static readonly string[] ModeNames = { "Eco", "Balanced", "Performance", "Unleashed" };
+        public const int Unleashed = 3;
+        public bool HasUnleashed { get { return P.ModeUnleashed != 0; } }
+        public int ModeCount { get { return HasUnleashed ? 4 : 3; } }
+        /// <summary>Unleashed draws more than some chargers give and takes the rest from the battery, so it is a mode for
+        /// the charger: on battery the laptop runs it as Performance.</summary>
+        public byte[] ModeBytes { get { return new byte[] { S.EcoCool ? P.ModeCool : P.ModeEco, P.ModeBalanced, P.ModePerformance, HasUnleashed && !OnBattery ? P.ModeUnleashed : P.ModePerformance }; } }
         public bool OnBattery;                              // mirrored into the SetMode payload like OGH does (BiosAutoFanControlInDc)
         public volatile bool ScreenOff;                     // the console display is off (screen timeout, lid shut with no other screen, modern standby)
 
@@ -406,7 +417,7 @@ namespace Ohman {
         public PlatformProfile P = new PlatformProfile { Name = "(detecting)", Boards = new string[0] };   // replaced by Init
         public string Board = "", Model = "";
         public bool Desktop;                                // a desktop: never driven, keyboard lighting left alone (#83)
-        public bool Supported;                              // false = unknown board: read-only, no BIOS writes
+        public bool Supported;                              // false = no performance writes. Lighting is probed independently.
         public bool Generic;                                // true = profile built at run time from the firmware (unverified model)
         public int GpuMode = -1;                            // graphics mode the firmware reports (0 Hybrid, 1 Discrete, 2 Optimus, 3 iGPU only), -1 unknown
         public int GpuModePending = -1;                     // mode written this session, live after a restart
@@ -422,7 +433,7 @@ namespace Ohman {
             int bit = mode == 3 ? 1 : mode == 0 ? 2 : mode == 1 ? 4 : 8;
             return (Info.GpuModes & bit) != 0;
         }
-        public ILighting Light;                             // null = this keyboard has no controllable lighting (or read-only board)
+        public ILighting Light;                             // null = lighting unavailable or hidden
         public Rgb[] LightColors = new Rgb[0];              // what the app believes the zones show
         public bool ReadOnly { get { return !Supported && !Hw.IsDemo; } }
 
@@ -467,7 +478,9 @@ namespace Ohman {
         /// <summary>The scripted run's clock; the scenario moves it forward between steps.</summary>
         public DateTime ScriptedNow = new DateTime(2026, 1, 1, 12, 0, 0);
         DateTime Now { get { return Scripted ? ScriptedNow : DateTime.Now; } }
-        /// <summary>The same clock for what is kept in UTC. A scripted run has one clock and no time zone.</summary>
+        /// <summary>The same clock for what is kept in UTC and for every "how long since": local time steps an hour back
+        /// in autumn, and more on a flight, and a keep-alive measured in it stops for as long. A scripted run has one
+        /// clock and no time zone.</summary>
         DateTime NowUtc { get { return Scripted ? ScriptedNow : DateTime.UtcNow; } }
         /// <summary>Simulated hardware that is to be left alone by the parts that only make sense on a real
         /// laptop (the guard, the exit hand-off, the display hand-off). A scripted run wants those exercised.</summary>
@@ -479,12 +492,19 @@ namespace Ohman {
             if (which == 'f') FanTick(); else if (which == 'g') GuardTick(); else if (which == 'h') Heartbeat();
         }
 
-        public int ModeIndex { get { return Math.Max(0, Math.Min(2, S.ModeIndex)); } }
+        public int ModeIndex { get { return Math.Max(0, Math.Min(ModeCount - 1, S.ModeIndex)); } }
         public byte ModeByte { get { return ModeBytes[ModeIndex]; } }
         public string ModeName { get { return ModeNames[ModeIndex]; } }
         public int BaseTdp { get { return Info.Valid && Info.DefaultConcurrentTdp > 0 ? Info.DefaultConcurrentTdp : P.TdpBase; } }
         public int MaxOffset { get { return P.TdpGainMax; } }
-        public int CurrentTdp { get { return BaseTdp + Math.Max(0, Math.Min(MaxOffset, S.TdpOffset)); } }   // clamped here too: the file is hand-editable
+        /// <summary>Whether this mode has a power gain to set. The slider follows it.</summary>
+        public bool HasPowerGain { get { return P.HasPowerGain && !PowerRefused && (!P.GainOnlyUnleashed || ModeIndex == Unleashed); } }
+        public volatile int BatteryPercent = -1;            // from the sensors, -1 unknown
+        const int UnleashedMinBattery = 40;                 // UnleashedModeMinimumBatteryValue in OGH's log on 8D88 and 8D26
+        /// <summary>Unleashed's extra budget is not sent on battery, nor with the charger in and the battery under OGH's
+        /// own minimum: past what the charger gives it comes out of the battery, and a long game would empty it.</summary>
+        public bool GainHeld { get { return ModeIndex == Unleashed && (OnBattery || (BatteryPercent >= 0 && BatteryPercent < UnleashedMinBattery)); } }
+        public int CurrentTdp { get { return BaseTdp + (!HasPowerGain || GainHeld ? 0 : Math.Max(0, Math.Min(MaxOffset, S.TdpOffset))); } }   // clamped here too: the file is hand-editable
         public uint KeyId { get { return S.KeyId != 0 ? S.KeyId : P.KeyEventId; } }       // learned value wins, else the profile's
         public uint KeyData { get { return S.KeyId != 0 ? S.KeyData : P.KeyEventData; } }
         public GpuLevel EffectiveGpu { get { return S.GpuAuto ? GpuForMode(ModeIndex) : S.Gpu; } }
@@ -494,14 +514,22 @@ namespace Ohman {
         public DateTime LastUpdateCheck { get { return S.UpdateChecked == 0 ? DateTime.MinValue : new DateTime(S.UpdateChecked); } }
         public string LatestVersion { get { return S.LatestVersion; } }
         public bool UpdateAvailable { get { return Update.Newer(S.LatestVersion, Program.Version); } }
-        /// <summary>Ask GitHub for the newest release tag. force = the user pressed the button; otherwise at most once a day.</summary>
-        public void CheckForUpdate(bool force) {
+        int checkingUpdate;
+        /// <summary>Check now bypasses the daily cache. Download explicitly requests staging even when automatic checks are off.</summary>
+        public void CheckForUpdate(bool force, bool download = false) {
+            if (Interlocked.Exchange(ref checkingUpdate, 1) != 0) return;
+            try { CheckForUpdateCore(force, download); }
+            finally { Interlocked.Exchange(ref checkingUpdate, 0); }
+        }
+        void CheckForUpdateCore(bool force, bool download) {
             // A cached answer belongs to the build that fetched it. Version numbers do not only go up: this one
             // went 1.2 -> 1.0 when it was renumbered for release, so a tag cached by an older build compares as
             // newer than anything we could actually offer and the update badge never clears. If the running build
             // is not the one that did the check, the cache is stale by definition and the day's wait is skipped.
             bool otherBuild = S.CheckedFrom != Program.Version;
-            if (!force && !otherBuild && S.UpdateChecked != 0 && (Now - LastUpdateCheck).TotalHours < 24) return;
+            // A failed download should retry on the next launch even if we already know the tag.
+            bool retry = UpdateAvailable && Staged == null && Update.CanReplace;
+            if (!force && !otherBuild && !retry && S.UpdateChecked != 0 && (Now - LastUpdateCheck).TotalHours < 24) return;
             Release rel = Update.Latest();
             string tag = rel == null ? null : rel.Tag;
             // Only a check that actually reached GitHub may claim the cache for this build. Stamping it on a
@@ -511,7 +539,7 @@ namespace Ohman {
             // the last successful update check" for the same reason.
             if (tag != null) { S.LatestVersion = tag; S.CheckedFrom = Program.Version; S.UpdateChecked = Now.Ticks; }
             S.Save();
-            if (force) Say(tag == null ? "Update check failed" : Update.Newer(tag, Program.Version) ? "Version " + tag + " is available" : "Ohman is up to date");
+            if (force && (!download || tag == null || !UpdateAvailable)) Say(tag == null ? "Update check failed" : Update.Newer(tag, Program.Version) ? "Version " + tag + " is available" : "Ohman is up to date");
             Changed();
             // Fetch it now rather than when the owner asks. This runs on a background thread already, and the
             // point of doing it here is that "restart to update" is offered only once there is something on disk
@@ -523,9 +551,12 @@ namespace Ohman {
             string have = Staged ?? Program.Version;
             // While it downloads the row says so: it used to say "available" with a Download link that opened the
             // releases page, and pressing it in those few seconds sent the owner off to download it by hand (#58).
-            if (rel != null && S.UpdateOnLaunch && Update.Newer(rel.Tag, have)) {
+            if (rel != null && (S.UpdateOnLaunch || download) && Update.CanReplace && Update.Newer(rel.Tag, have)) {
                 downloading = true; Changed();
-                try { if (Update.Stage(rel)) RefreshStaged(); }
+                try {
+                    if (Update.Stage(rel)) RefreshStaged();
+                    else if (force) Say("Download failed. Click Download to retry or see the log.");
+                }
                 finally { downloading = false; Changed(); }
             }
         }
@@ -590,7 +621,7 @@ namespace Ohman {
                         P = g;
                         Supported = true;
                         Generic = true;
-                        Log.Write("generic profile: " + g.Notes + " · modes " + g.ModeEco.ToString("X2") + "/" + g.ModeBalanced.ToString("X2") + "/" + g.ModePerformance.ToString("X2") + " · powerGain=" + g.HasPowerGain + " (base " + g.TdpBase + " W) · gpuPower=" + g.HasGpuPower + " · fan ceiling " + g.Curve.Ceiling);
+                        Log.Write("generic profile: " + g.Notes + " · modes " + g.ModeEco.ToString("X2") + "/" + g.ModeBalanced.ToString("X2") + "/" + g.ModePerformance.ToString("X2") + (g.ModeUnleashed != 0 ? "/" + g.ModeUnleashed.ToString("X2") : "") + " · powerGain=" + g.HasPowerGain + " (base " + g.TdpBase + " W) · gpuPower=" + g.HasGpuPower + " · fan ceiling " + g.Curve.Ceiling);
                     } else Log.Write("generic profile not possible (" + (Desktop ? "desktop" : Info != null && Info.Valid ? "thermal policy v" + Info.ThermalPolicy : "thermal policy unknown") + "); read-only");
                 }
                 ApplyMeasuredCeiling();
@@ -611,6 +642,12 @@ namespace Ohman {
             // Everything above only looked. Everything below changes the machine, and the support report wants the
             // first half without the second: it must describe this laptop, not reconfigure it.
             if (!apply) { InitLight(false); Log.Write("probe only: nothing was applied"); return; }
+            // A settings file from a laptop with Unleashed, on one without it: Performance is the nearest thing here. Only
+            // once the board is known: a start the firmware did not answer knows no fourth mode, and must not forget the choice.
+            if (Supported) {
+                if (S.ModeIndex >= ModeCount) S.ModeIndex = ModeCount - 1;
+                S.Modes[Unleashed].TdpOffset = Math.Min(MaxOffset, S.Modes[Unleashed].TdpOffset);
+            }
             // take the key over only where we can also take over the fans; on an unknown board OGH stays in charge
             if (S.SuppressOgh && !Hw.IsDemo && Supported) { KillOgh(); new Thread(delegate() { SetOghTasks(true); }) { IsBackground = true }.Start(); }
             if (S.EcoOnBattery && OnBattery && ModeIndex != 0) { ecoForcedByBattery = true; modeBeforeBattery = ModeIndex; S.SavedModeOverride = modeBeforeBattery; S.ModeIndex = 0; Log.Write("on battery at start: Eco (user mode " + ModeNames[modeBeforeBattery] + " kept)"); }
@@ -635,29 +672,29 @@ namespace Ohman {
         // ---------- max fan: a session with a length, and two ways to end by itself ----------
         DateTime maxSince = DateTime.MinValue, maxCoolSince = DateTime.MinValue;
         string maxStopReason = "";
-        public int MaxMinutes { get { return maxSince == DateTime.MinValue ? 0 : (int)(Now - maxSince).TotalMinutes; } }
+        public int MaxMinutes { get { return maxSince == DateTime.MinValue ? 0 : (int)(NowUtc - maxSince).TotalMinutes; } }
         public TimeSpan MaxLeft {
             get {
                 if (S.MaxStopAfterMin <= 0 || maxSince == DateTime.MinValue) return TimeSpan.Zero;
-                var left = TimeSpan.FromMinutes(S.MaxStopAfterMin) - (Now - maxSince);
+                var left = TimeSpan.FromMinutes(S.MaxStopAfterMin) - (NowUtc - maxSince);
                 return left > TimeSpan.Zero ? left : TimeSpan.Zero;
             }
         }
         /// <summary>The max-fan session starts wherever the fans actually go to maximum: an explicit choice, a mode whose
         /// remembered setting is Max, or a restored setting at startup. Otherwise "stop after" would never fire for those.</summary>
         void NoteFanMode(FanMode mode) {
-            if (mode == FanMode.Max) { if (maxSince == DateTime.MinValue) { maxSince = Now; maxCoolSince = DateTime.MinValue; } }
+            if (mode == FanMode.Max) { if (maxSince == DateTime.MinValue) { maxSince = NowUtc; maxCoolSince = DateTime.MinValue; } }
             else { maxSince = DateTime.MinValue; maxCoolSince = DateTime.MinValue; }
         }
         /// <summary>True when the max-fan session has run its course: the chips are cool again, or the timer expired.</summary>
         bool MaxShouldStop() {
             if (maxSince == DateTime.MinValue) return false;
-            if (S.MaxStopAfterMin > 0 && (Now - maxSince).TotalMinutes >= S.MaxStopAfterMin) { maxStopReason = S.MaxStopAfterMin + " min elapsed"; return true; }
+            if (S.MaxStopAfterMin > 0 && (NowUtc - maxSince).TotalMinutes >= S.MaxStopAfterMin) { maxStopReason = S.MaxStopAfterMin + " min elapsed"; return true; }
             if (!S.MaxBackWhenCool) { maxCoolSince = DateTime.MinValue; return false; }
             double t = double.IsNaN(CpuTemp) ? GpuTemp : double.IsNaN(GpuTemp) ? CpuTemp : Math.Max(CpuTemp, GpuTemp);
             if (double.IsNaN(t) || t >= P.Guard.MaxFanCoolBelow) { maxCoolSince = DateTime.MinValue; return false; }
-            if (maxCoolSince == DateTime.MinValue) { maxCoolSince = Now; return false; }
-            if ((Now - maxCoolSince).TotalSeconds < P.Guard.MaxFanCoolSeconds) return false;
+            if (maxCoolSince == DateTime.MinValue) { maxCoolSince = NowUtc; return false; }
+            if ((NowUtc - maxCoolSince).TotalSeconds < P.Guard.MaxFanCoolSeconds) return false;
             maxStopReason = "below " + P.Guard.MaxFanCoolBelow + "° for " + (P.Guard.MaxFanCoolSeconds / 60) + " minutes";
             return true;
         }
@@ -669,12 +706,14 @@ namespace Ohman {
                 lock (applySync) {
                     // A tick queued behind the exit hand-off must not take the fans back from the firmware (Park
                     // sets stopping under this lock before its own writes).
-                    if (stopping || GuardActive) return;
+                    if (stopping) return;
+                    RetryEcVerify(true);
+                    if (GuardActive) return;
                     switch (S.Fan) {
                         case FanMode.Auto: case FanMode.Custom: AutoTick(false); break;
-                        case FanMode.Manual: if ((Now - lastFanWrite).TotalSeconds >= 30) { WriteLevels(S.Fan1, S.Fan2, "Fan level"); lastFanWrite = Now; } break;
+                        case FanMode.Manual: if ((NowUtc - lastFanWrite).TotalSeconds >= 30) { WriteLevels(S.Fan1, S.Fan2, "Fan level"); lastFanWrite = NowUtc; } break;
                         case FanMode.Max:
-                            if ((Now - lastFanWrite).TotalSeconds >= 30) { MaxFan(true, "Max fan"); lastFanWrite = Now; }
+                            if ((NowUtc - lastFanWrite).TotalSeconds >= 30) { MaxFan(true, "Max fan"); lastFanWrite = NowUtc; }
                             if (MaxShouldStop()) { Log.Write("max fan: " + maxStopReason + ", back to auto"); leaveMax = true; }
                             break;
                     }
@@ -701,7 +740,7 @@ namespace Ohman {
         }
         void WorkLoop() {
             while (!stopping) {
-                workReady.WaitOne(500);
+                workReady.WaitOne();                // Post, Park and Dispose all set it; a timeout here woke the CPU twice a second for nothing
                 for (; ; ) {
                     Action a;
                     lock (work) { if (work.Count == 0) break; a = work.Dequeue(); }
@@ -830,7 +869,9 @@ namespace Ohman {
                 // not: quitting with max fan on left 0x62 at 0x06 and both fans stopped at 101 C, and OMEN Gaming
                 // Hub could not start them either. The level above stays for firmware that ignores the byte. The
                 // next start clears it again in ApplyAll before the first level is written.
-                byte m = exitMode >= 0 ? (byte)exitMode : ModeByte;
+                // Unleashed is not left running with nobody watching it.
+                byte m = exitMode >= 0 ? (byte)exitMode : ModeIndex == Unleashed ? P.ModePerformance : ModeByte;
+                if (ModeIndex == Unleashed && P.HasPowerGain && !PowerRefused) lock (applySync) Try(delegate { Hw.SetConcurrentTdp(BaseTdp); }, "Power on exit", false);
                 bool handed;
                 lock (applySync) handed = Try(delegate { Hw.SetMode(m, true); }, "Fans to the firmware on exit");
                 if (handed) Log.Write("fans handed to the firmware's own curve (mode 0x" + m.ToString("X2") + ", fan control by BIOS)");
@@ -1006,11 +1047,11 @@ namespace Ohman {
         /// <summary>The last fan levels anything read, if no older than maxAgeSec: the benchmark samples these rather than
         /// making firmware calls of its own inside the time it measures.</summary>
         public int[] RecentFanLevels(double maxAgeSec) {
-            lock (ceilingSync) return recentFans != null && (Now - recentFansAt).TotalSeconds <= maxAgeSec ? (int[])recentFans.Clone() : null;
+            lock (ceilingSync) return recentFans != null && (NowUtc - recentFansAt).TotalSeconds <= maxAgeSec ? (int[])recentFans.Clone() : null;
         }
         public void NoteFanLevels(int[] f) {
             if (f == null || f.Length < 2) return;
-            lock (ceilingSync) { recentFans = new[] { f[0], f[1] }; recentFansAt = Now; }
+            lock (ceilingSync) { recentFans = new[] { f[0], f[1] }; recentFansAt = NowUtc; }
             if (P == null || P.Curve == null) return;
             // The UI sensor poll and the guard timer both land here, and the counters below are a sequence, not
             // one value: interleaved they lose increments and reset each other mid-test.
@@ -1021,7 +1062,7 @@ namespace Ohman {
             if (seen < 0 || seen > 255) return;
             lastFanSeen = seen;
             NoteFirmwareHold(f);
-            if (maxAskedAt != DateTime.MinValue && (Now - maxAskedAt).TotalSeconds >= 15) {
+            if (maxAskedAt != DateTime.MinValue && (NowUtc - maxAskedAt).TotalSeconds >= 15) {
                 maxAskedAt = DateTime.MinValue;
                 // Near the top counts as working too: that is where max puts the fans, and it is the only verdict
                 // available when the ask came before any reading.
@@ -1107,8 +1148,8 @@ namespace Ohman {
                 if (FirmwareHolding) { FirmwareHolding = false; Log.Write("fans back with the curve: reading " + f[0] + "/" + f[1] + ", written " + curLevel1 + "/" + curLevel2); }
                 return;
             }
-            if (holdSince == DateTime.MinValue) { holdSince = Now; return; }
-            if (FirmwareHolding || (Now - holdSince).TotalSeconds < HoldSeconds) return;
+            if (holdSince == DateTime.MinValue) { holdSince = NowUtc; return; }
+            if (FirmwareHolding || (NowUtc - holdSince).TotalSeconds < HoldSeconds) return;
             FirmwareHolding = true;
             Log.Write("fans held by the firmware: written " + curLevel1 + "/" + curLevel2 + ", reading " + f[0] + "/" + f[1]
                 + " for " + HoldSeconds + " s with max fan off; level writes are accepted and ignored");
@@ -1131,10 +1172,11 @@ namespace Ohman {
                 S.DeadZone = 0; S.Save();
                 Log.Write("cpu temperature: the ACPI zone moved after all; it is used again");
             }
-            bool blind = s.AcpiDead && !s.CpuFromDriver;
+            bool blind = (s.AcpiDead || s.AcpiCold) && !s.CpuFromDriver;
             if (blind == CpuBlind) return;
             CpuBlind = blind;
-            Log.Write(blind ? "cpu temperature: none without the driver; the fan curve holds at least its fallback level" : "cpu temperature: available again");
+            Log.Write(blind ? "cpu temperature: " + (s.AcpiCold ? "the ACPI zone stayed under 40 C through two minutes of load (" + s.AcpiTemp.ToString("0", CultureInfo.InvariantCulture) + " C) and is not the CPU, so there is " : "")
+                + "none without the driver; the fan curve holds at least its fallback level" : "cpu temperature: available again");
             Changed();
         }
         /// <summary>The curve target, lifted to the fallback while the CPU cannot be seen.</summary>
@@ -1184,7 +1226,9 @@ namespace Ohman {
             // A refusing board whose EC route was dropped (three failures, or a rest after timeouts) gets it back
             // the moment the controller is usable again. Without this the give-up branch below is the only other
             // caller of ChooseRoute, and it sits behind the refusal check, so a rest was permanent until restart.
-            if (fanLevelsRefused && Ec != null && ChooseRoute() == FanRoute.Ec) return WriteLevelsEc(l1, l2, what);
+            // EcFanRouteNow, not fanLevelsRefused: a board known to refuse levels (DriverFor) has not refused one this
+            // session, so losing the EC route sent it back through eight refusals, one a minute, before it was asked again.
+            if (EcFanRouteNow && Ec != null && ChooseRoute() == FanRoute.Ec) return WriteLevelsEc(l1, l2, what);
             if (fanLevelsRefused) return false;
             // Under a ceiling learned below the profile's, a level at the top asks for the profile's top instead. Asked
             // for exactly the learned value the fans reach exactly that, so a ceiling learned from one bad reading
@@ -1317,6 +1361,7 @@ namespace Ohman {
                     } catch { }
                     ecVerified = VerifyEc(ec, out EcProof);
                     ecVerifyTriesLeft = ecVerified ? 0 : EcVerifyRetries;
+                    ecVerifyQuickLeft = ecVerified ? 0 : EcVerifyQuickRetries;
                     Log.Write("driver: the EC map " + (ecVerified ? "fits this board: " : "does NOT fit this board: ") + EcProof);
                     Ec = ec;
                 }
@@ -1354,16 +1399,22 @@ namespace Ohman {
         /// asks is a read, so asking again costs nothing; only a board that needs this route is asked.</summary>
         const int EcVerifyRetries = 8;
         int ecVerifyTriesLeft;
-        void RetryEcVerify() {
-            if (ecVerifyTriesLeft <= 0 || Ec == null || ecVerified || !EcFanRouteWanted || Ec.Resting) return;
-            ecVerifyTriesLeft--;
+        // The heartbeat alone was too slow. An 8A4F read 38 against a die at 90 at logon, had its map rejected, and sat at
+        // 4800 rpm until its owner switched the driver off and on 30 s later, where the same check passed (#205). The burst
+        // is over in seconds, so the fan tick asks too for the first two minutes, and the heartbeat keeps its own eight.
+        const int EcVerifyQuickRetries = 24;
+        int ecVerifyQuickLeft;
+        /// <param name="quick">From the 5 s fan tick rather than the heartbeat. Caller holds applySync.</param>
+        void RetryEcVerify(bool quick) {
+            if ((quick ? ecVerifyQuickLeft : ecVerifyTriesLeft) <= 0 || Ec == null || ecVerified || !EcFanRouteWanted || Ec.Resting) return;
+            if (quick) ecVerifyQuickLeft--; else ecVerifyTriesLeft--;
             string proof;
             if (!VerifyEc(Ec, out proof)) {
-                if (ecVerifyTriesLeft == 0) Log.Write("driver: the EC map still does not fit after " + EcVerifyRetries + " more checks: " + proof);
+                if (!quick && ecVerifyTriesLeft == 0) Log.Write("driver: the EC map still does not fit after " + EcVerifyRetries + " more checks: " + proof);
                 return;
             }
             ecVerified = true;
-            ecVerifyTriesLeft = 0;
+            ecVerifyTriesLeft = ecVerifyQuickLeft = 0;
             EcProof = proof;
             Log.Write("driver: the EC map fits this board after all (the check at start caught it mid-burst): " + proof);
             if (ChooseRoute() == FanRoute.Ec) { Say("Fan levels now go through the driver"); lastFanWrite = DateTime.MinValue; }
@@ -1543,7 +1594,7 @@ namespace Ohman {
             // Not from a stall: stopped fans that take a while to answer max are the firmware recovering, not ignoring
             // the flag. lastFanSeen -1 (asked before the first reading, e.g. Max restored at start) watches too, but
             // can only prove the flag, never condemn it.
-            else if (!maxProven && maxAskedAt == DateTime.MinValue && !guardStalled && lastFanSeen != 0) { maxAskedAt = Now; maxAskedFrom = lastFanSeen; }
+            else if (!maxProven && maxAskedAt == DateTime.MinValue && !guardStalled && lastFanSeen != 0) { maxAskedAt = NowUtc; maxAskedFrom = lastFanSeen; }
         }
         bool maxFlagOn;                            // the firmware holds the max-fan flag (sent by us, or found set at start)
         bool topRefused;                           // a level above the learned ceiling was refused this session
@@ -1599,7 +1650,7 @@ namespace Ohman {
         void AutoTick(bool immediate) {
             if ((S.Fan != FanMode.Auto && S.Fan != FanMode.Custom) || GuardActive || ReadOnly) return;
             if (ScreenOff) return;                 // the firmware's own curve has the fans until the display is back (OnDisplay)
-            if (fanWriteFailures >= 3 && (Now - lastFanWrite).TotalSeconds < 60) return;   // back off; retry once a minute
+            if (fanWriteFailures >= 3 && (NowUtc - lastFanWrite).TotalSeconds < 60) return;   // back off; retry once a minute
             // Before the first temperature is in, the curve has nothing but its blind fallback, and the sensors take
             // a few seconds longer to answer than the first apply takes to get here. So every start wrote the fallback
             // (35, 40 on a rescaled curve) and then walked the fans back down a step every five seconds: "the fans
@@ -1633,18 +1684,18 @@ namespace Ohman {
             // delayed: it returns before this runs.
             if (immediate || curLevel1 != 0 || curLevel2 != 0 || (n1 <= 0 && n2 <= 0)) spinUpSince = DateTime.MinValue;
             else {
-                if (spinUpSince == DateTime.MinValue) spinUpSince = Now;
+                if (spinUpSince == DateTime.MinValue) spinUpSince = NowUtc;
                 // +1: the tick is 5 s and lands a few ms either side, so 10 s means the second tick, not the third
-                if ((Now - spinUpSince).TotalSeconds + 1 < S.Cur.CurveRamp) n1 = n2 = 0;
+                if ((NowUtc - spinUpSince).TotalSeconds + 1 < S.Cur.CurveRamp) n1 = n2 = 0;
             }
             bool changed = n1 != curLevel1 || n2 != curLevel2;
-            bool refresh = (Now - lastFanWrite).TotalSeconds >= 30;     // keep-alive even when steady
+            bool refresh = (NowUtc - lastFanWrite).TotalSeconds >= 30;     // keep-alive even when steady
             // a change smaller than the deadband is not worth a write, unless it is on its way up or we are refreshing
             if (changed && !immediate && !refresh && curLevel1 > 0 && n1 <= curLevel1 && n2 <= curLevel2
                 && Math.Abs(n1 - curLevel1) < Deadband && Math.Abs(n2 - curLevel2) < Deadband) changed = false;
             if (!changed && !refresh) return;
             bool ok = WriteLevels(n1, n2, "Fan curve");
-            lastFanWrite = Now;
+            lastFanWrite = NowUtc;
             if (changed && ok) Log.Write("curve " + n1 + "/" + n2 + " (target " + target[0] + ", cpu " + Fmt(smoothCpu) + " gpu " + Fmt(smoothGpu) + " ir " + Fmt(IrTemp) + ")");
         }
         DateTime lastFanWrite = DateTime.MinValue;
@@ -1681,13 +1732,13 @@ namespace Ohman {
             if (gpu) S.Cur.GpuCurveLevels = lv;
             else S.Cur.CurveLevels = lv;
             S.Save();
-            if (S.Fan == FanMode.Custom && !GuardActive) lock (applySync) { AutoTick(true); lastFanWrite = Now; }
+            if (S.Fan == FanMode.Custom && !GuardActive) lock (applySync) { AutoTick(true); lastFanWrite = NowUtc; }
             Changed();
         }
         public void SetCurveFloor(int level) {
             S.Cur.CurveFloor = level <= P.Curve.Floor ? 0 : P.Curve.Clamp(level);
             S.Save();
-            if (S.Fan == FanMode.Custom && !GuardActive) lock (applySync) { AutoTick(true); lastFanWrite = Now; }
+            if (S.Fan == FanMode.Custom && !GuardActive) lock (applySync) { AutoTick(true); lastFanWrite = NowUtc; }
             Changed();
         }
         public void SetCurveRamp(int seconds) { S.Cur.CurveRamp = Math.Max(1, Math.Min(10, seconds)); S.Save(); Changed(); }
@@ -1706,7 +1757,7 @@ namespace Ohman {
             if (!linked) S.Cur.GpuCurveLevels = (int[])S.Cur.CurveLevels.Clone();     // unlinking starts the GPU curve where the shared one is
             S.Cur.CurveLinked = linked;
             S.Save();
-            if (S.Fan == FanMode.Custom && !GuardActive) lock (applySync) { AutoTick(true); lastFanWrite = Now; }
+            if (S.Fan == FanMode.Custom && !GuardActive) lock (applySync) { AutoTick(true); lastFanWrite = NowUtc; }
             Changed();
         }
         static string Fmt(double v) { return double.IsNaN(v) ? "?" : v.ToString("0"); }
@@ -1721,9 +1772,13 @@ namespace Ohman {
         // refusals in a row are an answer: stop sending it, hide the row, say so once. A new start asks again.
         int powerFailures;
         public bool PowerRefused;
+        bool gainWasHeld;
         void ApplyPowerCore() {
+            // The charger, or the battery passing the minimum: the window shows whether the extra budget is in use.
+            bool held = GainHeld;
+            if (held != gainWasHeld) { gainWasHeld = held; Changed(); }
             if (P.HasPowerGain && !PowerRefused && !ReadOnly) {
-                if (Try(delegate { Hw.SetConcurrentTdp(CurrentTdp); }, "Set power", powerFailures == 0)) powerFailures = 0;
+                if (Try(delegate { Hw.SetConcurrentTdp(CurrentTdp); }, "Set power", powerFailures == 0 && HasPowerGain)) powerFailures = 0;
                 else if (++powerFailures >= 3) {
                     PowerRefused = true;
                     Log.Write("power gain: 0x29 refused " + powerFailures + " times running (" + LastError + ")" + (GpuMode == 3 ? " in iGPU-only mode" : "") + "; not sent again this session");
@@ -1738,7 +1793,7 @@ namespace Ohman {
         /// with the heartbeat, as OGH re-applies it: a limit some other HP component left behind does not survive.</summary>
         void ApplyCpuLimits() {
             if (P.CpuPl1 == null || P.CpuPl1.Length < 3 || ReadOnly || cpuLimitFailures >= 3) return;
-            int pl1 = P.CpuPl1[ModeIndex], pl2 = P.CpuPl2 > 0 ? Math.Max(pl1, P.CpuPl2) : pl1;
+            int pl1 = P.CpuPl1[Math.Min(ModeIndex, P.CpuPl1.Length - 1)], pl2 = P.CpuPl2 > 0 ? Math.Max(pl1, P.CpuPl2) : pl1;
             if (P.CpuLimitVia == CpuLimitRoute.Mailbox) {
                 if (Try(delegate { Hw.SetCpuPowerLimits(pl1, pl2); }, "CPU power limit", cpuLimitFailures == 0)) cpuLimitFailures = 0;
                 else if (++cpuLimitFailures >= 3) Log.Write("cpu power limit: refused three times; not sent again this session");
@@ -1758,8 +1813,8 @@ namespace Ohman {
         // always fails as a call from going out every 45 s for the whole session.
         DateTime gpuRetryAt = DateTime.MinValue;
         int gpuRetryGap;
-        bool GpuRetryDue { get { return Now >= gpuRetryAt; } }
-        void GpuRetryFailed() { gpuRetryGap = gpuRetryGap == 0 ? 45 : Math.Min(900, gpuRetryGap * 2); gpuRetryAt = Now.AddSeconds(gpuRetryGap); }
+        bool GpuRetryDue { get { return NowUtc >= gpuRetryAt; } }
+        void GpuRetryFailed() { gpuRetryGap = gpuRetryGap == 0 ? 45 : Math.Min(900, gpuRetryGap * 2); gpuRetryAt = NowUtc.AddSeconds(gpuRetryGap); }
         void GpuRetryReset() { gpuRetryGap = 0; gpuRetryAt = DateTime.MinValue; }
         /// <summary>Under applySync (the heartbeat). The first answer turns GPU power on exactly as if the start had seen it.</summary>
         void RetryGpuProbe() {
@@ -1793,7 +1848,7 @@ namespace Ohman {
             SetModeCore(index, announce);
         }
         void SetModeCore(int index, bool announce) {
-            index = Math.Max(0, Math.Min(2, index));
+            index = Math.Max(0, Math.Min(ModeCount - 1, index));
             S.ModeIndex = index;
             S.Save();
             NoteFanMode(S.Fan);                                      // the new mode brings its own fan setting with it
@@ -1801,7 +1856,7 @@ namespace Ohman {
                 // the mode's own profile comes with it: fans, power gain and GPU power are remembered per mode
                 ClearMaxFirst();
                 if (Try(delegate { Hw.SetMode(ModeByte, FansByBios); }, "Set mode")) { if (announce) Say(ModeName + " mode"); }
-                if (!GuardActive) { ApplyFanCore(); lastFanWrite = Now; }
+                if (!GuardActive) { ApplyFanCore(); lastFanWrite = NowUtc; }
                 ApplyPowerCore();
                 ApplyGpuCore();
                 if (S.SyncWinPower) SetWinPowerOverlay(index);
@@ -1815,11 +1870,14 @@ namespace Ohman {
             if (ModeIndex == 0) lock (applySync) Try(delegate { Hw.SetMode(ModeByte, FansByBios); }, "Set mode");
             Changed();
         }
-        public void SetFan(FanMode mode, int f1, int f2, bool announce) {
+        /// <summary>"was" is the mode this replaces, for a caller that has already shown the new one (S.Fan reads as
+        /// the new mode by the time this runs, and Max then forgot the curve it interrupted). Null: S.Fan.</summary>
+        public void SetFan(FanMode mode, int f1, int f2, bool announce, FanMode? was = null) {
+            FanMode from = was ?? S.Fan;
             // Max fan is a detour, not a destination: remember what it interrupted so leaving it puts the fans
             // back under the curve the owner drew rather than handing them to the firmware's own.
-            if (mode == FanMode.Max && S.Fan != FanMode.Max) { maxSince = DateTime.MinValue; fanBeforeMax = S.Fan; }   // saved with S below
-            bool leavingMax = S.Fan == FanMode.Max && mode != FanMode.Max;
+            if (mode == FanMode.Max && from != FanMode.Max) { maxSince = DateTime.MinValue; fanBeforeMax = from; }   // saved with S below
+            bool leavingMax = from == FanMode.Max && mode != FanMode.Max;
             NoteFanMode(mode);
             S.Fan = mode;
             S.Fan1 = P.Curve.ClampOrOff(f1);
@@ -1832,7 +1890,7 @@ namespace Ohman {
             // The same with the screen off, where Auto and Curve hand the fans to the firmware (OnDisplay).
             bool sent = OnBattery || ScreenOff;
             if (sent) lock (applySync) Try(delegate { Hw.SetMode(ModeByte, FansByBios); }, "Set mode");
-            lock (applySync) { ApplyFanCore(sent); lastFanWrite = Now; }
+            lock (applySync) { ApplyFanCore(sent); lastFanWrite = NowUtc; }
             if (announce) Say(mode == FanMode.Max ? "Max fan" : mode == FanMode.Manual ? "Fans " + Rpm(S.Fan1) + " / " + Rpm(S.Fan2) : mode == FanMode.Custom ? "Fans on your curve" : "Fans auto");
             Changed();
         }
@@ -1864,6 +1922,7 @@ namespace Ohman {
         public Hotkey GetHotkey(HotkeyAction a) {
             string t = S.HotkeyText[(int)a];
             Hotkey h;
+            if (!HotkeyTable.Exists(a, HasUnleashed)) return Hotkey.None;
             if (t != null) return Hotkey.TryParse(t, out h) ? h : HotkeyTable.Defaults[(int)a];
             // A default the owner already gave to another action stays with that action: a new action's default
             // (Benchmark, in 1.3) must not take a key somebody bound by hand before it existed.
@@ -1895,6 +1954,7 @@ namespace Ohman {
         public void SetLowHzOnBattery(bool on) { S.LowHzOnBattery = on; S.Save(); Changed(); }
         public void SetTrayTemp(bool on) { S.TrayTemp = on; S.Save(); Changed(); }
         public void SetBenchPill(bool on) { S.BenchPill = on; S.Save(); Changed(); }
+        public void SetOverlay(OverlayLook look) { S.Overlay = look; S.Save(); Changed(); }
         /// <summary>Hiding takes effect now: the effect timer stops, Windows gets back a keyboard we took from it,
         /// and Light goes null so nothing reaches the keyboard again. Showing it again needs a restart, because
         /// the window builds the keyboard page once, from the keyboard it found at start.</summary>
@@ -1921,6 +1981,7 @@ namespace Ohman {
         void Heartbeat() {
             try {
                 if (refreshTriesLeft > 0) ApplyRefreshRate(OnBattery, true);   // display work, not BIOS work: before the BIOS check
+                else FollowOutsideRefresh();
                 if (!BiosOk && !Hw.IsDemo) return;
                 lock (applySync) {
                     if (stopping) return;               // after the exit hand-off: a mode without the BIOS byte would undo it
@@ -1928,7 +1989,7 @@ namespace Ohman {
                     // Read-only: no mode to pin, and Try would log the skip on every heartbeat forever (8574, #97).
                     if (!ReadOnly) Try(delegate { Hw.SetMode(ModeByte, FansByBios); }, "Set mode");   // fans are handled by FanTick; this only pins mode and power
                     ApplyPowerCore();
-                    RetryEcVerify();
+                    RetryEcVerify(false);
                     RetryGpuProbe();
                     if (gpuWriteFailed && !GpuAsleep && GpuRetryDue) ApplyGpuCore(false);   // the current level, once the GPU can take it
                     LastHeartbeat = Now;
@@ -1941,11 +2002,34 @@ namespace Ohman {
         // Independent of everything above: every 10 s read the fans and the chassis sensor; with the CPU temperature the UI
         // feeds in, force max fan when the CPU is >= 90 C, the chassis sensor >= 56 C, or the fans read stalled while warm.
         // Release only after 60 s of cool readings. Would have caught the 2026-09-08 incident within a minute.
+        /// <summary>A reading the firmware may refuse. Some boards never answer 0x2D (8787 rc 45, 8603 and 84DB rc 3), and asking
+        /// cost them a firmware call and a log line every 2 to 10 s for the whole session (#190, #191, #207). Five refusals
+        /// with not one answer is this firmware's word on it and the asking stops. Only its own no counts: a call that
+        /// fails as a call may work later, and a reading that has ever answered is always asked again.</summary>
+        sealed class Reading { public string What; public int Refusals; public bool Answered, GivenUp; }
+        readonly Reading fanReading = new Reading { What = "Read fans" }, chassisReading = new Reading { What = "Read chassis sensor" };
+        T Ask<T>(Reading r, Func<T> read, T unknown) {
+            if (r.GivenUp) return unknown;
+            try { T v = read(); r.Answered = true; r.Refusals = 0; Recovered(r.What); return v; }
+            catch (Exception ex) {
+                int n = Repeat(r.What, ex.Message);
+                if (n == 1 || n % 100 == 0) Log.Write(r.What.ToLowerInvariant() + ": " + ex.Message + (n > 1 ? " (" + n + " times running)" : ""));
+                if (!(ex is BiosException)) r.Refusals = 0;
+                else if (!r.Answered && ++r.Refusals >= 5) { r.GivenUp = true; Log.Write(r.What.ToLowerInvariant() + ": this firmware does not report it; not asked again this session"); }
+                return unknown;
+            }
+        }
+        /// <summary>The fan levels the firmware reports, or null when it will not say. Never throws.</summary>
+        public int[] ReadFans() { return Ask<int[]>(fanReading, Hw.GetFanLevels, null); }
+        /// <summary>The 0x23 sensor, or -1 when the firmware will not say. Never throws.</summary>
+        public int ReadChassis() { return Ask(chassisReading, Hw.GetTemperature, -1); }
+
         public volatile bool GuardActive;
         public double CpuTemp = double.NaN;               // set by the UI sensor loop; the median of three readings
         public double CpuTempNow = double.NaN;            // the single reading behind it, for the report when somebody says it jumps
         public int GuardChassis = -1;
         DateTime guardSafeSince = DateTime.MinValue;
+        int guardCpuHotTicks;              // consecutive ten-second ticks with the CPU over its limit and the fans not near max
         int guardHotTicks;                 // consecutive ten-second ticks that have judged the machine hot
         int guardWarmTicks;
         int guardIgnoredTicks;             // and, once engaged, consecutive ticks where max fan plainly did not arrive                // and, once engaged, consecutive ticks that are not yet cool
@@ -1954,7 +2038,21 @@ namespace Ohman {
 
         /// <summary>Turning the guard off releases it at once; turning it on lets the next tick judge the machine.</summary>
         // ---------- the guard's limits: the owner's where set, the profile's otherwise ----------
-        public int GuardCpuHot { get { return S.GuardCpu > 0 ? S.GuardCpu : P.Guard.CpuHot; } }
+        public int GuardCpuHot { get { return S.GuardCpu > 0 ? S.GuardCpu : GuardCpuDefault; } }
+        /// <summary>The profile's limit, or two under the CPU's own throttle point when the driver reports a lower
+        /// one: a part that throttles at 95 never reaches 98, and the guard would never engage on it at all. Asked
+        /// at most once a minute while unknown (AMD reports none, and the driver may not be there yet).</summary>
+        public int GuardCpuDefault {
+            get {
+                if (tjMaxSeen == 0 && Cpu != null && (DateTime.UtcNow - tjMaxAsked).TotalSeconds >= 60) {
+                    tjMaxAsked = DateTime.UtcNow;
+                    try { int tj = Cpu.Poll(false).TjMax; if (tj > 0) tjMaxSeen = tj; } catch { }
+                }
+                return tjMaxSeen > 0 && tjMaxSeen - 2 < P.Guard.CpuHot ? Math.Max(P.Guard.CpuSafe + 5, tjMaxSeen - 2) : P.Guard.CpuHot;
+            }
+        }
+        int tjMaxSeen;
+        DateTime tjMaxAsked;
         public int GuardChassisHot { get { return S.GuardChassis > 0 ? S.GuardChassis : P.Guard.ChassisHot; } }
         // Release sits the same distance under the limit that the profile's does, so moving a limit moves both.
         public int GuardCpuSafe { get { return GuardCpuHot - (P.Guard.CpuHot - P.Guard.CpuSafe); } }
@@ -1964,9 +2062,9 @@ namespace Ohman {
         /// before its scale is trusted; until then the CPU and the stall test carry the guard alone.</summary>
         public bool GuardChassisArmed { get { return P.Verified || chassisScaleKnown; } }
         public int GuardLevel { get { return S.GuardLevel; } }
+        /// <summary>chassis is accepted and ignored: the chassis sensor stopped being a trigger in 1.4.3.</summary>
         public void SetGuardLimits(int cpu, int chassis, int level, int hold) {
-            S.GuardCpu = cpu == P.Guard.CpuHot ? 0 : cpu;
-            S.GuardChassis = chassis == P.Guard.ChassisHot ? 0 : chassis;
+            S.GuardCpu = cpu == GuardCpuDefault ? 0 : cpu;
             S.GuardLevel = Math.Max(0, level);
             S.GuardHold = hold == P.Guard.SafeSeconds ? 0 : hold;
             S.Save();
@@ -2002,23 +2100,27 @@ namespace Ohman {
         public void SetGuard(bool on) {
             S.Guard = on;
             S.Save();
-            if (!on && GuardActive) { GuardActive = false; guardSafeSince = DateTime.MinValue; guardStalled = false; guardIgnoredTicks = guardHotTicks = guardWarmTicks = 0; curLevel1 = curLevel2 = -1; lock (applySync) { ApplyFanCore(); lastFanWrite = Now; } Log.Write("thermal guard switched off while engaged; fans back to " + S.Fan); }
+            if (!on && GuardActive) { GuardActive = false; guardSafeSince = DateTime.MinValue; guardStalled = false; guardIgnoredTicks = guardHotTicks = guardWarmTicks = guardCpuHotTicks = 0; curLevel1 = curLevel2 = -1; lock (applySync) { ApplyFanCore(); lastFanWrite = NowUtc; } Log.Write("thermal guard switched off while engaged; fans back to " + S.Fan); }
             Changed();
         }
         void GuardTick() {
             if (!BiosOk || Simulated || ReadOnly || stopping) return;      // read-only boards: nothing to force, the firmware's own limits apply
             if (!S.Guard) {
-                if (GuardActive) { GuardActive = false; guardSafeSince = DateTime.MinValue; guardStalled = false; guardIgnoredTicks = guardHotTicks = guardWarmTicks = 0; curLevel1 = curLevel2 = -1; lock (applySync) { if (!stopping) { ApplyFanCore(); lastFanWrite = Now; } } Changed(); }
+                if (GuardActive) { GuardActive = false; guardSafeSince = DateTime.MinValue; guardStalled = false; guardIgnoredTicks = guardHotTicks = guardWarmTicks = guardCpuHotTicks = 0; curLevel1 = curLevel2 = -1; lock (applySync) { if (!stopping) { ApplyFanCore(); lastFanWrite = NowUtc; } } Changed(); }
                 // Still read the fans. This is the only tick that runs with the window closed, and somebody
                 // running Ohman in the tray with the guard switched off has to be able to learn a ceiling too.
-                try { int[] idle; lock (applySync) idle = Hw.GetFanLevels(); NoteFanLevels(idle); } catch { }
+                try { int[] idle; lock (applySync) idle = ReadFans(); NoteFanLevels(idle); } catch { }
                 return;
             }
             try {
                 int[] f;
                 int c;
-                lock (applySync) { f = Hw.GetFanLevels(); c = Hw.GetTemperature(); }
+                // Neither reading may end the tick. Both used to throw out of it, so on a board that refuses 0x2D (8787, 8603)
+                // the CPU was never looked at and the guard said "on" while it could not engage. Unknown is -1 below: it
+                // rules out the stall test, which needs a speed, and leaves the heat test standing.
+                lock (applySync) { f = ReadFans(); c = ReadChassis(); }
                 NoteFanLevels(f);
+                if (f == null) f = new[] { -1, -1 };
                 GuardChassis = c;
                 double t = CpuTemp;
                 bool cpuKnown = !double.IsNaN(t);
@@ -2026,7 +2128,11 @@ namespace Ohman {
                 // Wait until it has read cool once; until then the CPU and the stall test carry the guard on their own.
                 if (c >= 0 && c < GuardChassisSafe) chassisScaleKnown = true;
                 bool chassisUsable = GuardChassisArmed;
-                bool hot = (cpuKnown && t >= GuardCpuHot) || (chassisUsable && c >= GuardChassisHot);
+                // The CPU alone, and only when Ohman is the reason the fans are quiet: not while they are already at or
+                // near the top (Max, or a curve or Manual level within ~600 rpm of the ceiling), and not while the
+                // firmware drives them (FansByBios), whose own curve is what the laptop runs without Ohman at all.
+                bool nearMax = S.Fan == FanMode.Max || Math.Max(curLevel1, curLevel2) >= P.Curve.Ceiling - 6;
+                bool hot = cpuKnown && t >= GuardCpuHot && !nearMax && !FansByBios;
                 // Stalled means fans that are ours to drive and are not turning. While the firmware has them (FansByBios:
                 // the display is off, or Auto on battery) a zero is its own decision, the same one it makes with Ohman
                 // closed, and several firmwares idle at 0 rpm well past StallCpu. Owner of an 8E41, display off, CPU at
@@ -2037,15 +2143,19 @@ namespace Ohman {
                 // laptop, three times in one evening. Sensors hands over a median now, so this is the second
                 // layer rather than the only one. Twenty seconds costs nothing, since the chips throttle
                 // themselves long before they come to harm and the chassis this guards does not heat up in ten.
-                if (hot || stalled) guardHotTicks++; else guardHotTicks = 0;
-                if ((hot || stalled) && !GuardActive && guardHotTicks >= 2) {
+                // Stalled fans: two ticks, twenty seconds. Heat: held for CpuHotSeconds, since a CPU at its limit for a
+                // few seconds is a CPU doing its job and the firmware throttles it long before it comes to harm.
+                if (stalled) guardHotTicks++; else guardHotTicks = 0;
+                if (hot) guardCpuHotTicks++; else guardCpuHotTicks = 0;
+                bool engage = (stalled && guardHotTicks >= 2) || (hot && guardCpuHotTicks * 10 >= P.Guard.CpuHotSeconds);
+                if (engage && !GuardActive) {
                     GuardActive = true;
                     guardStalled = stalled;
                     guardSafeSince = DateTime.MinValue;
                     Log.Write("THERMAL GUARD engaged: cpu=" + (cpuKnown ? t.ToString("0") : "?") + " ambient=" + c + " fans=" + f[0] + "/" + f[1] + (stalled ? " (stalled)" : ""));
                     // "ambient", matching the Home page. Same 0x23 index 1 either way; HP's own device library calls it
                     // Ambient and Ohman called it chassis for a year, so the two lines disagreed on screen.
-                    Fire(Toast, "Thermal guard: fans to max (CPU " + (cpuKnown ? t.ToString("0") + "°" : "?") + ", ambient " + c + "°)", true);
+                    Fire(Toast, stalled ? "Thermal guard: the fans are not turning, fans to max" : "Thermal guard: CPU at " + t.ToString("0") + "° for a minute, fans to max", true);
                     lock (applySync) { if (!stopping) GuardFans(); }
                     Changed();
                 } else if (GuardActive) {
@@ -2062,22 +2172,22 @@ namespace Ohman {
                         guardStalled = true;
                         lock (applySync) { if (!stopping) GuardFans(); }
                     }
-                    bool safe = (!cpuKnown || t < GuardCpuSafe) && (!chassisUsable || c < GuardChassisSafe);
+                    bool safe = !cpuKnown || t < GuardCpuSafe;
                     // One warm sample no longer restarts the minute. A sensor sitting a degree under its own
                     // threshold crosses it now and then, and requiring sixty unbroken seconds meant the guard
                     // could hold maximum fan on a machine that had already cooled, indefinitely.
                     if (safe) guardWarmTicks = 0; else guardWarmTicks++;
                     if (guardWarmTicks >= 2) { guardSafeSince = DateTime.MinValue; lock (applySync) { if (!stopping) GuardFans(); } }
                     else if (!safe) { lock (applySync) { if (!stopping) GuardFans(); } }
-                    else if (guardSafeSince == DateTime.MinValue) guardSafeSince = Now;
-                    else if ((Now - guardSafeSince).TotalSeconds >= GuardHoldSeconds) {
+                    else if (guardSafeSince == DateTime.MinValue) guardSafeSince = NowUtc;
+                    else if ((NowUtc - guardSafeSince).TotalSeconds >= GuardHoldSeconds) {
                         GuardActive = false;
                         guardStalled = false;
                         guardIgnoredTicks = 0;
                         Log.Write("thermal guard released; fan mode back to " + S.Fan);
                         Fire(Toast, "Thermal guard released", false);
                         curLevel1 = curLevel2 = -1;         // unknown after max fan; the curve starts again from its floor
-                        lock (applySync) { if (!stopping) { ApplyFanCore(); lastFanWrite = Now; } }   // the current mode's own fan setting, nothing saved
+                        lock (applySync) { if (!stopping) { ApplyFanCore(); lastFanWrite = NowUtc; } }   // the current mode's own fan setting, nothing saved
                         Changed();
                     }
                 }
@@ -2120,6 +2230,9 @@ namespace Ohman {
         public void OnDisplay(bool on) {
             if (ScreenOff == !on) return;
             ScreenOff = !on;
+            // An effect is a firmware call or more every 120 ms. Nobody is watching the keyboard of a laptop whose display
+            // is off, and on battery with the lid shut those calls keep the machine from idling; the last frame stays lit.
+            lock (applySync) { if (fxOn && !stopping) { if (on) StartEffect(); else fx.Change(Timeout.Infinite, Timeout.Infinite); } }
             if (!BiosOk || Simulated || ReadOnly) return;
             if (S.Fan != FanMode.Auto && S.Fan != FanMode.Custom) { Log.Write("display " + (on ? "on" : "off") + ": fans stay on " + S.Fan); return; }
             lock (applySync) {
@@ -2127,7 +2240,7 @@ namespace Ohman {
                 ClearMaxFirst();
                 Try(delegate { Hw.SetMode(ModeByte, FansByBios); }, "Set mode");
                 if (GuardActive) GuardFans();
-                else if (on) { curLevel1 = curLevel2 = -1; AutoTick(true); lastFanWrite = Now; }   // -1: write even if the target matches the last pair
+                else if (on) { curLevel1 = curLevel2 = -1; AutoTick(true); lastFanWrite = NowUtc; }   // -1: write even if the target matches the last pair
                 else ScreenOffHandoff(false);  // the mode just went out; an EC-held pair still has to be let go
             }
             Log.Write(on ? "display on: " + S.Fan + " curve back in charge of the fans" : "display off: fans handed to the firmware's own curve until it is back");
@@ -2142,7 +2255,10 @@ namespace Ohman {
                 if (onBattery && !ecoForcedByBattery && ModeIndex != 0) { ecoForcedByBattery = true; modeBeforeBattery = ModeIndex; S.SavedModeOverride = modeBeforeBattery; Say("On battery → Eco"); SetModeCore(0, false); return; }
                 if (!onBattery && ecoForcedByBattery) { ecoForcedByBattery = false; S.SavedModeOverride = -1; SetModeCore(modeBeforeBattery, false); Say("Plugged in → " + ModeName); return; }
             }
-            if (changed) lock (applySync) Try(delegate { Hw.SetMode(ModeByte, FansByBios); }, "Set mode");   // re-send with the DC flag like OGH
+            if (changed) lock (applySync) {
+                Try(delegate { Hw.SetMode(ModeByte, FansByBios); }, "Set mode");   // re-send with the DC flag like OGH
+                if (ModeIndex == Unleashed) ApplyPowerCore();                      // its budget goes with the charger
+            }
         }
 
         // ---------- OGH suppression ----------
@@ -2195,8 +2311,8 @@ namespace Ohman {
                 return;
             }
             if (id != KeyId || data != KeyData) return;
-            if ((Now - lastKey).TotalMilliseconds < 400) return;   // the key fires twice per press
-            lastKey = Now;
+            if ((NowUtc - lastKey).TotalMilliseconds < 400) return;   // the key fires twice per press
+            lastKey = NowUtc;
             if (S.SuppressOgh && !Hw.IsDemo && Supported) KillOgh();
             if (S.Key == KeyAction.Off) return;
             var h = KeyPressed; if (h != null) { try { h(S.Key); } catch { } }
@@ -2237,6 +2353,26 @@ namespace Ohman {
                 else refreshTriesLeft = retry ? refreshTriesLeft - 1 : 4;   // four more goes, one a heartbeat (about three minutes)
             } catch (Exception ex) { Log.Write("refresh rate: " + ex.Message); }
         }
+        /// <summary>A rate the owner picked outside Ohman (Windows Settings, the GPU's panel) becomes the one Ohman
+        /// keeps. The buttons offer only 60 and the panel's top rate, so an owner who wanted 120 on a 144 Hz panel set
+        /// it in Windows, and every start put Ohman's saved 144 back over it (#192). Only while Ohman has a rate of
+        /// its own to keep and is not holding the battery rate, and only once the same rate reads two heartbeats in
+        /// a row, so a mode change half-way through is not taken for a choice.</summary>
+        void FollowOutsideRefresh() {
+            if (Scripted || S.RefreshHz <= 0 || (S.LowHzOnBattery && OnBattery)) { outsideHz = 0; return; }
+            try {
+                int now = Display.CurrentHz();
+                if (now <= 0 || now == S.RefreshHz) { outsideHz = 0; return; }
+                if (now != outsideHz) { outsideHz = now; return; }
+                if (Array.IndexOf(Display.Rates(), now) < 0) return;
+                Log.Write("refresh rate: set to " + now + " Hz outside " + Program.AppName + " (it kept " + S.RefreshHz + "); keeping " + now + " from now on");
+                S.RefreshHz = now;
+                S.Save();
+                outsideHz = 0;
+                Changed();
+            } catch (Exception ex) { Log.Write("refresh rate: " + ex.Message); }
+        }
+        int outsideHz;
         public void SetRefreshRate(int hz) {
             refreshTriesLeft = 0;                       // the owner's own pick wins over a pending retry
             S.RefreshHz = hz;
@@ -2255,6 +2391,7 @@ namespace Ohman {
                 // Not !ReadOnly (see TryLight), but not a desktop either: there is no built-in keyboard for 0x20009 to light,
                 // and on 89B5 (#83) 1.3.0 rewrote its backlight byte at start on a machine it showed as read-only.
                 Light = Hw.IsDemo ? (ILighting)new DemoLighting() : (BiosOk && !Desktop ? BiosLighting.Detect() : null);
+                { var bios = Light as BiosLighting; if (bios != null) { bios.Stored = Platforms.StoresColours(Board); bios.Slots = Platforms.ZoneSlots(Board); if (bios.Slots != null) Log.Write("keyboard lighting: this board's colour table lists the zones in its own order (zones 0-3 are slots " + string.Join(",", Array.ConvertAll(bios.Slots, x => x.ToString())) + "); the colours above are in table order"); } }
                 // A keyboard the firmware describes as white-only (BiosLighting.WhiteOnly) starts hidden, once. It
                 // goes through the owner's own switch rather than around it, so Settings > Keyboard lighting
                 // controls still brings the page back and that choice then stands.
@@ -2292,6 +2429,7 @@ namespace Ohman {
                     if (apply) WinLighting.Warm();
                 }
                 if (Light == null) return;
+                if ((WhiteBacklight || StillOnly) && apply) S.LightEffect = 0;
                 // Until its owner picks a mode, a Primax keyboard keeps showing whatever its own firmware shows: we
                 // cannot read its map back, and a saved mode from the years it was inert ("off", mostly) would
                 // otherwise blank it the first time this build starts. The colours start black, not invented.
@@ -2327,11 +2465,13 @@ namespace Ohman {
                     if (Light is McuKeyboardLighting) for (int i = 0; i < LightColors.Length; i++) LightColors[i] = new Rgb(255, 255, 255);
                     if (apply) S.LightColors = JoinColors(LightColors);    // first run: keep what the keyboard shows now
                 }
+                // A white keyboard has no RGB state. Show a lit keycap without saving invented colours.
+                if (WhiteBacklight) for (int i = 0; i < LightColors.Length; i++) LightColors[i] = new Rgb(255, 255, 255);
                 int lightMode = S.Light;
                 if (lightMode < 0) {
                     // A Primax keyboard has no Dynamic Lighting entry of its own; HasControl would report whatever
                     // other device is listed (a Logitech driver on 8BAD), so it starts as "ours, lit".
-                    lightMode = Light is McuKeyboardLighting ? 1 : WinLighting.HasControl ? 2 : ((Light.GetBacklight() & BiosLighting.ON_FLAG) != 0 ? 1 : 0);
+                    lightMode = Light is McuKeyboardLighting ? 1 : !WhiteBacklight && WinLighting.HasControl ? 2 : ((Light.GetBacklight() & BiosLighting.ON_FLAG) != 0 ? 1 : 0);
                     if (apply) S.Light = lightMode;
                 }
                 Log.Write("lighting: " + Light.Describe + ", mode " + (apply ? S.Light : lightMode) + ", effect " + S.LightEffect + ", level " + S.LightLevel + (WinLighting.Present ? ", Windows Dynamic Lighting present" + (WinLighting.HasControl ? " (in control)" : "") : ""));
@@ -2352,6 +2492,20 @@ namespace Ohman {
             try { var pk = Light as PerKeyLighting; if (pk != null) pk.Release(); } catch (Exception ex) { Log.Write("release per-key: " + ex.Message); }
             try { var mk = Light as McuKeyboardLighting; if (mk != null) mk.Release(); } catch (Exception ex) { Log.Write("release mcu keyboard: " + ex.Message); }
         }
+        public bool WhiteBacklight { get { var b = Light as BiosLighting; return b != null && b.WhiteOnly; } }
+        /// <summary>The keyboard shows only colours written to its memory, so nothing on it moves (BiosLighting.Store).</summary>
+        public bool StillOnly { get { return Light != null && Light.Kind == LightKind.Zones && Platforms.StoresColours(Board); } }
+        /// <summary>What such a keyboard shows cannot be read: after a restart its table holds HP's defaults while the keys
+        /// show what is stored (#176). So nothing goes to its memory until the owner has picked a colour here, or the first
+        /// start would replace theirs with those defaults, in Hub and on the other system too.</summary>
+        bool ColoursTheirs { get { return StillOnly && !S.StoredChosen; } }
+        public bool BlackZones {
+            get {
+                if (S.Light != 1 || S.LightEffect > 1 || WhiteBacklight || Light == null || Light.Inert || Light.Zones != 4 || LightColors.Length != 4) return false;
+                foreach (var c in LightColors) if (c.R != 0 || c.G != 0 || c.B != 0) return false;
+                return true;
+            }
+        }
         /// <summary>A Primax keyboard its owner has not asked us to light yet: nothing is written to it.</summary>
         public bool LightUntouched { get { return Light is McuKeyboardLighting && !S.McuLightChosen; } }
         void ApplyLightCore() {
@@ -2360,10 +2514,17 @@ namespace Ohman {
             // A keyboard nothing here can light is left entirely alone, Windows' switch included: taking Dynamic
             // Lighting "for" it took whatever else was listed, a Logitech driver on one OMEN 17.
             if (Light.Inert) return;
+            // White-only firmware (#198) can reject the RGB table. Keep the switch independent
+            // of colour writes, effect timers and unrelated Windows lighting devices.
+            if (WhiteBacklight) {
+                if (S.Light != 2) TryLight(delegate { Light.SetBacklight(S.Light == 1, FirmwareLevel()); }, "Keyboard backlight");
+                return;
+            }
             bool mcu = Light is McuKeyboardLighting;
             // Windows cannot drive a Primax keyboard (it has no LampArray), so "Windows" there means hands off, and
             // Dynamic Lighting is never switched either way on its behalf.
             if (mcu && (LightUntouched || S.Light == 2)) return;
+            { var b = Light as BiosLighting; if (b != null && S.Light != 1) b.ForgetStored(); }
             if (S.Light == 2) { ReleasePerKey(); WinLighting.SetControl(true); return; }      // Windows paints; we stay out of it
             // Record that we took it. Plenty of people switch Dynamic Lighting off themselves because it fights
             // vendor software, and handing it back on exit to someone who never had it on would be us turning a
@@ -2373,7 +2534,7 @@ namespace Ohman {
             if (!mcu && !Scripted && WinLighting.HasControl) { S.TookWinLighting = true; S.Save(); WinLighting.SetControl(false); }   // take the keyboard first or Windows overwrites us
             { var pk = Light as PerKeyLighting; if (pk != null) pk.Retake(); }                                 // the keyboard may have gone back to its own lighting since (#109)
             TryLight(delegate {
-                if (S.Light == 1) Light.SetColors(Scaled(LightColors));
+                if (S.Light == 1 && !ColoursTheirs) Light.SetColors(Scaled(LightColors));
                 Light.SetBacklight(S.Light == 1, FirmwareLevel());                                  // brightness is in the colours; the level byte is the Fn key's
             }, "Keyboard lighting");
             if (S.Light == 1 && S.LightEffect != 0) StartEffect();
@@ -2390,7 +2551,7 @@ namespace Ohman {
         }
         public void SetLight(int mode, int effect, bool announce) {
             S.Light = Math.Max(0, Math.Min(2, mode));
-            S.LightEffect = Math.Max(0, Math.Min(3, effect));
+            S.LightEffect = WhiteBacklight || StillOnly ? 0 : Math.Max(0, Math.Min(3, effect));
             if (Light is McuKeyboardLighting) S.McuLightChosen = true;
             S.Save();
             lock (applySync) ApplyLightCore();
@@ -2399,11 +2560,12 @@ namespace Ohman {
         }
         /// <summary>zones = null: every zone.</summary>
         public void SetLightColor(int[] zones, Rgb c) {
-            if (Light == null) return;
+            if (Light == null || WhiteBacklight) return;
             for (int i = 0; i < LightColors.Length; i++) if (zones == null || Array.IndexOf(zones, i) >= 0) LightColors[i] = c;
             S.LightColors = JoinColors(LightColors);
             if (S.Light != 1) S.Light = 1;
             if (Light is McuKeyboardLighting) S.McuLightChosen = true;
+            if (StillOnly) S.StoredChosen = true;
             S.Save();
             lock (applySync) ApplyLightCore();
             Changed();
@@ -2414,7 +2576,7 @@ namespace Ohman {
             S.LightLevel = Math.Max(0, Math.Min(100, level));
             S.Save();
             lock (applySync) {
-                if (S.Light == 1 && Light != null && S.LightEffect == 0 && !LightUntouched) {
+                if (S.Light == 1 && Light != null && S.LightEffect == 0 && !LightUntouched && !WhiteBacklight && !ColoursTheirs) {
                     { var pk = Light as PerKeyLighting; if (pk != null) pk.Retake(); }   // as in ApplyLightCore (#109)
                     TryLight(delegate { Light.SetColors(Scaled(LightColors)); }, "Keyboard brightness");
                 }
@@ -2452,8 +2614,11 @@ namespace Ohman {
         // fits and starts. Now a late frame lands where the effect has got to. A gap longer than half a second
         // (sleep, a stalled firmware) is not caught up in one jump.
         readonly System.Diagnostics.Stopwatch fxClock = new System.Diagnostics.Stopwatch();
-        void StartEffect() { fxFailures = 0; fxClock.Restart(); if (fx == null) fx = new System.Threading.Timer(delegate { EffectTick(); }, null, 120, 120); else fx.Change(120, 120); }
-        void StopEffect() { if (fx != null) fx.Change(Timeout.Infinite, Timeout.Infinite); }
+        volatile bool fxOn;                                  // an effect is wanted, whether or not its timer runs (the display may be off)
+        void StartEffect() { fxFailures = 0; fxOn = true; fxClock.Restart(); if (fx == null) fx = new System.Threading.Timer(delegate { EffectTick(); }, null, 120, 120); else fx.Change(120, 120); if (ScreenOff) fx.Change(Timeout.Infinite, Timeout.Infinite); }
+        /// <summary>A keyboard effect is on: frames keep coming, so one that nobody is looking at can be dropped.</summary>
+        public bool EffectOn { get { return fxOn; } }
+        void StopEffect() { fxOn = false; if (fx != null) fx.Change(Timeout.Infinite, Timeout.Infinite); }
         void EffectTick() {
             if (Light == null || S.Light != 1 || S.LightEffect == 0) return;
             if (!Monitor.TryEnter(applySync, 50)) return;
@@ -2490,13 +2655,12 @@ namespace Ohman {
             try { sb.AppendLine("gpu power: " + Hw.GetGpuPower()); } catch (Exception ex) { sb.AppendLine("gpu power: " + ex.Message); }
             sb.AppendLine("settings: mode=" + ModeName + " (BIOS 0x" + ModeByte.ToString("X2") + (OnBattery ? ", DC" : ", AC") + ") fan=" + S.Fan + " " + S.Fan1 + "/" + S.Fan2 + " tdp=" + CurrentTdp + "W gpu=" + EffectiveGpu + (S.GpuAuto ? "(auto)" : "") + " key=" + KeyId + "/" + KeyData + "→" + S.Key + " ecoCool=" + S.EcoCool);
             // Fans remembered per mode: a Max picked once in Performance comes back with Performance (#98).
-            sb.AppendLine("per mode: eco " + S.Modes[0].Fan + " · balanced " + S.Modes[1].Fan + " · performance " + S.Modes[2].Fan);
+            sb.AppendLine("per mode: eco " + S.Modes[0].Fan + " · balanced " + S.Modes[1].Fan + " · performance " + S.Modes[2].Fan + (HasUnleashed ? " · unleashed " + S.Modes[Unleashed].Fan : ""));
             // The limits the owner set, not only the profile's: three reports of the guard holding long after a game
             // (#101, #115, #127) could not say whether a lowered limit was the reason.
             // "chassis" as the Settings panel says it; the same 0x23 reading the Home page and the engage line call ambient.
-            sb.AppendLine("guard: " + (S.Guard ? "on" : "off") + "  engages at cpu " + GuardCpuHot + " or chassis " + GuardChassisHot
-                + (S.GuardCpu > 0 || S.GuardChassis > 0 ? " (set by the owner)" : "") + ", lets go under cpu " + GuardCpuSafe + " and chassis " + GuardChassisSafe
-                + (GuardChassisArmed ? "" : " (chassis not armed yet: the cpu alone decides)")
+            sb.AppendLine("guard: " + (S.Guard ? "on" : "off") + "  engages at cpu " + GuardCpuHot + " held " + P.Guard.CpuHotSeconds + " s with the fans below near-max, or stalled fans"
+                + (S.GuardCpu > 0 ? " (cpu limit set by the owner)" : "") + ", lets go under cpu " + GuardCpuSafe
                 + " for " + GuardHoldSeconds + " s, holds " + (GuardLevel > 0 ? "level " + GuardLevel : "max") + (GuardActive ? "  ENGAGED" : ""));
             sb.AppendLine("graphics: " + (GpuMode >= 0 && GpuMode < 4 ? GpuModeNames[GpuMode] : "unknown") + " (offered mask 0x" + Info.GpuModes.ToString("X2") + ")" + (GpuModePending >= 0 ? " -> " + GpuModeNames[GpuModePending] + " after restart" : ""));
             sb.AppendLine("lighting: " + (Light == null ? (LightHidden != null ? "hidden in Settings (" + LightHidden + ")" : "none") : Light.Describe + " mode=" + S.Light + " level=" + S.LightLevel + " colours=" + S.LightColors + " windowsControl=" + WinLighting.HasControl));

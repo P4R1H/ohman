@@ -1022,6 +1022,8 @@ namespace Ohman {
             if (!idle) { CommitSettings(); showRuns = false; shown = null; note = ""; }
             if (shown == null || showRuns) shareOpen = false;
             shareView.IsVisible = shareOpen;
+            // the drawn card is several megabytes, and is drawn again when Share opens
+            if (!shareOpen && shareBmp != null) { sharePreview.Source = null; shareBmp = null; shareKey = ""; }
             if (shareOpen) { dash.IsVisible = false; runsView.IsVisible = false; RenderShare(); Shaped(E.S.ShareLayout == 1 ? "share-all" : "share"); return; }
             dash.IsVisible = !showRuns;
             runsView.IsVisible = showRuns;

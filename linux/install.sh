@@ -925,6 +925,20 @@ verify_helper() {
     fi
 }
 
+# The window first, while the helper is still there for it to hand the fans back through. Left running, it kept
+# its old build loaded, and starting Ohman after the upgrade only brought that one to the front.
+stop_app() {
+    [ "$STAGED" = 0 ] || return 0
+    pgrep -x ohman >/dev/null 2>&1 || return 0
+    say "asking the running Ohman to quit for the upgrade"
+    pkill -TERM -x ohman 2>/dev/null || true
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        pgrep -x ohman >/dev/null 2>&1 || return 0
+        sleep 0.5
+    done
+    say "it is still running: close Ohman and start it again when this is done"
+}
+
 stop_helper() {
     [ "$STAGED" = 0 ] || return 0
     have systemctl || return 0
@@ -1084,6 +1098,7 @@ Use --no-module to install without the kernel module; Ohman then runs, but canno
     fi
 fi
 
+stop_app
 stop_helper
 install_files
 setup_group

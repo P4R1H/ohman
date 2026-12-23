@@ -8,7 +8,7 @@ using System.Text;
 
 namespace Ohman {
 
-    public enum HotkeyAction { Eco = 0, Balanced = 1, Performance = 2, MaxFan = 3, Cycle = 4, Benchmark = 5 }
+    public enum HotkeyAction { Eco = 0, Balanced = 1, Performance = 2, MaxFan = 3, Cycle = 4, Benchmark = 5, Overlay = 6, Unleashed = 7 }
 
     /// <summary>One binding: RegisterHotKey's modifier bits and a virtual key. Vk 0 is "none".</summary>
     public struct Hotkey {
@@ -82,19 +82,31 @@ namespace Ohman {
         }
     }
 
-    /// <summary>The six actions, their labels, their settings keys and their defaults, in HotkeyAction order.
+    /// <summary>The actions, their labels, their settings keys and their defaults, in HotkeyAction order.
     /// Opening the panel is the OMEN key's job and the tray's, not a shortcut's.</summary>
     public static class HotkeyTable {
-        public const int Count = 6;
-        static readonly string[] NamesEn = { "Eco", "Balanced", "Performance", "Max fan", "Cycle modes", "Benchmark" };
-        static readonly string[] NamesZh = { "节能模式", "均衡模式", "狂暴模式", "强冷风扇", "循环切换模式", "性能测试" };
+        public const int Count = 8;
+        public static readonly string[] NamesEn = { "Eco", "Balanced", "Performance", "Max fan", "Cycle modes", "Benchmark", "Overlay", "Unleashed" };
+        static readonly string[] NamesZh = { "节能模式", "均衡模式", "狂暴模式", "强冷风扇", "循环切换模式", "性能测试", "覆盖层", "极限释放" };
         public static string[] Names { get { return L.Pick(NamesEn, NamesZh); } }
-        public static readonly string[] Keys = { "Eco", "Balanced", "Performance", "MaxFan", "Cycle", "Benchmark" };
+        public static readonly string[] Keys = { "Eco", "Balanced", "Performance", "MaxFan", "Cycle", "Benchmark", "Overlay", "Unleashed" };
         public static readonly Hotkey[] Defaults = {
             CtrlAlt('E'), CtrlAlt('B'), CtrlAlt('P'), CtrlAlt('M'),
             new Hotkey(Hotkey.Shift, 0x7A),        // Shift+F11, next to the OMEN key. Not F12: Windows reserves it for the debugger
             CtrlAlt('R'),                          // start a benchmark from inside the game, and stop one; R for run
+            CtrlAlt('O'),                          // the in-game overlay, on and off
+            CtrlAlt('U'),
         };
+        /// <summary>Whether this laptop has the thing the action does: the overlay is drawn on Windows only, and few boards
+        /// have Unleashed. A key that can do nothing is neither listed nor taken from other programs.</summary>
+        public static bool Exists(HotkeyAction a, bool unleashed) { return a == HotkeyAction.Overlay ? Host.HasOverlay : a != HotkeyAction.Unleashed || unleashed; }
+        /// <summary>The ones there are to show here, in the order they are listed: the modes together.</summary>
+        public static HotkeyAction[] Shown(bool unleashed) {
+            var r = new System.Collections.Generic.List<HotkeyAction>();
+            foreach (var a in new[] { HotkeyAction.Eco, HotkeyAction.Balanced, HotkeyAction.Performance, HotkeyAction.Unleashed, HotkeyAction.MaxFan, HotkeyAction.Cycle, HotkeyAction.Benchmark, HotkeyAction.Overlay })
+                if (Exists(a, unleashed)) r.Add(a);
+            return r.ToArray();
+        }
         static Hotkey CtrlAlt(char c) { return new Hotkey(Hotkey.Ctrl | Hotkey.Alt, (uint)c); }
 
         /// <summary>The line under the Hotkeys row, grouped by modifier set: "Ctrl+Alt: E/B/P modes, M max fan ·
@@ -108,18 +120,21 @@ namespace Ohman {
                 if (!items.ContainsKey(mods)) { items[mods] = new System.Collections.Generic.List<string>(); order.Add(mods); }
                 items[mods].Add(text);
             };
-            Hotkey e = b[0], m = b[1], p = b[2];
+            Hotkey e = b[0], m = b[1], p = b[2], u = b[7];
             bool folded = !e.IsEmpty && !m.IsEmpty && !p.IsEmpty && e.Mods == m.Mods && m.Mods == p.Mods
                 && Hotkey.KeyName(e.Vk).Length == 1 && Hotkey.KeyName(m.Vk).Length == 1 && Hotkey.KeyName(p.Vk).Length == 1;
-            if (folded) add(e.Mods, L.F("{0} modes", Hotkey.KeyName(e.Vk) + "/" + Hotkey.KeyName(m.Vk) + "/" + Hotkey.KeyName(p.Vk)));
+            bool withU = folded && u.Mods == e.Mods && Hotkey.KeyName(u.Vk).Length == 1 && !u.IsEmpty;
+            if (folded) add(e.Mods, L.F("{0} modes", Hotkey.KeyName(e.Vk) + "/" + Hotkey.KeyName(m.Vk) + "/" + Hotkey.KeyName(p.Vk) + (withU ? "/" + Hotkey.KeyName(u.Vk) : "")));
             else {
                 if (!e.IsEmpty) add(e.Mods, L.F("{0} eco", Hotkey.KeyName(e.Vk)));
                 if (!m.IsEmpty) add(m.Mods, L.F("{0} balanced", Hotkey.KeyName(m.Vk)));
                 if (!p.IsEmpty) add(p.Mods, L.F("{0} performance", Hotkey.KeyName(p.Vk)));
             }
+            if (!u.IsEmpty && !withU) add(u.Mods, L.F("{0} unleashed", Hotkey.KeyName(u.Vk)));
             if (!b[3].IsEmpty) add(b[3].Mods, L.F("{0} max fan", Hotkey.KeyName(b[3].Vk)));
             if (!b[4].IsEmpty) add(b[4].Mods, L.F("{0} cycles", Hotkey.KeyName(b[4].Vk)));
             if (!b[5].IsEmpty) add(b[5].Mods, L.F("{0} benchmark", Hotkey.KeyName(b[5].Vk)));
+            if (!b[6].IsEmpty) add(b[6].Mods, L.F("{0} overlay", Hotkey.KeyName(b[6].Vk)));
             if (omenKey != null) add(uint.MaxValue, omenKey);
             if (order.Count == 0) return L.T("No shortcuts set");
             var parts = new System.Collections.Generic.List<string>();

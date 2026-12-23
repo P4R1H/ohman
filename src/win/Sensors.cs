@@ -58,6 +58,12 @@ namespace Ohman {
         int zoneFirst;
         bool zoneMoved;
         double zoneBusy;
+        // Seconds of CPU load spent with the zone under 40 C. A zone that never moves is caught by zoneBusy; one that
+        // drifts a degree is not, and an 8C78 without the driver read 28 C from a zone like that while HWiNFO had the
+        // cores at 84 (#174), so its fans followed the curve's idle end through a full load. No laptop CPU is under
+        // 40 C after two minutes of real work. Once proven, it stays out until Ohman restarts.
+        double zoneColdBusy;
+        const double ZoneColdSeconds = 120;
         DateTime zoneTick = DateTime.MinValue;
 
         public Sensors() { }
@@ -171,12 +177,16 @@ namespace Ohman {
                     else if (s.AcpiDeciKelvin != zoneFirst) zoneMoved = true;
                     s.AcpiMoved = zoneMoved;
                     s.AcpiDead = !zoneMoved && s.AcpiDeciKelvin < ZoneColdBelow && (zoneBusy >= ZoneBusySeconds || s.AcpiDeciKelvin == DeadZoneHint);
+                    // Before it is proven, a warm reading starts the count again. After, it stays out for the session: a
+                    // board sensor warms past 40 over a long game while the CPU is at 90, and that is not the CPU either.
+                    if (s.AcpiDeciKelvin >= ZoneColdBelow && zoneColdBusy < ZoneColdSeconds) zoneColdBusy = 0;
+                    s.AcpiCold = !s.AcpiDead && zoneColdBusy >= ZoneColdSeconds;
                 }
                 // The driver's number wins where there is one: it is the package sensor itself, not whichever
                 // zone the firmware chose to expose. The zone stays in the snapshot for the report to compare.
                 // A dead zone is no reading at all: "--" on the panel and the curve's own answer to having none.
                 s.CpuFromDriver = !double.IsNaN(die);
-                s.CpuTempNow = s.CpuFromDriver ? die : s.AcpiDead ? double.NaN : s.AcpiTemp;
+                s.CpuTempNow = s.CpuFromDriver ? die : s.AcpiDead || s.AcpiCold ? double.NaN : s.AcpiTemp;
                 // Same rule as the wattage: the die and the ACPI zone are not the same numbers, and a median that
                 // ranks one against the other after a source change reports a temperature neither produced.
                 if (s.CpuFromDriver != tempFromDriver) { tempFromDriver = s.CpuFromDriver; recentCount = 0; }
@@ -191,6 +201,8 @@ namespace Ohman {
                 DateTime tickAt = DateTime.UtcNow;
                 if (!zoneMoved && zoneFirst != 0 && zoneTick != DateTime.MinValue && s.CpuLoad >= ZoneBusyLoad)
                     zoneBusy += Math.Min(10, (tickAt - zoneTick).TotalSeconds);
+                if (zoneFirst != 0 && zoneTick != DateTime.MinValue && s.CpuLoad >= ZoneBusyLoad && s.AcpiDeciKelvin > 0 && s.AcpiDeciKelvin < ZoneColdBelow)
+                    zoneColdBusy += Math.Min(10, (tickAt - zoneTick).TotalSeconds);
                 zoneTick = tickAt;
                 try {
                     if (cpuFreq != null) {
@@ -224,14 +236,15 @@ namespace Ohman {
                 } catch { }
                 // nvidia-smi wakes the discrete GPU; ask it every other tick and keep the previous numbers in between
                 if (nvsmi != null && nvFail < 5 && !SkipGpu && DueForGpu(s)) {
-                    lastNv = DateTime.Now; ReadGpu(s); NoteGpuActivity(s);
+                    lastNv = DateTime.UtcNow; ReadGpu(s); NoteGpuActivity(s);
                     if (gpuQuiet >= 3) CloseNvml();             // quiet: let it sleep, nothing of ours held open
-                    if (!double.IsNaN(s.GpuTemp)) s.GpuRead = DateTime.Now;
+                    if (!double.IsNaN(s.GpuTemp)) s.GpuRead = DateTime.UtcNow;
                 }
-                else lock (sync) { s.GpuTemp = last.GpuTemp; s.GpuLoad = last.GpuLoad; s.GpuWatts = last.GpuWatts; s.GpuMhz = last.GpuMhz; s.GpuLimits = last.GpuLimits; s.GpuRead = last.GpuRead; s.GpuAsleep = last.GpuAsleep; }
+                else lock (sync) { s.GpuTemp = last.GpuTemp; s.GpuLoad = last.GpuLoad; s.GpuWatts = last.GpuWatts; s.GpuMhz = last.GpuMhz; s.GpuLimits = last.GpuLimits; s.GpuMemUsed = last.GpuMemUsed; s.GpuMemTotal = last.GpuMemTotal; s.GpuRead = last.GpuRead; s.GpuAsleep = last.GpuAsleep; }
                 // carrying the last number forward is fine for a display; it is not fine for the fan curve, which would
                 // believe an idle GPU while a job heats it up between two backed-off reads
-                if (s.GpuRead != DateTime.MinValue && (DateTime.Now - s.GpuRead).TotalMilliseconds > GpuStaleMs) { s.GpuTemp = double.NaN; s.GpuLoad = double.NaN; s.GpuWatts = double.NaN; s.GpuMhz = double.NaN; s.GpuLimits = ulong.MaxValue; }
+                if (s.GpuRead != DateTime.MinValue && (DateTime.UtcNow - s.GpuRead).TotalMilliseconds > GpuStaleMs) { s.GpuTemp = double.NaN; s.GpuLoad = double.NaN; s.GpuWatts = double.NaN; s.GpuMhz = double.NaN; s.GpuMemUsed = double.NaN; s.GpuLimits = ulong.MaxValue; }
+                if (Ram) ReadRam(s);
                 // Serialize publication with shutdown.  This makes the stop flag and the
                 // callback a single lifecycle decision: Dispose cannot begin shutdown
                 // between the check and invoking a subscriber.
@@ -245,6 +258,17 @@ namespace Ohman {
                 wake.WaitOne(warm > 0 ? Math.Min(1000, intervalMs) : intervalMs);
                 if (warm > 0) warm--;
             }
+        }
+
+        // ---- memory, asked for only while the overlay shows it
+        public volatile bool Ram;
+        [StructLayout(LayoutKind.Sequential)] struct MemoryStatus { public uint Length, Load; public ulong TotalPhys, AvailPhys, TotalPage, AvailPage, TotalVirtual, AvailVirtual, AvailExtended; }
+        [DllImport("kernel32.dll")] static extern bool GlobalMemoryStatusEx(ref MemoryStatus m);
+        static void ReadRam(SensorSnapshot s) {
+            var m = new MemoryStatus { Length = (uint)Marshal.SizeOf(typeof(MemoryStatus)) };
+            if (!GlobalMemoryStatusEx(ref m) || m.TotalPhys == 0) return;
+            s.RamTotal = m.TotalPhys / 1073741824.0;
+            s.RamUsed = (m.TotalPhys - m.AvailPhys) / 1073741824.0;
         }
 
         /// <summary>Three readings, middle one wins. A temperature is worth acting on only if it is still there a
@@ -298,7 +322,7 @@ namespace Ohman {
             // Asleep, the check below reads Windows' device record and does not wake it, so look often: a GPU that
             // wakes for a load is read within seconds instead of after the idle interval (#95).
             if (last != null && last.GpuAsleep) want = Math.Min(want, 4000);
-            if ((DateTime.Now - lastNv).TotalMilliseconds < want) return false;
+            if ((DateTime.UtcNow - lastNv).TotalMilliseconds < want) return false;
             // Asking nvidia-smi anything wakes the GPU to answer, and a hybrid laptop's dGPU spends most of its day
             // asleep. One owner saw it pinned awake at 60-100 W idle. Asleep is also the answer: it is cool.
             // It cannot heat up while it sleeps, so its last reading stays good; without this it went stale and the
@@ -306,7 +330,7 @@ namespace Ohman {
             // Its temperature stays good while it sleeps; its load, power, clock and limits do not: a GPU in D3 does nothing.
             // Good for the display only: it is the temperature it went to sleep at, not what it is now, and it cools from
             // there. Flagged so the fan curve does not hold the fans on it for hours after a game (#95).
-            if (GpuAsleep()) { CloseNvml(); lastNv = DateTime.Now; lock (sync) { if (last != null) { last.GpuAsleep = true; if (last.GpuRead != DateTime.MinValue) { last.GpuRead = DateTime.Now; last.GpuLoad = 0; last.GpuWatts = 0; last.GpuMhz = double.NaN; last.GpuLimits = ulong.MaxValue; } } } return false; }
+            if (GpuAsleep()) { CloseNvml(); lastNv = DateTime.UtcNow; lock (sync) { if (last != null) { last.GpuAsleep = true; if (last.GpuRead != DateTime.MinValue) { last.GpuRead = DateTime.UtcNow; last.GpuLoad = 0; last.GpuWatts = 0; last.GpuMhz = double.NaN; last.GpuLimits = ulong.MaxValue; } } } return false; }
             return true;
         }
 
@@ -370,6 +394,8 @@ namespace Ohman {
         [DllImport("nvml.dll")] static extern int nvmlDeviceGetUtilizationRates(IntPtr device, out NvmlUtil util);
         [DllImport("nvml.dll")] static extern int nvmlDeviceGetPowerUsage(IntPtr device, out uint milliwatts);
         [DllImport("nvml.dll")] static extern int nvmlDeviceGetClockInfo(IntPtr device, int type, out uint mhz);
+        [StructLayout(LayoutKind.Sequential)] struct NvmlMemory { public ulong Total, Free, Used; }
+        [DllImport("nvml.dll")] static extern int nvmlDeviceGetMemoryInfo(IntPtr device, out NvmlMemory memory);
         // What is holding the clock back. The current name exists from NVML 12.2; older drivers only have the old one.
         [DllImport("nvml.dll", EntryPoint = "nvmlDeviceGetCurrentClocksEventReasons")] static extern int nvmlClocksEventReasons(IntPtr device, out ulong reasons);
         [DllImport("nvml.dll", EntryPoint = "nvmlDeviceGetCurrentClocksThrottleReasons")] static extern int nvmlClocksThrottleReasons(IntPtr device, out ulong reasons);
@@ -421,6 +447,7 @@ namespace Ohman {
                     if (rr == 0) s.GpuLimits = why;
                 }
                 uint mhz; if (nvmlDeviceGetClockInfo(nvmlDev, 0, out mhz) == 0 && mhz >= 100) s.GpuMhz = mhz;   // 0 = graphics clock
+                NvmlMemory m; if (nvmlDeviceGetMemoryInfo(nvmlDev, out m) == 0 && m.Total > 0) { s.GpuMemUsed = m.Used / 1073741824.0; s.GpuMemTotal = m.Total / 1073741824.0; }
                 nvmlFail = 0;
                 return true;
             } catch (Exception ex) {

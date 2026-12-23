@@ -26,6 +26,8 @@ namespace Ohman {
         public static bool HasPowerModeSync { get { return true; } }
         /// <summary>The benchmark's frame capture (PresentMon) exists here.</summary>
         public static bool HasFrameCapture { get { return true; } }
+        /// <summary>Ohman can draw its numbers over a game itself.</summary>
+        public const bool HasOverlay = true;
         /// <summary>What the optional driver is called on this system, for the UI's wording.</summary>
         public const string DriverName = "PawnIO";
         /// <summary>What to tell somebody who has to install or update something by hand. Empty: Ohman does it.</summary>
@@ -79,7 +81,7 @@ namespace Ohman {
         /// <summary>0 eco, 1 balanced, 2 performance: the Windows power-mode overlay that goes with it.</summary>
         public static void SetPowerMode(int modeIndex) {
             try {
-                Guid g = modeIndex == 0 ? OverlayEfficiency : modeIndex == 2 ? OverlayPerformance : OverlayBalanced;
+                Guid g = modeIndex == 0 ? OverlayEfficiency : modeIndex >= 2 ? OverlayPerformance : OverlayBalanced;
                 uint rc = PowerSetActiveOverlayScheme(ref g);
                 if (rc != 0) Log.Write("PowerSetActiveOverlayScheme rc=" + rc);
             } catch (Exception ex) { Log.Write("power overlay: " + ex.Message); }

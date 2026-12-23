@@ -145,7 +145,7 @@ namespace Ohman {
         }
 
         /// <summary>Resting after repeated timeouts. Callers on the fan path fall back to the mailbox meanwhile.</summary>
-        public bool Resting { get { return DateTime.Now < restUntil; } }
+        public bool Resting { get { return DateTime.UtcNow < restUntil; } }
 
         // ---------- the handshake ----------
         bool Status(out byte s) { return ports.In(CommandPort, out s) == 0; }
@@ -232,7 +232,7 @@ namespace Ohman {
                     else {
                         timeouts++;
                         if (LastError.Length == 0) LastError = "EC did not answer (" + what + ")";
-                        if (timeouts >= TimeoutsBeforeRest) { restUntil = DateTime.Now + Rest; Log.Write("EC: " + timeouts + " timeouts in a row; leaving it alone for " + Rest.TotalMinutes + " minutes"); }
+                        if (timeouts >= TimeoutsBeforeRest) { restUntil = DateTime.UtcNow + Rest; Log.Write("EC: " + timeouts + " timeouts in a row; leaving it alone for " + Rest.TotalMinutes + " minutes"); }
                     }
                     return ok;
                 } catch (Exception ex) { LastError = ex.Message; return false; }
@@ -255,9 +255,9 @@ namespace Ohman {
             // "we already wrote 255 to it" is no reason to believe it still says 255 - and with the fan tick at
             // five seconds and this window at five seconds, whether the refresh was sent came down to jitter.
             if (reg != Map.Countdown
-                && lastWritten.TryGetValue(reg, out had) && had == value && lastWrittenAt.TryGetValue(reg, out at) && (DateTime.Now - at).TotalSeconds < 5) return true;
+                && lastWritten.TryGetValue(reg, out had) && had == value && lastWrittenAt.TryGetValue(reg, out at) && (DateTime.UtcNow - at).TotalSeconds < 5) return true;
             bool ok = Locked(delegate { return WriteRaw(reg, value); }, "write 0x" + reg.ToString("X2"));
-            if (ok) { lastWritten[reg] = value; lastWrittenAt[reg] = DateTime.Now; }
+            if (ok) { lastWritten[reg] = value; lastWrittenAt[reg] = DateTime.UtcNow; }
             return ok;
         }
 
@@ -543,7 +543,7 @@ namespace Ohman {
         byte status;                  // OBF/IBF as a real controller would show them
         int phase;                    // 0 idle, 1 got read cmd, 2 got write cmd, 3 write cmd + address
         byte address, output;
-        DateTime lastTick = DateTime.Now;
+        DateTime lastTick = DateTime.UtcNow;
         public DemoEcPorts() {
             ram[0x57] = 48; ram[0xB7] = 41;
             SetRpm(0xB0, 2650); SetRpm(0xB2, 2480);
@@ -551,8 +551,8 @@ namespace Ohman {
         }
         void SetRpm(int at, int rpm) { ram[at] = (byte)(rpm & 0xFF); ram[at + 1] = (byte)(rpm >> 8); }
         void Tick() {
-            if ((DateTime.Now - lastTick).TotalSeconds < 1) return;
-            lastTick = DateTime.Now;
+            if ((DateTime.UtcNow - lastTick).TotalSeconds < 1) return;
+            lastTick = DateTime.UtcNow;
             ram[0x57] = (byte)Math.Max(36, Math.Min(90, ram[0x57] + rnd.Next(-1, 2)));
             if (ram[0x63] > 0) ram[0x63]--;
             if (ram[0x62] == 0x06) { SetRpm(0xB0, ram[0x34] * 100); SetRpm(0xB2, ram[0x35] * 100); }

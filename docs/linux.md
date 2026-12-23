@@ -8,7 +8,7 @@ the open-source alternative to OMEN Gaming Hub, which HP ships for Windows only.
 > The Linux build is the same engine, profiles and firmware commands as the Windows one,
 > which owners have verified on their laptops. What reaches the hardware on Linux (a small kernel module and
 > a root helper) is new. Owners have run it on boards 8BD4, 88F9, 8BCA, 8BCD, 88D2, 8D26 and 8D2F, OMEN and
-> Victus, on Fedora, Nobara, CachyOS and Pop!_OS. No per-key keyboard has reported yet. **Reports wanted:** install it, run
+> Victus, on Fedora, Nobara, CachyOS and Pop!_OS. Per-key keyboards on HP's Primax controller work from 1.4.4 (88FE, OMEN 17). **Reports wanted:** install it, run
 > `ohman-probe`, and [open an issue](https://github.com/P4R1H/Ohman/issues) with what it printed, whether it
 > worked or not.
 
@@ -39,8 +39,9 @@ sudo ./install.sh
 
 When it finishes it lists what is left for you to do. Usually two things:
 
-1. **Log out and back in.** You were added to the group `ohman`, and group membership only counts for
-   sessions started afterwards.
+1. **Log out and back in, or reboot.** You were added to the group `ohman`, and group membership only counts
+   for sessions started afterwards. On KDE a log out is often not enough, because the user's systemd manager
+   outlives it; a reboot always is.
 2. **Reboot and enrol a key**, only if Secure Boot is on. See [Secure Boot](#secure-boot).
 
 Then start Ohman from the applications menu, or run `ohman`.
@@ -93,7 +94,7 @@ cannot corrupt each other. See [hp-wmi and the fans](#hp-wmi-is-fighting-ohman-o
 place they can disagree.
 
 The programs carry their own .NET runtime, one copy shared by the three in `/opt/ohman`; you do not need
-.NET installed. That is also why the download is about 39 MB when the Windows one is 1.6.
+.NET installed. That is also why the download is about 39 MB when the Windows one is 1.7.
 
 ## Secure Boot
 
@@ -175,11 +176,13 @@ the tray menu, the on-screen flash, start at login, and the same window, page fo
 - **The tray icon needs a desktop that shows tray icons.** KDE, Cinnamon, XFCE and most others do. GNOME
   needs the AppIndicator extension; without it there is no icon, and starting Ohman again brings the window
   back.
+- **No overlay of its own.** MangoHud already is one, and a good one.
 - **The benchmark measures through [MangoHud](https://github.com/flightlessmango/MangoHud)** instead of
   PresentMon. The game has to be started with MangoHud and its control socket; the Benchmark page gives the
   launch option to copy when it finds no such game. See [benchmark.md](benchmark.md).
-- **"Sync the system power profile"** follows the mode through `tuned` (`tuned-adm profile`, preferred) or
-  `power-profiles-daemon` (`powerprofilesctl`), where Windows has its power-mode slider. The row is hidden when
+- **"Sync the system power profile"** follows the mode through the desktop's own power profile service
+  (`power-profiles-daemon`, or `tuned-ppd`, which picks the profiles your distribution chose), and through
+  `tuned-adm` where only `tuned` is there. Windows has its power-mode slider instead. The row is hidden when
   neither is installed.
 - **Refresh rate** is switched through `xrandr`, so the row is there on X11 and hidden on Wayland.
 - No PawnIO. What the optional driver does on Windows (the CPU's own registers, the embedded controller)
@@ -348,7 +351,7 @@ After changing `install.sh` or `uninstall.sh`, run them for real without root an
 machine:
 
 ```
-linux/packaging/test-real.sh ohman-1.4.2-linux-x64      # an unpacked release
+linux/packaging/test-real.sh ohman-1.4.7-linux-x64      # an unpacked release
 ```
 
 It runs both scripts in their real mode inside a user namespace, with stand-ins for `dkms`, `systemctl`,

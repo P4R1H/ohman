@@ -43,6 +43,20 @@ is Default → `0x30`, Performance → `0x31`, Cool → `0x50`, Eco → `0x30`. 
 Windows power-mode overlay, GPU power `{0,0,1,75}`, and OGH's own governor. `0x11` is OGH's legacy "L5"
 slider mode and is not sent on this platform.
 
+### Unleashed
+
+OGH's fourth mode on some 2025 boards. The mode byte is `0x04` through the same `0x1A` call; OGH refuses it on
+battery and below 40 % charge. What comes with it is per board, from owners' OGH logs:
+
+| Board | Evidence | Concurrent budget |
+|---|---|---|
+| 8D88 | [#10](https://github.com/P4R1H/ohman/issues/10) | 95 W base, up to 125 W |
+| 8D26 | [#203](https://github.com/P4R1H/ohman/issues/203) | 45 W base, up to 65 W, in Unleashed only |
+| 8E41 | [#62](https://github.com/P4R1H/ohman/issues/62) | the mode byte alone |
+
+Ohman runs it as Performance on battery, keeps the same thermal guard, and does not write the CPU limits OGH's
+logs show beside it.
+
 ## 4. Fan control
 
 ### OGH's behaviour
@@ -112,7 +126,7 @@ Same mailbox, second command id. Layout from OGH's own lighting module (`HP.Omen
 
 | Command / type | Payload | Meaning |
 |---|---|---|
-| `0x20008` / `0x2B` | in size 0, out4 `[0]` | Keyboard type: 0 none, 1 four zones with numpad, 2 four zones without, 3 per-key RGB, 4 one zone with numpad, 5 one zone without |
+| `0x20008` / `0x2B` | in size 0, out4 `[0]` | Keyboard type: 0 standard layout (probe lighting separately), 1 four zones with numpad, 2 four zones without, 3 per-key RGB, 4 one zone with numpad, 5 one zone without |
 | `0x20009` / `0x01` | out128 `[0]` bit 0 | Lighting supported (legacy models only; OGH uses it for Pirates/Marlins/Gamora/Milos/Santorini) |
 | `0x20009` / `0x02` | out128 | Colour table. Zone i = bytes `25+3i .. 27+3i` (R, G, B). Bytes 0..24 are left as read |
 | `0x20009` / `0x03` | 128 bytes in, out4 | Write the colour table (read-modify-write, as OGH does) |
@@ -135,6 +149,19 @@ Same mailbox, second command id. Layout from OGH's own lighting module (`HP.Omen
 - The WinRT `LampArray` path reported `IsAvailable = false` for a background desktop app even with ambient off, so
   the app writes the firmware table directly. Brightness is applied by scaling the colours; effects are frames
   written every 120 ms (OGH animates the same way, on the CPU, at about 15 frames per second).
+
+On [8F21](https://github.com/P4R1H/ohman/issues/176), table slots 0–3 light the middle, WASD, left and right
+respectively. The owner verified the mapping by eye. A successful table readback does not prove the LEDs
+changed. On one unit the live table changed while the keys kept their previous colours. The reporter traced
+a separate persistent command (`0x20009/0x0B`) to HP's OMENLighting.sys 18.39.5.0 and observed colours
+surviving a reboot. The buffer is 128 bytes: `01 00 00 FF 00 00 04`, then from byte 7 the RGB of WASD, left,
+middle and right, all four every time (black is off). The issue's prose puts the colours at byte 8; the owner's
+script that lit the keys uses 7, and so does Ohman.
+
+Ohman sends it on `8F21` and `8F1E` only, when the owner picks a colour, and never twice for the same colours, because the
+keyboard keeps them in memory. Animations would rewrite that memory several times a second, so they are off
+there. On `8F1E` (#208) `tools/check-keycolour.ps1` settled it: red in the table left the keys alone, red through
+`0x0B` lit them. That test used one colour, so which zone is which has not been confirmed by eye there.
 
 ### 7a. Per-key keyboards (type 3): the firmware interface is inert
 
@@ -361,7 +388,7 @@ ec temps:    CPU 62 C      die 62 C
 Agreement within 1.3 % on the tachometers and exact on the temperature. `tools\drivertest.cmd` prints those
 lines, which is why a contributed `drivertest.txt` is now the evidence a board needs.
 
-The one hard exclusion left is the 2025 OMEN MAX (`8D41`, `8D42`, `8D87`, `8D88`): OmenCore issue #60 reports
+The 2026 HyperX OMEN MAX [8E9A](https://github.com/P4R1H/ohman/issues/199) is excluded because the legacy map returned a GPU temperature of 224 °C and inconsistent fan speeds. The 2025 OMEN MAX is also excluded (`8D41`, `8D42`, `8D87`, `8D88`): OmenCore issue #60 reports
 that the registers are somewhere else entirely and that writing these addresses corrupts EC state until the
 Caps Lock light blinks. There is nothing to prove there and no reason to go looking, so those boards are never
 opened at all.

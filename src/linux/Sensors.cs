@@ -58,6 +58,12 @@ namespace Ohman {
         int zoneFirst;
         bool zoneMoved;
         double zoneBusy;
+        // Seconds of CPU load spent with the zone under 40 C. A zone that never moves is caught by zoneBusy; one that
+        // drifts a degree is not, and an 8C78 without the driver read 28 C from a zone like that while HWiNFO had the
+        // cores at 84 (#174), so its fans followed the curve's idle end through a full load. No laptop CPU is under
+        // 40 C after two minutes of real work. Once proven, it stays out until Ohman restarts.
+        double zoneColdBusy;
+        const double ZoneColdSeconds = 120;
         DateTime zoneTick = DateTime.MinValue;
 
         // what was found at start
@@ -68,6 +74,7 @@ namespace Ohman {
         ulong raplMax;
         bool raplViaHelper;
         string nvidiaPower;                               // the dGPU's runtime_status file
+        string amdPower;                                  // the same file of the AMD GPU whose hwmon is read
         string amdHwmon, amdBusy;                         // an AMD GPU's hwmon directory and its gpu_busy_percent
         string battery;
         ulong statBusy, statTotal;
@@ -173,7 +180,7 @@ namespace Ohman {
                             bool boot = Text(Path.Combine(d, "boot_vga")) == "1";
                             string hw = null;
                             try { string h = Path.Combine(d, "hwmon"); if (Directory.Exists(h)) foreach (string x in Directory.GetDirectories(h)) { hw = x; break; } } catch { }
-                            if (hw != null && (amdHwmon == null || !boot)) { amdHwmon = hw; amdBusy = Path.Combine(d, "gpu_busy_percent"); }
+                            if (hw != null && (amdHwmon == null || !boot)) { amdHwmon = hw; amdBusy = Path.Combine(d, "gpu_busy_percent"); amdPower = Path.Combine(d, "power", "runtime_status"); }
                         }
                     }
             } catch { }
@@ -282,9 +289,13 @@ namespace Ohman {
                     else if (s.AcpiDeciKelvin != zoneFirst) zoneMoved = true;
                     s.AcpiMoved = zoneMoved;
                     s.AcpiDead = !zoneMoved && s.AcpiDeciKelvin < ZoneColdBelow && (zoneBusy >= ZoneBusySeconds || s.AcpiDeciKelvin == DeadZoneHint);
+                    // Before it is proven, a warm reading starts the count again. After, it stays out for the session: a
+                    // board sensor warms past 40 over a long game while the CPU is at 90, and that is not the CPU either.
+                    if (s.AcpiDeciKelvin >= ZoneColdBelow && zoneColdBusy < ZoneColdSeconds) zoneColdBusy = 0;
+                    s.AcpiCold = !s.AcpiDead && zoneColdBusy >= ZoneColdSeconds;
                 }
                 s.CpuFromDriver = !double.IsNaN(die);
-                s.CpuTempNow = s.CpuFromDriver ? die : s.AcpiDead ? double.NaN : s.AcpiTemp;
+                s.CpuTempNow = s.CpuFromDriver ? die : s.AcpiDead || s.AcpiCold ? double.NaN : s.AcpiTemp;
                 if (s.CpuFromDriver != tempFromDriver) { tempFromDriver = s.CpuFromDriver; recentCount = 0; }
                 s.CpuTemp = Steady(s.CpuTempNow);
                 if (!disagreementLogged && s.CpuFromDriver && !double.IsNaN(s.AcpiTemp) && Math.Abs(s.CpuTemp - s.AcpiTemp) > 15) {
@@ -295,6 +306,8 @@ namespace Ohman {
                 DateTime tickAt = DateTime.UtcNow;
                 if (!zoneMoved && zoneFirst != 0 && zoneTick != DateTime.MinValue && s.CpuLoad >= ZoneBusyLoad)
                     zoneBusy += Math.Min(10, (tickAt - zoneTick).TotalSeconds);
+                if (zoneFirst != 0 && zoneTick != DateTime.MinValue && s.CpuLoad >= ZoneBusyLoad && s.AcpiDeciKelvin > 0 && s.AcpiDeciKelvin < ZoneColdBelow)
+                    zoneColdBusy += Math.Min(10, (tickAt - zoneTick).TotalSeconds);
                 zoneTick = tickAt;
                 s.CpuMhz = !double.IsNaN(driverMhz) ? driverMhz : CpuMhz();
                 try {
@@ -303,20 +316,20 @@ namespace Ohman {
                     if (fromDriver) s.CpuWatts = Watts(driverWatts);
                     else s.CpuWatts = Watts(RaplWatts());
                 } catch { }
-                try { s.OnBattery = Power.OnBattery(); } catch { }
+                try { s.OnBattery = Power.OnBattery(); } catch { s.OnBattery = last.OnBattery; }      // unreadable for a moment is not "plugged in"
                 if (battery != null) { double pct; if (Number(Path.Combine(battery, "capacity"), out pct)) s.BatteryPercent = (int)Math.Round(pct); }
 
                 bool haveGpu = (!nvmlGone && nvFail < 5) || amdHwmon != null;
                 if (haveGpu && !SkipGpu && DueForGpu(s)) {
-                    lastNv = DateTime.Now; ReadGpu(s); NoteGpuActivity(s);
+                    lastNv = DateTime.UtcNow; ReadGpu(s); NoteGpuActivity(s);
                     // Closed on the first quiet read, while the GPU is awake to take it: a session still open when it
                     // suspends can only be closed by waking it again (#157).
                     if (gpuQuiet >= 1) CloseNvml();
-                    if (!double.IsNaN(s.GpuTemp)) s.GpuRead = DateTime.Now;
+                    if (!double.IsNaN(s.GpuTemp)) s.GpuRead = DateTime.UtcNow;
                 }
                 else lock (sync) { s.GpuTemp = last.GpuTemp; s.GpuLoad = last.GpuLoad; s.GpuWatts = last.GpuWatts; s.GpuMhz = last.GpuMhz; s.GpuLimits = last.GpuLimits; s.GpuRead = last.GpuRead; s.GpuAsleep = last.GpuAsleep; }
                 // carrying the last number forward is fine for a display; it is not fine for the fan curve
-                if (s.GpuRead != DateTime.MinValue && (DateTime.Now - s.GpuRead).TotalMilliseconds > GpuStaleMs) { s.GpuTemp = double.NaN; s.GpuLoad = double.NaN; s.GpuWatts = double.NaN; s.GpuMhz = double.NaN; s.GpuLimits = ulong.MaxValue; }
+                if (s.GpuRead != DateTime.MinValue && (DateTime.UtcNow - s.GpuRead).TotalMilliseconds > GpuStaleMs) { s.GpuTemp = double.NaN; s.GpuLoad = double.NaN; s.GpuWatts = double.NaN; s.GpuMhz = double.NaN; s.GpuLimits = ulong.MaxValue; }
                 // Publication and shutdown are one decision: Dispose cannot begin between the check and the callback.
                 lock (sync) {
                     if (!stop) {
@@ -371,7 +384,7 @@ namespace Ohman {
                 else want = Math.Max(want, GpuTrayMs);
             }
             if (last != null && last.GpuAsleep) want = Math.Min(want, 4000);
-            if ((DateTime.Now - lastNv).TotalMilliseconds < want) return false;
+            if ((DateTime.UtcNow - lastNv).TotalMilliseconds < want) return false;
             // Asking NVML wakes the GPU to answer, and a hybrid laptop's dGPU spends most of its day asleep. Asleep
             // is also the answer: it is cool. Its temperature stays good for the display while it sleeps; its
             // load, power, clock and limits do not, and it is flagged so the fan curve does not hold on to it.
@@ -379,15 +392,16 @@ namespace Ohman {
             // closing it while the GPU is suspended woke it every 40 s at idle and kept it awake about 80 % of the
             // time (#157, traced to nvmlShutdown from this branch). A session the GPU suspended with is still
             // valid; it is closed on the next tick that finds the GPU awake, or left to the process at exit.
-            if (GpuAsleep()) { sleptSinceRead = true; lastNv = DateTime.Now; lock (sync) { if (last != null) { last.GpuAsleep = true; if (last.GpuRead != DateTime.MinValue) { last.GpuRead = DateTime.Now; last.GpuLoad = 0; last.GpuWatts = 0; last.GpuMhz = double.NaN; last.GpuLimits = ulong.MaxValue; } } } return false; }
+            if (GpuAsleep()) { sleptSinceRead = true; lastNv = DateTime.UtcNow; lock (sync) { if (last != null) { last.GpuAsleep = true; if (last.GpuRead != DateTime.MinValue) { last.GpuRead = DateTime.UtcNow; last.GpuLoad = 0; last.GpuWatts = 0; last.GpuMhz = double.NaN; last.GpuLimits = ulong.MaxValue; } } } return false; }
             return true;
         }
 
-        /// <summary>True only when the kernel says the NVIDIA adapter is runtime-suspended (D3), read from sysfs,
+        /// <summary>True only when the kernel says the GPU we read is runtime-suspended (D3): the NVIDIA one, or the
+        /// AMD one where there is no NVIDIA (amdgpu resumes a sleeping card to answer its hwmon files). Read from sysfs,
         /// which does not wake it. Anything unreadable is "awake".</summary>
         bool GpuAsleep() {
-            if (nvidiaPower == null) return false;
-            return Text(nvidiaPower) == "suspended";
+            string file = nvidiaPower ?? amdPower;
+            return file != null && Text(file) == "suspended";
         }
         void NoteGpuActivity(SensorSnapshot s) {
             // Just woken, a GPU draws over 12 W for a moment whatever it is doing; the first read after a sleep is
