@@ -299,6 +299,9 @@ namespace Ohman {
             // OMEN 16-ap0 (#203): budget 45 to 65 W, 65 sent in Unleashed and 45 in Performance. That 20 W is the whole
             // difference its owner measured (145 W together against 165). Outside Unleashed the slider did nothing (#137).
             { "8D26", new UnleashedSpec { Gain = 20, GainOnlyHere = true } },
+            // OMEN 16-am0 (#212): budget 45 to 75 W, UnleashedModeTppOffset = 30, 75 sent in Unleashed. OGH keeps an offset for
+            // Performance too (PerformanceModeTppOffset, at 0 in that log), so the slider stays there, as on 8D88.
+            { "8D2F", new UnleashedSpec { Gain = 30 } },
             // OMEN Transcend 14 (2025): found and first run by 1autcA (#62).
             { "8E41", new UnleashedSpec() },
         };
@@ -351,7 +354,8 @@ namespace Ohman {
                                                    "8E5F",   // #139
                                                    "8C2F", "88F9", "8C9D", "8BAC",   // #131 #177 #175 #172 (8BAC on Linux)
                                                    "8BC8", "8C30", "88F7",   // #178 #183 #179 #170
-                                                   "8CC0", "8D26" };   // #202 #203 (both on Linux)
+                                                   "8CC0", "8D26",   // #202 #203 (both on Linux)
+                                                   "8F21" };   // #196
         public static bool Reported(string board) { return Families.In(OwnerReported, board); }
 
         /// <summary>Boards whose colour table lists the four zones in another order, as their owners measured it:

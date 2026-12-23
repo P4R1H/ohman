@@ -1634,6 +1634,7 @@ namespace Ohman {
         int cpuGone, gpuGone;
         const double Smoothing = 0.4;       // per 5 s tick: ~4 ticks to travel 85 % of a step
         const int Deadband = 2;             // 200 rpm
+        const int StopBelow = 5;            // degrees under the start point before fans that are running may stop
         /// <summary>gone counts consecutive ticks with no reading: a couple are a hiccup and the last value still stands,
         /// but a sensor that has really stopped must go back to NaN so Target falls back instead of trusting old numbers.</summary>
         static double Smooth(double now, double was, ref int gone) {
@@ -1673,6 +1674,14 @@ namespace Ohman {
             if (curve.UseChassis) { try { IrTemp = Hw.GetTemperature(); } catch { IrTemp = double.NaN; } }
             else IrTemp = GuardChassis >= 0 ? GuardChassis : double.NaN;
             int[] target = TargetFor(curve, smoothCpu, smoothGpu, IrTemp);
+            // Running fans stop only once the chip is StopBelow degrees under where the curve starts them, and hold
+            // their lowest speed until then. Starting and stopping on the same degree, a chip sitting between 74 and 76
+            // switched them on and off without end (#210). It can only ever add air.
+            if (!immediate && ((target[0] <= 0 && curLevel1 > 0) || (target[1] <= 0 && curLevel2 > 0))) {
+                int[] near = TargetFor(curve, smoothCpu + StopBelow, smoothGpu + StopBelow, IrTemp);
+                if (target[0] <= 0 && curLevel1 > 0 && near[0] > 0) target[0] = P.Curve.Floor;
+                if (target[1] <= 0 && curLevel2 > 0 && near[1] > 0) target[1] = P.Curve.Floor;
+            }
             int n1 = immediate ? target[0] : curve.Step(curLevel1, target[0]);
             int n2 = immediate ? target[1] : curve.Step(curLevel2, target[1]);
             // Ramp delay: fans that are off stay off until the curve has wanted them for that long. Before, the first

@@ -128,6 +128,7 @@ static class BoardTests {
         UnleashedTests();
         StoredColourTests();
         MaxFanTests();
+        FanStopTests();
         OverlayTests();
     }
     static void Set(Engine e, string field, object value) { typeof(Engine).GetField(field, Private).SetValue(e, value); }
@@ -315,9 +316,39 @@ static class BoardTests {
         amd.SetMode(Engine.Unleashed, false);
         Check(amd.HasPowerGain && amd.CurrentTdp == 65, "8D26: +20 W in Unleashed");
 
+        var arrow = Laptop(new DemoHardware(), "8D2F", 45);
+        arrow.SetMode(2, false);
+        Check(arrow.HasPowerGain && arrow.CurrentTdp == 60, "8D2F: Performance keeps the gain it had");
+        arrow.SetMode(Engine.Unleashed, false);
+        Check(arrow.ModeByte == 0x04 && arrow.CurrentTdp == 75, "8D2F: 75 W in Unleashed (#212)");
+
         var s = new Settings { NoPersist = true };
         s.Apply("ModeIndex", "3"); s.Apply("M3.Fan", "Max");
         Check(s.ModeIndex == 3 && s.Cur == s.Modes[3], "the settings file carries it");
+    }
+    static int Level(Engine e, int fan) { return (int)typeof(Engine).GetField("curLevel" + fan, Private).GetValue(e); }
+    /// <summary>A curve that stops the fans under 70 degrees, on a chip that sits right there (#210).</summary>
+    static void FanStopTests() {
+        var e = Laptop(new DemoHardware(), "8C58");
+        e.S.Cur.CurveRamp = 1;
+        e.SetCurve(new[] { 0, 0, 0, 0, 0, 40, 57 }, false);
+        e.GpuTemp = 40; e.CpuTemp = 60;
+        e.SetFan(FanMode.Custom, 30, 30, false);
+        Tick(e, 'f', 5);
+        Check(Level(e, 1) == 0, "off while cool");
+        e.CpuTemp = 76; Tick(e, 'f', 5);
+        Check(Level(e, 1) >= 18, "on past the start point");
+        int stops = 0;
+        for (int i = 0; i < 40; i++) { e.CpuTemp = i % 8 < 4 ? 68 : 72; Tick(e, 'f', 5); if (Level(e, 1) == 0) stops++; }
+        Check(stops == 0, "a chip swinging round the start point leaves them on (" + stops + ")");
+        e.CpuTemp = 67;
+        for (int i = 0; i < 10; i++) Tick(e, 'f', 5);
+        Check(Level(e, 1) == 18 && Level(e, 2) == 18, "at their lowest speed");
+        e.CpuTemp = 62;
+        for (int i = 0; i < 10; i++) Tick(e, 'f', 5);
+        Check(Level(e, 1) == 0 && Level(e, 2) == 0, "and off once it is properly cooler");
+        e.CpuTemp = 69; Tick(e, 'f', 5);
+        Check(Level(e, 1) == 0, "stopped fans wait for the start point itself");
     }
     /// <summary>The Fans page shows a picked mode before the engine has run it, so S.Fan already reads as the new one.</summary>
     static void MaxFanTests() {

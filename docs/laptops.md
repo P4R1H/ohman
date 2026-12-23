@@ -47,7 +47,7 @@ by a person yet. See [Verifying your laptop](#verifying-your-laptop), it takes f
 On [8D88](https://github.com/P4R1H/ohman/issues/10) with BIOS F.07, the owner’s OMEN Gaming Hub log
 shows a 95–125 W concurrent budget and a 125 W request, so power gain goes to +30 W there.
 
-HP's Unleashed mode is offered on `8D88` (#10), `8D26` (#203) and `8E41` (#62), where an owner's log or test
+HP's Unleashed mode is offered on `8D88` (#10), `8D26` (#203), `8D2F` (#212) and `8E41` (#62), where an owner's log or test
 shows the mode byte and the budget that goes with it. If OMEN Gaming Hub shows Unleashed on yours and Ohman does
 not, open an issue with OGH's log from a session where you switched to it.
 
@@ -62,6 +62,7 @@ not, open an issue with OGH's log from a session where you switched to it.
 | OMEN 17 (17-db1xxx) | `8E10` ✓ |
 | HyperX OMEN 15-gb0xxx (2026) | `8EEC` ✓ |
 | HyperX OMEN 15-ga0xxx (2026) | `8EDD` ✓ |
+| HyperX OMEN 16-ap1xxx (2026) | `8F21` ✓ |
 | OMEN 15 / 17, 2018–2021 generations | `84DA`, `84DB`, `84DC`, `8572`, `8573`, `8575`, `8601`, `8602`, `8604`, `8605`, `8606`, `8607`, `860A`, `8746`, `8747`, `8748` ✓, `8749`, `874A`, `8786`, `8787` ✓, `8788`, `878A`, `878B`, `878C`, `87B5`, `886B`, `886C`, `88C8`, `88CB`, `88D1` ✓, `88D2` ✓, `88F4` ✓, `88F5`, `88F6`, `88F7` ✓, `88FD`, `88FE` ✓, `88FF`, `8900`, `8901`, `8902`, `8912` ✓, `8917`, `8918`, `8949`, `894A`, `89EB` |
 
 ### Victus
