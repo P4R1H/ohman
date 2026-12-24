@@ -82,10 +82,24 @@ jobs:
       - name: The window renders
         run: |
           export OHMAN_HOME="$RUNNER_TEMP/ohman-home"
-          for page in home fans keyboard bench settings; do
+          for page in home fans keyboard bench overlay settings; do
             dotnet run --project linux/app -c Release --no-build -- --demo --page "$page" --screenshot "$RUNNER_TEMP/$page.png"
             test -s "$RUNNER_TEMP/$page.png"
           done
+
+      - name: The overlay over a window
+        run: |
+          sudo apt-get update -q >/dev/null
+          sudo apt-get install -y -q xvfb openbox picom xdotool imagemagick libxcb-present0 libice6 libsm6 >/dev/null
+          bin=linux/.build/bin
+          xvfb-run -a -s "-screen 0 1920x1080x24" bash linux/test/overlay.sh "$PWD/$bin/ohman-probe/Release/net8.0/ohman-probe" "$PWD/$bin/ohman/Release/net8.0/ohman" "$RUNNER_TEMP"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: ${{ runner.temp }}/*.png
+          if-no-files-found: ignore
 
       - name: Kernel module compiles
         run: |

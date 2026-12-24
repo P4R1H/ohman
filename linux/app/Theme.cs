@@ -149,6 +149,11 @@ namespace Ohman {
         public static void StopAnimation(AvaloniaObject o, AvaloniaProperty p) {
             for (int i = tweens.Count - 1; i >= 0; i--) if (ReferenceEquals(tweens[i].O, o) && tweens[i].P == p) tweens.RemoveAt(i);
         }
+        /// <summary>HasAnimatedProperties, for one property: something is still moving p on o.</summary>
+        public static bool Animating(AvaloniaObject o, AvaloniaProperty p) {
+            foreach (var t in tweens) if (ReferenceEquals(t.O, o) && t.P == p) return true;
+            return false;
+        }
         /// <summary>A DoubleAnimation(from, to) with FillBehavior.Stop: p runs from..to over ms after delayMs and is
         /// left at to. easing null is linear, WPF's default.</summary>
         public static void Animate(AvaloniaObject o, AvaloniaProperty<double> p, double from, double to, int ms, Easing easing, int delayMs, Action done) {

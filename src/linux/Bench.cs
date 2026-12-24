@@ -63,7 +63,10 @@ namespace Ohman {
         static readonly HashSet<string> Extra = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
             "gamescope", "gamescope-wl", "mangoapp", "mangohud", "xwayland", "kwin_wayland", "kwin_x11", "gnome-shell", "plasmashell", "mutter", "sway", "hyprland",
             "wineserver", "winedevice", "services", "plugplay", "rpcss", "tabtip", "start", "steam-runtime-launcher-service", "pressure-vessel-wrap", "pv-bwrap", "bwrap",
-            "gameoverlayui", "reaper", "proton", "lutris", "heroic", "bottles", "obs", "mpv", "vlc", "chromium", "konsole", "gnome-terminal-server", "kitty", "alacritty"
+            "gameoverlayui", "reaper", "proton", "lutris", "heroic", "bottles", "obs", "mpv", "vlc", "chromium", "konsole", "gnome-terminal-server", "kitty", "alacritty",
+            // Players, browsers and editors that fill a screen and draw all the while, as a game does
+            "totem", "showtime", "celluloid", "haruna", "smplayer", "dragon", "kodi", "librewolf", "vivaldi-bin", "zen", "zen-bin", "epiphany", "firefox-bin", "firefox-esr",
+            "code", "codium", "electron", "ptyxis", "kgx", "foot", "ghostty", "wezterm-gui", "xterm", "xfce4-terminal", "ksmserver-logout-greeter", "kscreenlocker_greet"
         };
         /// <summary>Programs that are never the game on this system alone.</summary>
         static bool NotAGame(string stem) { return Extra.Contains(stem); }
@@ -158,6 +161,19 @@ namespace Ohman {
             } catch { }
             return exe;
         }
+        /// <summary>Started as a game: Steam says so in the program's environment, and a Windows program runs in Wine's loader.</summary>
+        public static bool Launched(int pid) {
+            string dir = "/proc/" + pid.ToString(CultureInfo.InvariantCulture);
+            try {
+                string exe = new FileInfo(dir + "/exe").LinkTarget;
+                if (exe != null && Path.GetFileName(exe).StartsWith("wine", StringComparison.Ordinal)) return true;
+            } catch { }
+            try {
+                foreach (string v in File.ReadAllText(dir + "/environ").Split('\0'))
+                    if (v.StartsWith("SteamAppId=", StringComparison.Ordinal) && v.Length > 11 && v != "SteamAppId=0") return true;
+            } catch { }
+            return false;
+        }
         /// <summary>Program name without extension for a pid, or "" (the cache keeps the per-second check cheap).</summary>
         public static string Stem(int pid, Dictionary<int, string> cache) {
             string s;
@@ -196,7 +212,7 @@ namespace Ohman {
         }
     }
 
-    /// <summary>The few Xlib calls the benchmark needs, on a connection of its own. Every call is made under one
+    /// <summary>The few Xlib calls the benchmark and the overlay need, on a connection of its own. Every call is made under one
     /// lock, and a window that vanished between two calls must not end the program: Xlib's default answer to an
     /// error is to exit, so a handler that does nothing is put in, unless the window toolkit already has its own.</summary>
     static class X11 {
@@ -210,6 +226,11 @@ namespace Ohman {
         [DllImport(Lib)] static extern int XGetWindowProperty(IntPtr dpy, IntPtr w, IntPtr prop, IntPtr offset, IntPtr length, int delete, IntPtr reqType,
             out IntPtr type, out int format, out IntPtr items, out IntPtr after, out IntPtr data);
         [DllImport(Lib)] static extern int XGetGeometry(IntPtr dpy, IntPtr d, out IntPtr root, out int x, out int y, out uint w, out uint h, out uint border, out uint depth);
+        [DllImport(Lib)] static extern int XQueryTree(IntPtr dpy, IntPtr w, out IntPtr root, out IntPtr parent, out IntPtr children, out uint count);
+        [DllImport(Lib)] static extern int XTranslateCoordinates(IntPtr dpy, IntPtr from, IntPtr to, int x, int y, out int toX, out int toY, out IntPtr child);
+        [DllImport(Lib)] static extern int XChangeWindowAttributes(IntPtr dpy, IntPtr w, UIntPtr mask, byte[] attributes);
+        [DllImport(Lib)] static extern int XRaiseWindow(IntPtr dpy, IntPtr w);
+        [DllImport("libXext.so.6")] static extern void XShapeCombineRectangles(IntPtr dpy, IntPtr w, int kind, int xOff, int yOff, IntPtr rects, int count, int op, int ordering);
         [DllImport(Lib)] static extern int XFree(IntPtr p);
         [DllImport(Lib)] static extern int XSync(IntPtr dpy, int discard);
         [DllImport(Lib)] static extern IntPtr XSetErrorHandler(IntPtr handler);
@@ -296,6 +317,100 @@ namespace Ohman {
                     IntPtr r; int x, y; uint cw, ch, border, depth;
                     if (XGetGeometry(dpy, w, out r, out x, out y, out cw, out ch, out border, out depth) != 0) { width = (int)cw; height = (int)ch; }
                     XSync(dpy, 0);
+                } catch { }
+            }
+        }
+        /// <summary>Where a window is on the X screen, in pixels, whatever frame the window manager put round it. False when it is gone.</summary>
+        public static bool Rect(IntPtr w, out int x, out int y, out int width, out int height) {
+            x = y = width = height = 0;
+            lock (sync) {
+                if (!Ready() || w == IntPtr.Zero) return false;
+                try {
+                    IntPtr r, child; int gx, gy; uint cw, ch, border, depth;
+                    if (XGetGeometry(dpy, w, out r, out gx, out gy, out cw, out ch, out border, out depth) == 0) return false;
+                    XTranslateCoordinates(dpy, w, root, 0, 0, out x, out y, out child);
+                    width = (int)cw; height = (int)ch;
+                    return true;
+                } catch { return false; }
+            }
+        }
+        /// <summary>Whether the window manager has marked a window with this state (_NET_WM_STATE).</summary>
+        public static bool HasState(IntPtr w, string state) {
+            lock (sync) {
+                if (!Ready()) return false;
+                try {
+                    IntPtr type, items, after, data, want = XInternAtom(dpy, state, 0); int format;
+                    if (XGetWindowProperty(dpy, w, XInternAtom(dpy, "_NET_WM_STATE", 0), IntPtr.Zero, new IntPtr(64), 0, IntPtr.Zero, out type, out format, out items, out after, out data) != 0 || data == IntPtr.Zero) return false;
+                    try {
+                        if (format == 32) for (int i = 0; i < items.ToInt64(); i++) if (Marshal.ReadIntPtr(data, i * IntPtr.Size) == want) return true;
+                        return false;
+                    } finally { XFree(data); }
+                } catch { return false; }
+            }
+        }
+        /// <summary>What a window calls its program (the second half of WM_CLASS): "steam_app_620", "firefox". Empty when it does not say.</summary>
+        public static string Class(IntPtr w) {
+            lock (sync) {
+                if (!Ready()) return "";
+                try {
+                    IntPtr type, items, after, data; int format;
+                    if (XGetWindowProperty(dpy, w, XInternAtom(dpy, "WM_CLASS", 0), IntPtr.Zero, new IntPtr(64), 0, IntPtr.Zero, out type, out format, out items, out after, out data) != 0 || data == IntPtr.Zero) return "";
+                    try {
+                        int n = (int)items.ToInt64();
+                        if (format != 8 || n <= 0) return "";
+                        var b = new byte[n];
+                        Marshal.Copy(data, b, 0, n);
+                        string[] parts = Encoding.UTF8.GetString(b).Split('\0');
+                        return parts.Length > 1 ? parts[1].Trim() : parts[0].Trim();
+                    } finally { XFree(data); }
+                } catch { return ""; }
+            }
+        }
+        /// <summary>A window and the ones inside it, a few levels down. No more than a game could sensibly have.</summary>
+        public static List<IntPtr> Tree(IntPtr top) {
+            var all = new List<IntPtr> { top };
+            lock (sync) {
+                if (!Ready()) return all;
+                try {
+                    int from = 0;
+                    for (int depth = 0; depth < 4 && all.Count < 64; depth++) {
+                        int to = all.Count;
+                        for (; from < to; from++) {
+                            IntPtr r, parent, children; uint n;
+                            if (XQueryTree(dpy, all[from], out r, out parent, out children, out n) == 0 || children == IntPtr.Zero) continue;
+                            try { for (int i = 0; i < n && all.Count < 64; i++) all.Add(Marshal.ReadIntPtr(children, i * IntPtr.Size)); }
+                            finally { XFree(children); }
+                        }
+                    }
+                } catch { }
+            }
+            return all;
+        }
+        /// <summary>Make a window of ours one that floats over the rest: no window manager places it, focuses it or lists it,
+        /// which is also what keeps it above a full-screen game, and every click goes through it. Before it is first shown.</summary>
+        public static bool Float(IntPtr w) {
+            lock (sync) {
+                if (!Ready() || w == IntPtr.Zero) return false;
+                try {
+                    var a = new byte[112];                       // XSetWindowAttributes with 64-bit longs: override_redirect at 88
+                    a[88] = 1;
+                    XChangeWindowAttributes(dpy, w, new UIntPtr(1u << 9), a);                          // CWOverrideRedirect
+                    XShapeCombineRectangles(dpy, w, 2, 0, 0, IntPtr.Zero, 0, 0, 0);                    // an empty ShapeInput
+                    XSync(dpy, 0);
+                    return true;
+                } catch (Exception ex) { Log.Write("overlay window: " + ex.Message); return false; }
+            }
+        }
+        /// <summary>Back on top, if something else has landed above it. Asked first: a raise that changes nothing still has a compositor look at the screen again.</summary>
+        public static void Raise(IntPtr w) {
+            lock (sync) {
+                if (!Ready() || w == IntPtr.Zero) return;
+                try {
+                    IntPtr r, parent, children; uint n;
+                    if (XQueryTree(dpy, root, out r, out parent, out children, out n) != 0 && children != IntPtr.Zero) {
+                        try { if (n > 0 && Marshal.ReadIntPtr(children, ((int)n - 1) * IntPtr.Size) == w) return; } finally { XFree(children); }
+                    }
+                    XRaiseWindow(dpy, w); XSync(dpy, 0);
                 } catch { }
             }
         }

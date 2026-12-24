@@ -176,7 +176,11 @@ the tray menu, the on-screen flash, start at login, and the same window, page fo
 - **The tray icon needs a desktop that shows tray icons.** KDE, Cinnamon, XFCE and most others do. GNOME
   needs the AppIndicator extension; without it there is no icon, and starting Ohman again brings the window
   back.
-- **No overlay of its own.** MangoHud already is one, and a good one.
+- **The overlay** counts frames by asking the X server, so games need no launch option. That covers Windows
+  games under Proton and Wine and most native ones, on X11 and on Wayland (through XWayland). If the FPS stays
+  at `--` in a game, start it with the MangoHud launch option from the Benchmark page and Ohman reads the
+  frames from there. Screenshots and recordings include the overlay: Linux has no way to leave one window
+  out. On Wayland there is no shortcut for it, so pick "In-game" or "Always" on the Overlay page.
 - **The benchmark measures through [MangoHud](https://github.com/flightlessmango/MangoHud)** instead of
   PresentMon. The game has to be started with MangoHud and its control socket; the Benchmark page gives the
   launch option to copy when it finds no such game. See [benchmark.md](benchmark.md).

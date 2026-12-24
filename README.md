@@ -25,7 +25,7 @@ Studio, with no ads, services or accounts. For Windows and [Linux](#linux).
 | **Lighting** | Colours by key, row, zone or whole board, depending on your keyboard. Breathe, Cycle, Wave, or Windows Dynamic Lighting. |
 | **Display** | Refresh rate, and the lowest one on battery if you want it. |
 | **Benchmark** | FPS, 1% and 0.1% lows, temperatures and power for any game, on a card you can share. [How it's measured](docs/benchmark.md). |
-| **Overlay** | FPS, temperatures, watts and fans over borderless and windowed games. Nothing is put inside the game. Windows only. |
+| **Overlay** | FPS, temperatures, watts and fans over borderless and windowed games. Nothing is put inside the game. |
 | **Tray** | CPU temperature on the icon; modes, fans, backlight, refresh rate and graphics in the menu. |
 | **OMEN key** | Opens Ohman, cycles modes, toggles max fan, or runs any command. |
 | **Hotkeys** | Ctrl+Alt+E/B/P for the modes, M max fan, R benchmark, O overlay. Shift+F11 cycles modes. |

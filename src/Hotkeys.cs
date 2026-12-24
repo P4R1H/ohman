@@ -97,7 +97,7 @@ namespace Ohman {
             CtrlAlt('O'),                          // the in-game overlay, on and off
             CtrlAlt('U'),
         };
-        /// <summary>Whether this laptop has the thing the action does: the overlay is drawn on Windows only, and few boards
+        /// <summary>Whether this laptop has the thing the action does: a system may have no overlay, and few boards
         /// have Unleashed. A key that can do nothing is neither listed nor taken from other programs.</summary>
         public static bool Exists(HotkeyAction a, bool unleashed) { return a == HotkeyAction.Overlay ? Host.HasOverlay : a != HotkeyAction.Unleashed || unleashed; }
         /// <summary>The ones there are to show here, in the order they are listed: the modes together.</summary>

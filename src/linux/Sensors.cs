@@ -319,6 +319,8 @@ namespace Ohman {
                 try { s.OnBattery = Power.OnBattery(); } catch { s.OnBattery = last.OnBattery; }      // unreadable for a moment is not "plugged in"
                 if (battery != null) { double pct; if (Number(Path.Combine(battery, "capacity"), out pct)) s.BatteryPercent = (int)Math.Round(pct); }
 
+                if (Ram) ReadRam(s);
+
                 bool haveGpu = (!nvmlGone && nvFail < 5) || amdHwmon != null;
                 if (haveGpu && !SkipGpu && DueForGpu(s)) {
                     lastNv = DateTime.UtcNow; ReadGpu(s); NoteGpuActivity(s);
@@ -327,9 +329,9 @@ namespace Ohman {
                     if (gpuQuiet >= 1) CloseNvml();
                     if (!double.IsNaN(s.GpuTemp)) s.GpuRead = DateTime.UtcNow;
                 }
-                else lock (sync) { s.GpuTemp = last.GpuTemp; s.GpuLoad = last.GpuLoad; s.GpuWatts = last.GpuWatts; s.GpuMhz = last.GpuMhz; s.GpuLimits = last.GpuLimits; s.GpuRead = last.GpuRead; s.GpuAsleep = last.GpuAsleep; }
+                else lock (sync) { s.GpuTemp = last.GpuTemp; s.GpuLoad = last.GpuLoad; s.GpuWatts = last.GpuWatts; s.GpuMhz = last.GpuMhz; s.GpuLimits = last.GpuLimits; s.GpuMemUsed = last.GpuMemUsed; s.GpuMemTotal = last.GpuMemTotal; s.GpuRead = last.GpuRead; s.GpuAsleep = last.GpuAsleep; }
                 // carrying the last number forward is fine for a display; it is not fine for the fan curve
-                if (s.GpuRead != DateTime.MinValue && (DateTime.UtcNow - s.GpuRead).TotalMilliseconds > GpuStaleMs) { s.GpuTemp = double.NaN; s.GpuLoad = double.NaN; s.GpuWatts = double.NaN; s.GpuMhz = double.NaN; s.GpuLimits = ulong.MaxValue; }
+                if (s.GpuRead != DateTime.MinValue && (DateTime.UtcNow - s.GpuRead).TotalMilliseconds > GpuStaleMs) { s.GpuTemp = double.NaN; s.GpuLoad = double.NaN; s.GpuWatts = double.NaN; s.GpuMhz = double.NaN; s.GpuMemUsed = double.NaN; s.GpuLimits = ulong.MaxValue; }
                 // Publication and shutdown are one decision: Dispose cannot begin between the check and the callback.
                 lock (sync) {
                     if (!stop) {
@@ -341,6 +343,25 @@ namespace Ohman {
                 wake.WaitOne(warm > 0 ? Math.Min(1000, intervalMs) : intervalMs);
                 if (warm > 0) warm--;
             }
+        }
+
+        /// <summary>The overlay shows memory: read it. Off by default, because nothing else wants the number.</summary>
+        public volatile bool Ram;
+        static void ReadRam(SensorSnapshot s) {
+            try {
+                double total = double.NaN, free = double.NaN;
+                foreach (string line in File.ReadLines("/proc/meminfo")) {
+                    if (line.StartsWith("MemTotal:", StringComparison.Ordinal)) total = Kb(line);
+                    else if (line.StartsWith("MemAvailable:", StringComparison.Ordinal)) { free = Kb(line); break; }      // what programs could still have, the file cache included
+                }
+                s.RamTotal = total; s.RamUsed = total - free;
+            } catch { }
+        }
+        /// <summary>"MemTotal:       32594120 kB" in GB.</summary>
+        static double Kb(string line) {
+            string[] f = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            double kb;
+            return f.Length > 1 && double.TryParse(f[1], NumberStyles.Float, CultureInfo.InvariantCulture, out kb) ? kb / 1048576.0 : double.NaN;
         }
 
         /// <summary>Three readings, middle one wins: a temperature is worth acting on only if it is still there a
@@ -434,6 +455,8 @@ namespace Ohman {
         [DllImport(Nvml)] static extern int nvmlInit_v2();
         [DllImport(Nvml)] static extern int nvmlShutdown();
         [DllImport(Nvml)] static extern int nvmlDeviceGetHandleByIndex_v2(uint index, out IntPtr device);
+        [StructLayout(LayoutKind.Sequential)] struct NvmlMemory { public ulong Total, Free, Used; }
+        [DllImport(Nvml)] static extern int nvmlDeviceGetMemoryInfo(IntPtr device, out NvmlMemory memory);
         [DllImport(Nvml)] static extern int nvmlDeviceGetTemperature(IntPtr device, int sensor, out uint temp);
         [StructLayout(LayoutKind.Sequential)] struct NvmlUtil { public uint Gpu, Memory; }
         [DllImport(Nvml)] static extern int nvmlDeviceGetUtilizationRates(IntPtr device, out NvmlUtil util);
@@ -487,6 +510,7 @@ namespace Ohman {
                     if (rr == 0) s.GpuLimits = why;
                 }
                 uint mhz; if (nvmlDeviceGetClockInfo(nvmlDev, 0, out mhz) == 0 && mhz >= 100) s.GpuMhz = mhz;   // 0 = graphics clock
+                NvmlMemory m; if (nvmlDeviceGetMemoryInfo(nvmlDev, out m) == 0 && m.Total > 0) { s.GpuMemUsed = m.Used / 1073741824.0; s.GpuMemTotal = m.Total / 1073741824.0; }
                 nvmlFail = 0; nvFail = 0;
                 return true;
             } catch (Exception ex) {
@@ -510,6 +534,11 @@ namespace Ohman {
             if (Number(Path.Combine(amdHwmon, "temp1_input"), out v) && v > 0 && v < 130000) s.GpuTemp = Math.Round(v / 1000.0);
             if (Number(Path.Combine(amdHwmon, "power1_average"), out v) || Number(Path.Combine(amdHwmon, "power1_input"), out v)) { if (v >= 0 && v < 250e6) s.GpuWatts = v / 1e6; }
             if (Number(Path.Combine(amdHwmon, "freq1_input"), out v) && v >= 100e6) s.GpuMhz = v / 1e6;
+            string dev = amdBusy == null ? null : Path.GetDirectoryName(amdBusy);         // bytes, beside gpu_busy_percent
+            if (dev != null && Number(Path.Combine(dev, "mem_info_vram_total"), out v) && v > 0) {
+                s.GpuMemTotal = v / 1073741824.0;
+                if (Number(Path.Combine(dev, "mem_info_vram_used"), out v)) s.GpuMemUsed = v / 1073741824.0;
+            }
             if (amdBusy != null && Number(amdBusy, out v) && v >= 0 && v <= 100) s.GpuLoad = v;
         }
 

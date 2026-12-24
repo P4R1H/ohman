@@ -33,9 +33,8 @@ namespace Ohman {
         /// <summary>The keyboard's backlight key is not reported to Ohman: the kernel's hp-wmi driver consumes it (see
         /// BiosEvents.cs), so the firmware's own on/off bit is the only way to learn that it was pressed.</summary>
         public static bool BacklightKeyIsSilent { get { return true; } }
-        /// <summary>Ohman can draw its numbers over a game itself. Not here: MangoHud draws inside the game, on X11 and
-        /// Wayland alike, where a window of ours could not.</summary>
-        public const bool HasOverlay = false;
+        /// <summary>Ohman can draw its numbers over a game itself (src\linux\Frames.cs, linux\app\OverlayUi.cs).</summary>
+        public const bool HasOverlay = true;
         /// <summary>What the optional driver is called on this system, for the UI's wording.</summary>
         public const string DriverName = "ohman-wmi";
         /// <summary>What to tell somebody whose module or helper is not there. The installer leaves a copy of
