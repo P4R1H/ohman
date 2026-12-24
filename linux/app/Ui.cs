@@ -2393,6 +2393,7 @@ namespace Ohman {
                 f = E.ReadFans();
                 try { if (f != null) E.NoteFanLevels(f); } catch { }
                 t = E.ReadChassis();
+                try { E.CheckBacklightKey(); } catch { }   // the backlight key is not reported here: read its bit with the fans
                 Dispatcher.BeginInvoke((Action)delegate {
                     if (f != null) {
                         lastFans = f;

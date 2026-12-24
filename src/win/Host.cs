@@ -26,6 +26,8 @@ namespace Ohman {
         public static bool HasPowerModeSync { get { return true; } }
         /// <summary>The benchmark's frame capture (PresentMon) exists here.</summary>
         public static bool HasFrameCapture { get { return true; } }
+        /// <summary>The backlight key arrives as a firmware event (id 13, Engine.OnBiosEvent), so nothing needs polling.</summary>
+        public static bool BacklightKeyIsSilent { get { return false; } }
         /// <summary>Ohman can draw its numbers over a game itself.</summary>
         public const bool HasOverlay = true;
         /// <summary>What the optional driver is called on this system, for the UI's wording.</summary>
