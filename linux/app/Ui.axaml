@@ -853,6 +853,16 @@
                 <Border x:Name="PollSegHost" Grid.Column="1" VerticalAlignment="Center"/>
               </Grid>
             </Border>
+            <Border BorderBrush="{StaticResource Line2}" BorderThickness="0,1,0,0" Padding="0,14">
+              <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <StackPanel VerticalAlignment="Center" Margin="0,0,18,0">
+                  <o:WpfTextBlock Text="Language" Classes="Row"/>
+                  <o:WpfTextBlock Text="Auto follows the system display language" Classes="RowSub"/>
+                </StackPanel>
+                <Border x:Name="LangSegHost" Grid.Column="1" VerticalAlignment="Center"/>
+              </Grid>
+            </Border>
             <Border x:Name="ResetRow" BorderBrush="{StaticResource Line2}" BorderThickness="0,1,0,0" Padding="0,14">
               <Grid>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>

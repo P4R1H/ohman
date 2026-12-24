@@ -532,7 +532,7 @@ namespace Ohman {
         public FrameworkElement Head { get { return head; } }
         readonly ToggleButton priv = new ToggleButton { VerticalAlignment = VerticalAlignment.Center };
         readonly TextBlock status = new TextBlock { HorizontalAlignment = HorizontalAlignment.Right };
-        readonly LinkSeg when = new LinkSeg(new[] { "Off", "In-game", "Always" }, 22, 13.5, 4, new[] { null, "Comes up by itself when a game is in front. The shortcut brings it up anywhere", "On the desktop as well" });
+        readonly LinkSeg when = new LinkSeg(L.All(new[] { "Off", "In-game", "Always" }), 22, 13.5, 4, new[] { null, L.T("Comes up by itself when a game is in front. The shortcut brings it up anywhere"), L.T("On the desktop as well") });
         // The top is laid out by hand, so that a line and a card can glide into each other.
         readonly Canvas stage = new Canvas { Margin = new Thickness(0, 20, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Width = StageW };
         readonly Canvas strip = new Canvas { Width = StageW, Height = StripH, ClipToBounds = true };
@@ -541,8 +541,8 @@ namespace Ohman {
         readonly TranslateTransform below = new TranslateTransform();                         // the rows under the top, on their way
         readonly SpotPicker spots = new SpotPicker();
         int arranged = -1;
-        readonly Seg layout = new Seg(new[] { "Line", "Card" }, new[] { "One slim strip", "The FPS big, the rest in rows" }, null, Seg.Kind.Compact);
-        readonly Seg size = new Seg(new[] { "S", "M", "L" }, new[] { "Small", "Medium", "Large" }, null, Seg.Kind.Compact);
+        readonly Seg layout = new Seg(L.All(new[] { "Line", "Card" }), L.All(new[] { "One slim strip", "The FPS big, the rest in rows" }), null, Seg.Kind.Compact);
+        readonly Seg size = new Seg(new[] { "S", "M", "L" }, L.All(new[] { "Small", "Medium", "Large" }), null, Seg.Kind.Compact);
         readonly Slider clear = new Slider { Minimum = 0, Maximum = 100, Width = 132, VerticalAlignment = VerticalAlignment.Center, IsMoveToPointEnabled = true };
         readonly WrapPanel chips = new WrapPanel { Margin = new Thickness(0, 8, -6, 0) };
         readonly StackPanel keys = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
@@ -555,7 +555,7 @@ namespace Ohman {
             Visibility = Visibility.Collapsed;
             for (int i = 0; i < 3; i++) RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             RowDefinitions.Add(new RowDefinition());
-            var title = new TextBlock { Text = "Overlay" };
+            var title = new TextBlock { Text = L.T("Overlay") };
             title.SetResourceReference(StyleProperty, "Title");
             status.SetResourceReference(StyleProperty, "Mono");
             priv.SetResourceReference(StyleProperty, "Switch");
@@ -572,13 +572,13 @@ namespace Ohman {
             Add(stage, 2);
 
             var body = new StackPanel();
-            var label = Ink.Label("SHOWS"); label.Margin = new Thickness(0, 16, 0, 0); label.HorizontalAlignment = HorizontalAlignment.Left;
+            var label = Ink.Label(L.T("SHOWS")); label.Margin = new Thickness(0, 16, 0, 0); label.HorizontalAlignment = HorizontalAlignment.Left;
             body.Children.Add(label);
-            for (int i = 0; i < OverlayLook.Items.Length; i++) chips.Children.Add(Chip(OverlayLook.Items[i], OverlayLook.ItemNames[i]));
+            for (int i = 0; i < OverlayLook.Items.Length; i++) chips.Children.Add(Chip(OverlayLook.Items[i], L.T(OverlayLook.ItemNames[i])));
             body.Children.Add(chips);
-            body.Children.Add(Row("Transparency", null, clear, 8));
-            body.Children.Add(Row("Keep out of recordings", new TextBlock { Text = "Screenshots and streams leave it out" }, priv, 0));
-            body.Children.Add(Row("Show or hide", keysSub, keys, 0));
+            body.Children.Add(Row(L.T("Transparency"), null, clear, 8));
+            body.Children.Add(Row(L.T("Keep out of recordings"), new TextBlock { Text = L.T("Screenshots and streams leave it out") }, priv, 0));
+            body.Children.Add(Row(L.T("Show or hide"), keysSub, keys, 0));
             keys.Background = Brushes.Transparent; keys.Cursor = Cursors.Hand;
             keys.MouseLeftButtonUp += delegate { var k = KeysClicked; if (k != null) k(); };
             Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false, RenderTransform = below }, 3);
@@ -607,7 +607,7 @@ namespace Ohman {
         Border Chip(OverlayItem item, string name) {
             var b = new Border { Tag = item, CornerRadius = new CornerRadius(7), Padding = new Thickness(10, 5, 10, 6), Margin = new Thickness(0, 0, 6, 6), Cursor = Cursors.Hand,
                 Child = new TextBlock { Text = name, FontFamily = Ui.UiFont, FontSize = 12.5 } };
-            if (item == OverlayItem.Clocks) b.ToolTip = "CPU and GPU clock speeds, beside their temperatures";
+            if (item == OverlayItem.Clocks) b.ToolTip = L.T("CPU and GPU clock speeds, beside their temperatures");
             b.MouseLeftButtonUp += delegate { Edit(delegate(OverlayLook x) { x.Show ^= item; }); };
             b.MouseEnter += delegate { Paint(b); }; b.MouseLeave += delegate { Paint(b); };
             return b;
@@ -630,7 +630,7 @@ namespace Ohman {
             priv.IsChecked = l.Private;
             Arrange(l.Layout, animate); layout.Select(l.Layout, animate); size.Select(l.Size, animate); spots.Select(l.Spot); when.Select(!l.On ? 0 : l.Always ? 2 : 1, animate);
             clear.Value = 100 - l.Shade;
-            status.Text = !l.On ? "off" : l.Always ? "on the desktop too" : "borderless or windowed games";
+            status.Text = !l.On ? L.T("off") : l.Always ? L.T("on the desktop too") : L.T("borderless or windowed games");
             foreach (Border b in chips.Children) Paint(b);
             ShowKeys(null);
             syncing = false;
@@ -639,10 +639,10 @@ namespace Ohman {
         /// <summary>The shortcut as key caps, or the cap that is waiting for a new one.</summary>
         public void ShowKeys(Border waiting) {
             keys.Children.Clear();
-            keysSub.Text = waiting != null ? "Esc keeps the old one, Backspace removes it" : "Click the keys to change them";
+            keysSub.Text = waiting != null ? L.T("Esc keeps the old one, Backspace removes it") : L.T("Click the keys to change them");
             if (waiting != null) { keys.Children.Add(waiting); return; }
             Hotkey k = Key == null ? Hotkey.None : Key();
-            if (k.IsEmpty) { keysSub.Text = NoKey == null ? "No shortcut set" : NoKey(); keys.Children.Add(Cap("Set")); }
+            if (k.IsEmpty) { keysSub.Text = NoKey == null ? L.T("No shortcut set") : NoKey(); keys.Children.Add(Cap(L.T("Set"))); }
             else foreach (string part in k.Parts()) keys.Children.Add(Cap(part));
         }
         static Border Cap(string t) {
