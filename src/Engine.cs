@@ -661,23 +661,26 @@ namespace Ohman {
             ApplyRefreshRate(OnBattery);
             NoteFanMode(S.Fan);
             curveWaitUntil = NowUtc.AddSeconds(FirstReadingWaitSec);
-            // A board where Ohman no longer writes 0x22 may still hold PPAB=0 / peak=75 left by an earlier build's
-            // Eco mode, which 0x1A does not clear. Heal that state once rather than leaving Dynamic Boost off until reboot.
-            if (BiosOk && !Hw.IsDemo && !ReadOnly && Platforms.NoGpuPower(Board)) {
-                try {
-                    var g = Hw.GetGpuPower();
-                    if (!g.Ppab || g.PeakTemp < 87) {
-                        Hw.SetGpuPower(g.CustomTgp, true, 87);
-                        Log.Write("gpu power: healed stale firmware state (" + g + " -> PPAB=1 peak=87)");
-                    }
-                } catch { }
-            }
+            HealGpuPower();
             ApplyAll(false);
             if (Scripted) return;               // no key watcher and no timers: the script turns them by hand (ScriptedTick)
             StartKeyWatcher();
             heartbeat = new System.Threading.Timer(delegate { Heartbeat(); }, null, S.HeartbeatSec * 1000, S.HeartbeatSec * 1000);
             guard = new System.Threading.Timer(delegate { GuardTick(); }, null, 10000, 10000);
             fanTimer = new System.Threading.Timer(delegate { FanTick(); }, null, 5000, 5000);
+        }
+
+        /// <summary>A board where Ohman no longer writes 0x22 may still hold PPAB=0 / peak=75 left by an earlier build's
+        /// Eco mode, which 0x1A does not clear. Heal that state once rather than leaving Dynamic Boost off until reboot.</summary>
+        void HealGpuPower() {
+            if (!BiosOk || Hw.IsDemo || ReadOnly || !Platforms.NoGpuPower(Board)) return;
+            try {
+                var g = Hw.GetGpuPower();
+                if (!g.Ppab && g.PeakTemp == 75) {
+                    Hw.SetGpuPower(g.CustomTgp, true, 87);
+                    Log.Write("gpu power: healed stale firmware state (" + g + " -> PPAB=1 peak=87)");
+                }
+            } catch (Exception ex) { Log.Write("gpu power: heal failed (" + ex.Message + ")"); }
         }
 
         System.Threading.Timer fanTimer;
@@ -886,15 +889,8 @@ namespace Ohman {
                 // Unleashed is not left running with nobody watching it.
                 byte m = exitMode >= 0 ? (byte)exitMode : ModeIndex == Unleashed ? P.ModePerformance : ModeByte;
                 if (ModeIndex == Unleashed && P.HasPowerGain && !PowerRefused) lock (applySync) Try(delegate { Hw.SetConcurrentTdp(BaseTdp); }, "Power on exit", false);
-                // Exiting from Eco leaves 0x22 holding Base ({0,0,1,75}: PPAB off, 75 C peak), which 0x1A does not
-                // clear on boards where OGH does not write 0x22. Restore Boost ({0,1,1,87}) before handing back.
                 bool handed;
-                lock (applySync) {
-                    if (P.HasGpuPower && EffectiveGpu == GpuLevel.Base)
-                        Try(delegate { Hw.SetGpuPower(P.GpuBoost[0] != 0, P.GpuBoost[1] != 0, P.GpuBoost[3]); }, "Restore GPU power on exit");
-                    handed = Try(delegate { Hw.SetMode(m, true); }, "Fans to the firmware on exit");
-                }
-                if (!quiet && S.SyncWinPower && ModeIndex == 0) SetWinPowerOverlay(1);
+                lock (applySync) handed = Try(delegate { Hw.SetMode(m, true); }, "Fans to the firmware on exit");
                 if (handed) Log.Write("fans handed to the firmware's own curve (mode 0x" + m.ToString("X2") + ", fan control by BIOS)");
             } catch (Exception ex) { Log.Write("park fans: " + ex.Message); }
         }
