@@ -151,7 +151,7 @@ namespace Ohman {
         KeyboardView kbdMini, kbdBig;
         DispatcherTimer colorDebounce, levelDebounce, speedDebounce, floorDebounce;
         bool miniNeedsFrame;
-        string gran = L.T("Zone");
+        string gran = "Zone";
         Rgb curColor;
         bool hexTyping;
         // settings
@@ -792,7 +792,7 @@ namespace Ohman {
                 E.SetKey(a);
                 keyCmdRow.IsVisible = a == KeyAction.Run;
             };
-            gpuSeg = new Seg(new[] { L.T("Base"), L.T("Boost"), L.T("Max"), L.T("Auto") },
+            gpuSeg = new Seg(new[] { L.T("Base"), L.T("Boost"), L.IsZh ? "满血" : "Max", L.T("Auto") },
                 new[] { L.T("The GPU's standard power limit"),
                         L.T("Lets the GPU borrow power from the CPU when it needs it"),
                         L.T("A raised power limit as well as the borrowing"),
@@ -816,6 +816,7 @@ namespace Ohman {
                 if (i < 0 || i >= L.LangCodes.Length) return;
                 E.SetLang(L.LangCodes[i]);
                 ApplyLang(true);
+                ShowToast(L.T("Restart Ohman to finish changing the language"), false);
             };
             TranslateTree(this);
             gpuSeg.Picked += delegate(int i) {
@@ -916,7 +917,7 @@ namespace Ohman {
                 btnSupport.Text = L.T("collecting…");
                 Slow(delegate {
                     string r;
-                    try { r = Support.Report(E); } catch (Exception ex) { r = L.T("support report failed: ") + ex.Message; }
+                    try { r = Support.Report(E); } catch (Exception ex) { r = "support report failed: " + ex.Message; }
                     string path = "";
                     try {
                         path = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Log.Path), "support-info.txt");
@@ -1582,9 +1583,9 @@ namespace Ohman {
             bool perKey = E.Light.Kind == LightKind.PerKey && E.Light.Zones > 4;
             granSeg.SetEnabled(0, perKey, L.T("This keyboard lights in zones, not per key"));
             granSeg.SetEnabled(1, perKey, L.T("This keyboard lights in zones, not per key"));
-            gran = perKey ? L.T("Key") : L.T("Zone");
+            gran = perKey ? "Key" : "Zone";
             granSeg.Select(perKey ? 0 : 2, false);
-            granSeg.Picked += delegate(int i) { gran = new[] { L.T("Key"), L.T("Row"), L.T("Zone"), L.T("All") }[i]; kbdBig.Selected.Clear(); kbdBig.Hover.Clear(); kbdBig.Repaint(); UpdateSelectionText(); };
+            granSeg.Picked += delegate(int i) { gran = new[] { "Key", "Row", "Zone", "All" }[i]; kbdBig.Selected.Clear(); kbdBig.Hover.Clear(); kbdBig.Repaint(); UpdateSelectionText(); };
             hueBar = new StripPicker { Cells = 36 }; F<Border>("HueHost").Child = hueBar;
             shadeBar = new StripPicker { Cells = 30, Shade = true }; F<Border>("ShadeHost").Child = shadeBar;
             hueBar.Picked += delegate(Rgb c) { Paint(c, false); };
@@ -1624,7 +1625,7 @@ namespace Ohman {
         List<int> Group(KeyDef k) {
             var l = new List<int>();
             foreach (var x in kbdBig.Keys)
-                if (gran == L.T("All") || (gran == L.T("Row") && x.Row == k.Row) || (gran == L.T("Zone") && x.Zone == k.Zone) || (gran == L.T("Key") && x.Index == k.Index)) l.Add(x.Index);
+                if (gran == "All" || (gran == "Row" && x.Row == k.Row) || (gran == "Zone" && x.Zone == k.Zone) || (gran == "Key" && x.Index == k.Index)) l.Add(x.Index);
             return l;
         }
         void SelectGroup(KeyDef k) {
@@ -1644,7 +1645,7 @@ namespace Ohman {
         void UpdateSelectionText() {
             int n = kbdBig.Selected.Count;
             if (n == 0) { txtKeySel.Text = L.T("Click the map to select"); return; }
-            if (gran == L.T("All")) { txtKeySel.Text = L.T("whole keyboard"); return; }
+            if (gran == "All") { txtKeySel.Text = L.T("whole keyboard"); return; }
             if (gran == L.T("Zone")) {
                 var z = SelectedZones();
                 var names = new List<string>();
@@ -2186,7 +2187,7 @@ namespace Ohman {
             btnDriver.Text = L.T("checking…");
             Slow(delegate {
                 string d;
-                try { d = Support.DriverReport(E); } catch (Exception ex) { d = L.T("driver check failed: ") + ex.Message; }
+                try { d = Support.DriverReport(E); } catch (Exception ex) { d = "driver check failed: " + ex.Message; }
                 Log.Write(d);
                 Dispatcher.BeginInvoke((Action)delegate {
                     driverRowFor = "?";
@@ -2253,6 +2254,7 @@ namespace Ohman {
                 if (i < 0 || i >= L.LangCodes.Length) return;
                 E.SetLang(L.LangCodes[i]);
                 ApplyLang(true);
+                ShowToast(L.T("Restart Ohman to finish changing the language"), false);
             };
             if (refresh) {
                 Refresh();

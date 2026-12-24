@@ -18,7 +18,15 @@ namespace Ohman {
             get {
                 if (string.Equals(Mode, "zh-CN", StringComparison.OrdinalIgnoreCase)) return true;
                 if (string.Equals(Mode, "en", StringComparison.OrdinalIgnoreCase)) return false;
-                return CultureInfo.CurrentUICulture.Name.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
+                string ui = CultureInfo.CurrentUICulture.Name;
+                if (ui.StartsWith("zh", StringComparison.OrdinalIgnoreCase)) return true;
+                if (ui.Length > 0 && !string.Equals(ui, "C", StringComparison.OrdinalIgnoreCase)) return false;
+                // Native AOT Linux builds omit ICU culture data, so fall back to POSIX locale env vars.
+                foreach (string name in new[] { "LC_ALL", "LC_MESSAGES", "LANG" }) {
+                    string v = Environment.GetEnvironmentVariable(name);
+                    if (!string.IsNullOrEmpty(v)) return v.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
+                }
+                return false;
             }
         }
 
@@ -782,7 +790,10 @@ namespace Ohman {
             { "Bottom", "底部" },
             { "Bottom right", "右下" },
             { "Benchmark progress", "测试进度" },
-            { "Star Ohman on GitHub", "在 GitHub 上为 Ohman 点 Star" }
+            { "Star Ohman on GitHub", "在 GitHub 上为 Ohman 点 Star" },
+            { "{0} over {1} measured, after {2} warm-up", "{0} · 测量 {1}（预热 {2}）" },
+            { "{0} over {1} measured", "{0} · 测量 {1}" },
+            { "Restart Ohman to finish changing the language", "请重启 Ohman 以完整切换界面语言" }
         };
     }
 }

@@ -1255,7 +1255,7 @@ namespace Ohman {
             l1.Inlines.Add(new Run(" · " + r.Day) { Foreground = Ui.Foot });
             var l2 = Ink.Mono(10.5, Ui.Foot);
             l2.Inlines.Add(new Run(Ink.Clock(r.MeasuredSec) + (r.Res.Length > 0 ? " · " + r.Res : "")));
-            if (r.Flag.Length > 0) l2.Inlines.Add(new Run(" · " + r.Flag) { Foreground = Ui.Brush(Ink.WarnText) });
+            if (r.FlagUi.Length > 0) l2.Inlines.Add(new Run(" · " + r.FlagUi) { Foreground = Ui.Brush(Ink.WarnText) });
             l2.Margin = new Thickness(0, 2, 0, 0);
             mid.Children.Add(l1); mid.Children.Add(l2);
             var prev = Previous(r);
@@ -1569,10 +1569,10 @@ namespace Ohman {
                     double d = r.AvgFps - prev.AvgFps;
                     c.Children.Add(Chip(Ink.Delta(d) + L.T(" fps vs ") + prev.Day, Ui.Brush(Ink.DeltaColor(d))));
                 }
-                foreach (string f in r.Flags) c.Children.Add(Chip(f, Ui.Brush(Ink.WarnText)));
+                foreach (string f in r.FlagsUi) c.Children.Add(Chip(f, Ui.Brush(Ink.WarnText)));
                 hl.Children.Add(c);
-            } else if (r.Flags.Count > 0) {
-                var fl = M(string.Join(" · ", r.Flags.ToArray()), 19, Ui.Brush(Ink.WarnText)); fl.Margin = new Thickness(0, 10, 0, 0); fl.TextTrimming = TextTrimming.CharacterEllipsis; fl.MaxWidth = 936; fl.HorizontalAlignment = HorizontalAlignment.Left;
+            } else if (r.FlagsUi.Count > 0) {
+                var fl = M(string.Join(" · ", r.FlagsUi.ToArray()), 19, Ui.Brush(Ink.WarnText)); fl.Margin = new Thickness(0, 10, 0, 0); fl.TextTrimming = TextTrimming.CharacterEllipsis; fl.MaxWidth = 936; fl.HorizontalAlignment = HorizontalAlignment.Left;
                 hl.Children.Add(fl);
             }
             head.Children.Add(hl);
@@ -1585,7 +1585,7 @@ namespace Ohman {
             var panel = new Border { Background = Panel, CornerRadius = new CornerRadius(20), Padding = new Thickness(32, 26, 32, 26), Margin = margin };
             var dp = new DockPanel();
             var ph = new Grid();
-            string over = r.WarmSec >= 1 ? L.F("{0} · {1} measured (after {2} warm-up)", x.Name, Ink.Clock(r.MeasuredSec), Ink.Clock(r.WarmSec)) : L.F("{0} · {1} measured", x.Name, Ink.Clock(r.MeasuredSec));
+            string over = r.WarmSec >= 1 ? L.F("{0} over {1} measured, after {2} warm-up", x.Name, Ink.Clock(r.MeasuredSec), Ink.Clock(r.WarmSec)) : L.F("{0} over {1} measured", x.Name, Ink.Clock(r.MeasuredSec));
             ph.Children.Add(T(over, 22, Text, false));
             var right = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
             if (x.Name == "FPS") {

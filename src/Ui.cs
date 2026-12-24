@@ -696,7 +696,7 @@ namespace Ohman {
                 E.SetKey(a);
                 keyCmdRow.Visibility = a == KeyAction.Run ? Visibility.Visible : Visibility.Collapsed;
             };
-            gpuSeg = new Seg(new[] { L.T("Base"), L.T("Boost"), L.T("Max"), L.T("Auto") },
+            gpuSeg = new Seg(new[] { L.T("Base"), L.T("Boost"), L.IsZh ? "满血" : "Max", L.T("Auto") },
                 new[] { L.T("The GPU's standard power limit"),
                         L.T("Lets the GPU borrow power from the CPU when it needs it"),
                         L.T("A raised power limit as well as the borrowing"),
@@ -720,6 +720,7 @@ namespace Ohman {
                 if (i < 0 || i >= L.LangCodes.Length) return;
                 E.SetLang(L.LangCodes[i]);
                 ApplyLang(true);
+                ShowToast(L.T("Restart Ohman to finish changing the language"), false);
             };
             TranslateTree(this);
             gpuSeg.Picked += delegate(int i) {
@@ -825,7 +826,7 @@ namespace Ohman {
                 btnSupport.Text = L.T("collecting…");
                 Slow(delegate {
                     string r;
-                    try { r = Support.Report(E); } catch (Exception ex) { r = L.T("support report failed: ") + ex.Message; }
+                    try { r = Support.Report(E); } catch (Exception ex) { r = "support report failed: " + ex.Message; }
                     string path = "";
                     try {
                         path = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Log.Path), "support-info.txt");
@@ -1733,7 +1734,7 @@ namespace Ohman {
         void UpdateSelectionText() {
             int n = kbdBig.Selected.Count;
             if (n == 0) { txtKeySel.Text = L.T("Click the map to select"); return; }
-            if (gran == L.T("All")) { txtKeySel.Text = L.T("whole keyboard"); return; }
+            if (gran == "All") { txtKeySel.Text = L.T("whole keyboard"); return; }
             if (gran == "Zone") {
                 var z = SelectedZones();
                 var names = new List<string>();
@@ -2251,7 +2252,7 @@ namespace Ohman {
             btnDriver.Text = L.T("checking…");
             Slow(delegate {
                 string d;
-                try { d = Support.DriverReport(E); } catch (Exception ex) { d = L.T("driver check failed: ") + ex.Message; }
+                try { d = Support.DriverReport(E); } catch (Exception ex) { d = "driver check failed: " + ex.Message; }
                 Log.Write(d);
                 Dispatcher.BeginInvoke((Action)delegate {
                     driverRowFor = "?";
@@ -2316,6 +2317,7 @@ namespace Ohman {
                 if (i < 0 || i >= L.LangCodes.Length) return;
                 E.SetLang(L.LangCodes[i]);
                 ApplyLang(true);
+                ShowToast(L.T("Restart Ohman to finish changing the language"), false);
             };
             if (refresh) {
                 Refresh();

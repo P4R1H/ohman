@@ -165,8 +165,19 @@ namespace Ohman {
         public string ResLong { get { return ResW > 0 ? ResW + "×" + ResH : ""; } }
         public DateTime Local { get { return Started.ToLocalTime(); } }
         public string Day { get { return Local.ToString(L.IsZh ? "M月d日" : "d MMM", CultureInfo.InvariantCulture); } }
-        /// <summary>Things a reader needs to know before trusting the number, in the order they matter.</summary>
+        /// <summary>Things a reader needs to know before trusting the number, in the order they matter. Kept in English for CSV exports.</summary>
         public List<string> Flags {
+            get {
+                var f = new List<string>();
+                if (Ended.Length > 0) f.Add("ended early: " + Ended);
+                if (GuardFired) f.Add("thermal guard stepped in");
+                if (FrameGen) f.Add("frame generation: timed on screen");
+                if (CapFps > 0) f.Add("capped at " + CapFps);
+                return f;
+            }
+        }
+        /// <summary>Localized flags for UI display and share cards.</summary>
+        public List<string> FlagsUi {
             get {
                 var f = new List<string>();
                 if (Ended.Length > 0) f.Add(L.F("ended early: {0}", Ended));
@@ -177,7 +188,8 @@ namespace Ohman {
             }
         }
         /// <summary>The first of those in a word or two, for a list row.</summary>
-        public string Flag { get { return Ended.Length > 0 ? L.T("ended early") : GuardFired ? L.T("thermal guard") : FrameGen ? L.T("frame gen") : CapFps > 0 ? L.F("capped {0}", CapFps) : ""; } }
+        public string Flag { get { return Ended.Length > 0 ? "ended early" : GuardFired ? "thermal guard" : FrameGen ? "frame gen" : CapFps > 0 ? "capped " + CapFps : ""; } }
+        public string FlagUi { get { return Ended.Length > 0 ? L.T("ended early") : GuardFired ? L.T("thermal guard") : FrameGen ? L.T("frame gen") : CapFps > 0 ? L.F("capped {0}", CapFps) : ""; } }
         /// <summary>Runs worth comparing: the same game at the same resolution in the same mode, both on the charger or
         /// both on battery.</summary>
         public bool SameSetup(BenchRun o) {
@@ -662,7 +674,7 @@ namespace Ohman {
             Post(delegate {
                 string err;
                 if (!Open(0, out err)) { lock (sync) { if (Phase == BenchPhase.Waiting) { Phase = BenchPhase.Idle; Error = err ?? ""; } } var h = EndedEarly; if (h != null) try { h("capture failed"); } catch { } Raise(); return; }
-                Log.Write("benchmark: waiting for a game (warm up " + WarmNames[WarmChoice] + ", measure " + MeasureNames[MeasureChoice] + ")");
+                Log.Write("benchmark: waiting for a game (warm up " + WarmEn[WarmChoice] + ", measure " + MeasureNames[MeasureChoice] + ")");
             });
             new Thread(Machine.Read) { IsBackground = true, Name = "machine-info" }.Start();
             Raise();
