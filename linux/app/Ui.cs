@@ -1646,7 +1646,7 @@ namespace Ohman {
             int n = kbdBig.Selected.Count;
             if (n == 0) { txtKeySel.Text = L.T("Click the map to select"); return; }
             if (gran == "All") { txtKeySel.Text = L.T("whole keyboard"); return; }
-            if (gran == L.T("Zone")) {
+            if (gran == "Zone") {
                 var z = SelectedZones();
                 var names = new List<string>();
                 foreach (int zz in KeyboardLayouts.DisplayOrder(E.Light.Zones)) if (Array.IndexOf(z, zz) >= 0) names.Add(KeyboardLayouts.ZoneName(E.Light.Zones, zz).ToLowerInvariant());
@@ -2409,7 +2409,7 @@ namespace Ohman {
             bool fresh = E.LastHeartbeat != DateTime.MinValue && age < E.S.HeartbeatSec * 2.5;
             dotHb.Fill = Ui.Brush(fresh ? Ui.Ok : Ui.Warn);
             // A firmware without the fan table reports no count; saying "-1 fans" is worse than saying nothing.
-            txtFoot.Text = ShortModel() + (E.FanCount > 0 ? " · " + E.FanCount + " fans" : "");
+            txtFoot.Text = ShortModel() + (E.FanCount > 0 ? L.F(" · {0} fans", E.FanCount) : "");
             Ui.Tip(txtFoot, "Ohman is driving this laptop's firmware" + (fresh ? ", last refreshed " + E.LastHeartbeat.ToString("HH:mm:ss") : "; the refresh is overdue"));
         }
 
@@ -2800,7 +2800,7 @@ namespace Ohman {
             chipFans.Changed += delegate { changed(); };
             chipHold.Changed += delegate { changed(); };
             // Word by word, so the line runs up to the pencil before it breaks.
-            foreach (string w in "When CPU".Split(' ')) guardLine.Children.Add(Word(w));
+            foreach (string w in L.T("When CPU").Split(' ')) guardLine.Children.Add(Word(w));
             guardLine.Children.Add(chipCpu);
             foreach (string w in L.T("for a minute,").Split(' ')) guardLine.Children.Add(Word(w));
             foreach (string w in L.T("turn fans").Split(' ')) guardLine.Children.Add(Word(w));
@@ -2825,7 +2825,7 @@ namespace Ohman {
             // The time only starts once both readings are under the release points, which sit below the limits.
             // Each number named: an owner who had lowered the chassis limit could not tell that the 32° was the chassis point
             // their sensor barely reaches at idle (#127). A chassis limit not armed yet does not hold anything, so it is left out.
-            txtGuardRelease.Text = "Lets go once the CPU is under " + E.GuardCpuSafe + "°";
+            txtGuardRelease.Text = L.F("Lets go once the CPU is under {0}°", E.GuardCpuSafe);
             txtGuardRelease.IsVisible = guardLine.IsVisible;
         }
         /// <summary>A global hotkey was pressed (WM_HOTKEY in the WPF window's Hook). id is the action.</summary>

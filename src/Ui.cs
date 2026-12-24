@@ -2858,7 +2858,7 @@ namespace Ohman {
             chipFans.Changed += delegate { changed(); };
             chipHold.Changed += delegate { changed(); };
             // Word by word, so the line runs up to the pencil before it breaks.
-            foreach (string w in "When CPU".Split(' ')) guardLine.Children.Add(Word(w));
+            foreach (string w in L.T("When CPU").Split(' ')) guardLine.Children.Add(Word(w));
             guardLine.Children.Add(chipCpu);
             foreach (string w in L.T("for a minute,").Split(' ')) guardLine.Children.Add(Word(w));
             foreach (string w in L.T("turn fans").Split(' ')) guardLine.Children.Add(Word(w));

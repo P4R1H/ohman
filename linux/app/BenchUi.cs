@@ -413,7 +413,7 @@ namespace Ohman {
         readonly TextBlock heroDelta = Ink.Mono(10.5, Ui.Foot);
         readonly TextBlock ftLine = Ink.Mono(10.5, Ui.Foot);
         readonly Border waitTile = new Border { BorderBrush = Ink.LineB, BorderThickness = new Thickness(0, 0, 0, 1), Height = 98 };
-        readonly MiniTile tCpu = new MiniTile("CPU"), tGpu = new MiniTile("GPU"), tPow = new MiniTile(L.T("POWER")), tFan = new MiniTile(L.T("FANS"));
+        readonly MiniTile tCpu = new MiniTile("CPU"), tGpu = new MiniTile("GPU"), tPow = new MiniTile(L.IsZh ? "功耗" : "POWER"), tFan = new MiniTile(L.T("FANS"));
         // ---- the bottom ----
         readonly Grid bottom = new Grid();
         readonly ActionButton main = new ActionButton(), side = new ActionButton();
@@ -1057,7 +1057,7 @@ namespace Ohman {
                 steps[2].Set(L.T("card"), "", 0, "dim", false, acc);
             } else if (state == "Result") {
                 steps[0].Set(L.T("warmed"), Ink.Clock(shown.WarmSec), 1, "dim", false, acc);
-                steps[1].Set(shown.Ended.Length > 0 ? "measured" : "measured", Ink.Clock(shown.MeasuredSec), 1, "dim", false, acc);
+                steps[1].Set(L.T("measured"), Ink.Clock(shown.MeasuredSec), 1, "dim", false, acc);
                 steps[2].Set(L.T("card"), L.T("ready"), 1, "on", false, acc);
             } else if (v.Phase == BenchPhase.Waiting) {
                 steps[0].Set(L.T("warm up"), L.T("waiting"), 0, "on", false, acc);
@@ -1765,9 +1765,9 @@ namespace Ohman {
             string over = r.WarmSec >= 1 ? L.F("{0} over {1} measured, after {2} warm-up", x.Name, Ink.Clock(r.MeasuredSec), Ink.Clock(r.WarmSec)) : L.F("{0} over {1} measured", x.Name, Ink.Clock(r.MeasuredSec));
             ph.Children.Add(T(over, 22, Text, false));
             var right = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
-            if (x.Name == L.T("FPS")) {
+            if (x.Name == "FPS") {
                 right.Children.Add(new Border { Width = 20, Height = 3, Background = new SolidColorBrush(x.Color), Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center });
-                right.Children.Add(T(L.T("FPS"), 18, Sub, false));
+                right.Children.Add(T("FPS", 18, Sub, false));
                 right.Children.Add(new Avalonia.Controls.Shapes.Line { StartPoint = new Point(0, 1.5), EndPoint = new Point(20, 1.5), Stroke = Sub, StrokeThickness = 3, StrokeDashArray = new AvaloniaList<double> { 1.2, 1.2 }, Width = 20, Height = 3, Margin = new Thickness(22, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center });
                 right.Children.Add(T("1% low", 18, Sub, false));
             } else {
@@ -1775,7 +1775,7 @@ namespace Ohman {
                 t.VerticalAlignment = VerticalAlignment.Center;
                 right.Children.Add(t);
             }
-            if (!legend && x.Name == L.T("FPS")) right.IsVisible = true;
+            if (!legend && x.Name == "FPS") right.IsVisible = true;
             ph.Children.Add(right);
             DockPanel.SetDock(ph, Dock.Top); dp.Children.Add(ph);
             var chart = new CardChart { Graph = x, Labels = true, Margin = new Thickness(0, 16, 0, 0) };
