@@ -40,12 +40,14 @@ by a person yet. See [Verifying your laptop](#verifying-your-laptop), it takes f
 |---|---|
 | OMEN 16 (2021–2022) | `8A42`, `8A43`, `8A44`, `8A4C` ✓, `8A4D` |
 | OMEN 16 (2023–2025) | `8BA9` ✓, `8BAA`, `8BAB` ✓, `8BAC` ✓, `8BCA` ✓, `8BCD` ✓, `8C76` ✓, `8C77`, `8C78`, `8CC0` ✓, `8D24` ✓, `8D26` ✓, `8D2F` ✓, `8D3F` ✓, `8E35` ✓, `8E71` ✓ |
-| OMEN MAX 16 (2025) | `8D41` ✓, `8D87` ✓, `8D88` |
+| OMEN MAX 16 (2025) | `8D41` ✓, `8D87` ✓, `8D88`, `8DD6` ✓ |
 | HyperX OMEN MAX 16-ah1xxx (2026) | [`8E9A`](https://github.com/P4R1H/ohman/issues/199) (partial report, Eco and Balanced share the same mode byte) |
-| Other boards `hp-wmi` lists as OMEN | `8DD6` |
 
 On [8D88](https://github.com/P4R1H/ohman/issues/10) with BIOS F.07, the owner’s OMEN Gaming Hub log
 shows a 95–125 W concurrent budget and a 125 W request, so power gain goes to +30 W there.
+
+On [8DD6](https://github.com/P4R1H/ohman/issues/219) the owner confirmed everything except power gain, whose effect they
+could not tell.
 
 HP's Unleashed mode is offered on `8D88` (#10), `8D26` (#203), `8D2F` (#212) and `8E41` (#62), where an owner's log or test
 shows the mode byte and the budget that goes with it. If OMEN Gaming Hub shows Unleashed on yours and Ohman does

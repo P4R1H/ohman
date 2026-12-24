@@ -355,7 +355,7 @@ namespace Ohman {
                                                    "8C2F", "88F9", "8C9D", "8BAC",   // #131 #177 #175 #172 (8BAC on Linux)
                                                    "8BC8", "8C30", "88F7",   // #178 #183 #179 #170
                                                    "8CC0", "8D26",   // #202 #203 (both on Linux)
-                                                   "8F21" };   // #196
+                                                   "8F21", "8DD6" };   // #196 #219
         public static bool Reported(string board) { return Families.In(OwnerReported, board); }
 
         /// <summary>Boards whose colour table lists the four zones in another order, as their owners measured it:
