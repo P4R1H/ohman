@@ -8,7 +8,7 @@ using System.Text;
 
 namespace Ohman {
 
-    public enum HotkeyAction { Eco = 0, Balanced = 1, Performance = 2, MaxFan = 3, Cycle = 4, Benchmark = 5 }
+    public enum HotkeyAction { Eco = 0, Balanced = 1, Performance = 2, MaxFan = 3, Cycle = 4, Benchmark = 5, Overlay = 6, Unleashed = 7 }
 
     /// <summary>One binding: RegisterHotKey's modifier bits and a virtual key. Vk 0 is "none".</summary>
     public struct Hotkey {
@@ -82,17 +82,29 @@ namespace Ohman {
         }
     }
 
-    /// <summary>The six actions, their labels, their settings keys and their defaults, in HotkeyAction order.
+    /// <summary>The actions, their labels, their settings keys and their defaults, in HotkeyAction order.
     /// Opening the panel is the OMEN key's job and the tray's, not a shortcut's.</summary>
     public static class HotkeyTable {
-        public const int Count = 6;
-        public static readonly string[] Names = { "Eco", "Balanced", "Performance", "Max fan", "Cycle modes", "Benchmark" };
-        public static readonly string[] Keys = { "Eco", "Balanced", "Performance", "MaxFan", "Cycle", "Benchmark" };
+        public const int Count = 8;
+        public static readonly string[] Names = { "Eco", "Balanced", "Performance", "Max fan", "Cycle modes", "Benchmark", "Overlay", "Unleashed" };
+        public static readonly string[] Keys = { "Eco", "Balanced", "Performance", "MaxFan", "Cycle", "Benchmark", "Overlay", "Unleashed" };
         public static readonly Hotkey[] Defaults = {
             CtrlAlt('E'), CtrlAlt('B'), CtrlAlt('P'), CtrlAlt('M'),
             new Hotkey(Hotkey.Shift, 0x7A),        // Shift+F11, next to the OMEN key. Not F12: Windows reserves it for the debugger
             CtrlAlt('R'),                          // start a benchmark from inside the game, and stop one; R for run
+            CtrlAlt('O'),                          // the in-game overlay, on and off
+            CtrlAlt('U'),
         };
+        /// <summary>Whether this laptop has the thing the action does: the overlay is drawn on Windows only, and few boards
+        /// have Unleashed. A key that can do nothing is neither listed nor taken from other programs.</summary>
+        public static bool Exists(HotkeyAction a, bool unleashed) { return a == HotkeyAction.Overlay ? Host.HasOverlay : a != HotkeyAction.Unleashed || unleashed; }
+        /// <summary>The ones there are to show here, in the order they are listed: the modes together.</summary>
+        public static HotkeyAction[] Shown(bool unleashed) {
+            var r = new System.Collections.Generic.List<HotkeyAction>();
+            foreach (var a in new[] { HotkeyAction.Eco, HotkeyAction.Balanced, HotkeyAction.Performance, HotkeyAction.Unleashed, HotkeyAction.MaxFan, HotkeyAction.Cycle, HotkeyAction.Benchmark, HotkeyAction.Overlay })
+                if (Exists(a, unleashed)) r.Add(a);
+            return r.ToArray();
+        }
         static Hotkey CtrlAlt(char c) { return new Hotkey(Hotkey.Ctrl | Hotkey.Alt, (uint)c); }
 
         /// <summary>The line under the Hotkeys row, grouped by modifier set: "Ctrl+Alt: E/B/P modes, M max fan ·
@@ -106,18 +118,21 @@ namespace Ohman {
                 if (!items.ContainsKey(mods)) { items[mods] = new System.Collections.Generic.List<string>(); order.Add(mods); }
                 items[mods].Add(text);
             };
-            Hotkey e = b[0], m = b[1], p = b[2];
+            Hotkey e = b[0], m = b[1], p = b[2], u = b[7];
             bool folded = !e.IsEmpty && !m.IsEmpty && !p.IsEmpty && e.Mods == m.Mods && m.Mods == p.Mods
                 && Hotkey.KeyName(e.Vk).Length == 1 && Hotkey.KeyName(m.Vk).Length == 1 && Hotkey.KeyName(p.Vk).Length == 1;
-            if (folded) add(e.Mods, Hotkey.KeyName(e.Vk) + "/" + Hotkey.KeyName(m.Vk) + "/" + Hotkey.KeyName(p.Vk) + " modes");
+            bool withU = folded && u.Mods == e.Mods && Hotkey.KeyName(u.Vk).Length == 1 && !u.IsEmpty;
+            if (folded) add(e.Mods, Hotkey.KeyName(e.Vk) + "/" + Hotkey.KeyName(m.Vk) + "/" + Hotkey.KeyName(p.Vk) + (withU ? "/" + Hotkey.KeyName(u.Vk) : "") + " modes");
             else {
                 if (!e.IsEmpty) add(e.Mods, Hotkey.KeyName(e.Vk) + " eco");
                 if (!m.IsEmpty) add(m.Mods, Hotkey.KeyName(m.Vk) + " balanced");
                 if (!p.IsEmpty) add(p.Mods, Hotkey.KeyName(p.Vk) + " performance");
             }
+            if (!u.IsEmpty && !withU) add(u.Mods, Hotkey.KeyName(u.Vk) + " unleashed");
             if (!b[3].IsEmpty) add(b[3].Mods, Hotkey.KeyName(b[3].Vk) + " max fan");
             if (!b[4].IsEmpty) add(b[4].Mods, Hotkey.KeyName(b[4].Vk) + " cycles");
             if (!b[5].IsEmpty) add(b[5].Mods, Hotkey.KeyName(b[5].Vk) + " benchmark");
+            if (!b[6].IsEmpty) add(b[6].Mods, Hotkey.KeyName(b[6].Vk) + " overlay");
             if (omenKey != null) add(uint.MaxValue, omenKey);
             if (order.Count == 0) return "No shortcuts set";
             var parts = new System.Collections.Generic.List<string>();

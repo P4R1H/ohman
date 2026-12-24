@@ -13,6 +13,12 @@ namespace Ohman {
         public string[] Boards;             // DMI baseboard product ids this profile applies to (Win32_BaseBoard.Product)
         public int ThermalPolicy = 1;       // expected byte 3 of system-design data (1 = modes 0x30/0x31/0x50)
         public byte ModeEco = 0x30, ModeBalanced = 0x30, ModePerformance = 0x31, ModeCool = 0x50;
+        /// <summary>HP's fourth mode (Unleashed, L8 in OGH's log), or 0 on a board without one. The firmware does not
+        /// say whether it has it: OGH reads that from its own per-platform file. So a board gets the mode only from a
+        /// log of OGH switching to it there (Platforms.Unleashed).</summary>
+        public byte ModeUnleashed;
+        /// <summary>The power gain is Unleashed's alone: in the other modes OGH sends this board its plain budget.</summary>
+        public bool GainOnlyUnleashed;
         public int TdpBase = 30, TdpGainMax = 15;   // concurrent CPU+GPU budget: base and the "Smart Performance Gain" range
         public byte[] GpuBase = { 0, 0, 1, 75 }, GpuBoost = { 0, 1, 1, 87 }, GpuMax = { 1, 1, 1, 87 };
         public uint KeyEventId = 29, KeyEventData = 8613;   // hpqBEvnt of the OMEN key
@@ -181,11 +187,12 @@ namespace Ohman {
         /// reason this can be generous where an earlier version guessed from the first two hex digits of the id
         /// and handed the map to ninety boards nobody had touched.
         ///
-        /// The one hard exclusion is the 2025 OMEN MAX, where the registers are somewhere else entirely and
+        /// The 2025 OMEN MAX is excluded because the registers are somewhere else entirely and
         /// writing these addresses corrupts EC state until the Caps Lock light blinks (OmenCore issue #60).
         /// There is nothing to prove there and no reason to go looking.</summary>
         public static bool EcCandidate(string board) {
-            return !string.IsNullOrEmpty(board) && !In(OmenMax, board);
+            // HyperX OMEN MAX 16 (#199) also has a different layout (GPU 224 C, invalid tachometers).
+            return !string.IsNullOrEmpty(board) && !In(OmenMax, board) && !string.Equals(board, "8E9A", StringComparison.OrdinalIgnoreCase);
         }
     }
 
@@ -252,6 +259,10 @@ namespace Ohman {
             p.TdpBase = haveInfo ? info.DefaultConcurrentTdp : 0;
             p.HasPowerGain = p.TdpBase > 0;
             p.HasGpuPower = false;                                        // the engine probes 0x21 and turns this on when the firmware answers
+            // Victus 15-fa0 F.34 (#93) rejects levels on Windows and Linux even though Max works.
+            // Do not override a newer BIOS advertising software fan control. ChooseRoute still requires a verified map.
+            if (haveInfo && policy == 0 && !info.SwFanControl && string.Equals(board, "8A4F", StringComparison.OrdinalIgnoreCase))
+                p.DriverFor = DriverFor.FanLevels;
             return Equip(p, board);
         }
 
@@ -269,8 +280,28 @@ namespace Ohman {
                 p.CpuPl1 = cl.Pl1; p.CpuPl2 = cl.Pl2; p.CpuLimitVia = cl.Via;
                 if (cl.NoConcurrent) p.HasPowerGain = false;
             }
+            UnleashedSpec u;
+            if (p.ModeUnleashed == 0 && Unleashed.TryGetValue(board ?? "", out u)) {
+                p.ModeUnleashed = 0x04;
+                if (u.Gain > 0) p.TdpGainMax = u.Gain;
+                p.GainOnlyUnleashed = u.GainOnlyHere;
+            }
             return p;
         }
+
+        sealed class UnleashedSpec { public int Gain; public bool GainOnlyHere; }
+        /// <summary>Boards whose own OGH log shows Unleashed being switched on: 0x1A {FF, 04, 0, 0}, the GPU at its
+        /// maximum (0x22 {1, 1, 1, 87}) and the shared budget at its top. Gain is OGH's TppMaxValue less TppMinValue,
+        /// 0 where the log did not show it. Never copied to a neighbour.</summary>
+        static readonly Dictionary<string, UnleashedSpec> Unleashed = new Dictionary<string, UnleashedSpec>(StringComparer.OrdinalIgnoreCase) {
+            // OMEN MAX 16-ak0 (#10): budget 95 to 125 W, and PerformanceModeTppOffset = 30 too, so Performance has the range as well.
+            { "8D88", new UnleashedSpec { Gain = 30 } },
+            // OMEN 16-ap0 (#203): budget 45 to 65 W, 65 sent in Unleashed and 45 in Performance. That 20 W is the whole
+            // difference its owner measured (145 W together against 165). Outside Unleashed the slider did nothing (#137).
+            { "8D26", new UnleashedSpec { Gain = 20, GainOnlyHere = true } },
+            // OMEN Transcend 14 (2025): found and first run by 1autcA (#62).
+            { "8E41", new UnleashedSpec() },
+        };
 
         sealed class CpuLimitSpec { public CpuLimitRoute Via; public int[] Pl1; public int Pl2; public bool NoConcurrent; }
         /// <summary>Per-mode CPU limits, each from OGH's own log on that board. Never copied to a neighbour.</summary>
@@ -278,10 +309,6 @@ namespace Ohman {
             // OMEN 16-xd0 (Ryzen 7 7840HS). OGH: IsTppSupport = False, so it never sends the concurrent byte, and
             // sends 0x29 {PL, PL, FF, FF} with PL 55 in Eco and L2, 60 in L7; three owners' logs agree (#21, #30, #39).
             { "8BCD", new CpuLimitSpec { Via = CpuLimitRoute.Mailbox, Pl1 = new[] { 55, 55, 60 }, NoConcurrent = true } },
-            // OMEN 16-ap0 (Ryzen AI 7 350). OGH: IsLegacyV2SpgSupport = False, IsTppSupport = False and every
-            // IsPowerLimit flag False; a click on each mode sends 0x1A and nothing else, and the owner measured no
-            // effect from the slider (#137). No limits of ours either: OGH sets none through the mailbox here.
-            { "8D26", new CpuLimitSpec { NoConcurrent = true } },
             // OMEN Transcend 14 (2025) is a candidate: OGH sets PL1 45 in L2 and 65 in L7/L8 (PL2 77) by MSR, and
             // unmanaged 0x610 reads 65 / 77, so Balanced runs about 20 W over OGH's. Not enabled: lowering every
             // owner's Balanced is a product decision, and Eco has a single source (PR #62's log).
@@ -323,7 +350,8 @@ namespace Ohman {
                                                    "8D3F", "8D24",   // #136 #149
                                                    "8E5F",   // #139
                                                    "8C2F", "88F9", "8C9D", "8BAC",   // #131 #177 #175 #172 (8BAC on Linux)
-                                                   "8BC8", "8C30", "88F7" };   // #178 #183 #179 #170
+                                                   "8BC8", "8C30", "88F7",   // #178 #183 #179 #170
+                                                   "8CC0", "8D26" };   // #202 #203 (both on Linux)
         public static bool Reported(string board) { return Families.In(OwnerReported, board); }
 
         /// <summary>Boards whose colour table lists the four zones in another order, as their owners measured it:
@@ -337,6 +365,13 @@ namespace Ohman {
             // tools/check-zoneorder.ps1 (#171); a second owner saw WASD light the right side (Discord, 2026-12-01).
             { "8EEC", new[] { 3, 2, 1, 0 } },
         };
+        /// <summary>Boards that show only the colours the keyboard has stored (0x20009/0x0B, BiosLighting.Store). They take
+        /// the ordinary table, read it back correctly and leave the keys as they were.</summary>
+        static readonly string[] StoredColours = {
+            "8F21",     // #176: only writes that carried 0x0B were seen on the keys; #196 and #206 the same, keys black with the table red
+            "8F1E",     // #208: tools/check-keycolour.ps1, red in the table left the keys alone, red through 0x0B lit them
+        };
+        public static bool StoresColours(string board) { return Families.In(StoredColours, board); }
         public static int[] ZoneSlots(string board) { int[] o; return board != null && ZoneSlotOrder.TryGetValue(board, out o) ? o : null; }
 
         public static string BoardOverride;         // --board: test aid

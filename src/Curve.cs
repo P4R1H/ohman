@@ -7,6 +7,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 
 namespace Ohman {
 
@@ -33,26 +34,49 @@ namespace Ohman {
         double Y(double lvl) { return PillH + PlotH * (1 - lvl / (double)Ceiling); }          // the axis is 0..100 % of top speed
         int LevelAt(double y) { return (int)Math.Round((1 - (y - PillH) / PlotH) * Ceiling); }
         public void Repaint() { InvalidateVisual(); }
-        public CurveView() { IsVisibleChanged += delegate { Animate(IsVisible); }; }
-
-        // the live dot breathes once every two seconds, so a still screenshot and a running app look the same but the
-        // running one shows the reading is alive
-        bool pulsing;
-        TimeSpan pulseStart;
-        void Animate(bool on) {
-            if (on == pulsing) return;
-            pulsing = on;
-            if (on) { pulseStart = TimeSpan.Zero; CompositionTarget.Rendering += Pulse; } else CompositionTarget.Rendering -= Pulse;
+        public CurveView() {
+            IsVisibleChanged += delegate {
+                if (IsVisible) InvalidateVisual();
+                else StopPulse();
+            };
         }
-        double pulseT;
-        void Pulse(object o, EventArgs e) {
-            var re = e as RenderingEventArgs;
-            if (re == null) return;
-            if (pulseStart == TimeSpan.Zero) pulseStart = re.RenderingTime;
-            double t = (re.RenderingTime - pulseStart).TotalSeconds % 2.2;
-            if (LiveLevel <= 0 || double.IsNaN(LiveTemp)) return;
-            pulseT = t;
-            InvalidateVisual();
+
+        // Animate only the halo. Repainting the whole graph for every frame also reshaped all the axis labels.
+        EllipseGeometry halo;
+        SolidColorBrush haloBrush;
+        Pen haloPen;
+        static DoubleAnimationUsingKeyFrames Pulse(double from, double to) {
+            var animation = new DoubleAnimationUsingKeyFrames {
+                Duration = TimeSpan.FromSeconds(2.2), RepeatBehavior = RepeatBehavior.Forever
+            };
+            Timeline.SetDesiredFrameRate(animation, 30);        // a slow breath, drawn on a 240 Hz panel for as long as the page is open
+            animation.KeyFrames.Add(new LinearDoubleKeyFrame(from, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+            animation.KeyFrames.Add(new LinearDoubleKeyFrame(to, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(1.1))));
+            return animation;
+        }
+        void StopPulse() {
+            if (halo == null) return;
+            halo.BeginAnimation(EllipseGeometry.RadiusXProperty, null);
+            halo.BeginAnimation(EllipseGeometry.RadiusYProperty, null);
+            haloBrush.BeginAnimation(Brush.OpacityProperty, null);
+            halo = null;
+            haloBrush = null;
+            haloPen = null;
+        }
+        void DrawPulse(DrawingContext dc, Point center, Color color) {
+            if (!IsVisible || !SystemParameters.ClientAreaAnimation) { StopPulse(); return; }
+            if (halo == null) {
+                halo = new EllipseGeometry();
+                haloBrush = new SolidColorBrush();
+                haloPen = new Pen(haloBrush, 1.5);
+                var radius = Pulse(5, 14);
+                halo.BeginAnimation(EllipseGeometry.RadiusXProperty, radius);
+                halo.BeginAnimation(EllipseGeometry.RadiusYProperty, radius);
+                haloBrush.BeginAnimation(Brush.OpacityProperty, Pulse(80.0 / 255, 0));
+            }
+            halo.Center = center;
+            haloBrush.Color = color;
+            dc.DrawGeometry(null, haloPen, halo);
         }
 
         FormattedText Text(string s, double size, Brush b) { return new FormattedText(s, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, face, size, b, 1.0); }
@@ -97,14 +121,11 @@ namespace Ohman {
                     dc.DrawEllipse(Bg, new Pen(accent, 2.5), new Point(X(Temps[i]), Y(Levels[i])), r, r);
                 }
             // where the chips are right now: a line down the graph, a dot on the curve, and the reading above it
-            if (double.IsNaN(LiveTemp) || LiveLevel <= 0) return;
+            if (double.IsNaN(LiveTemp) || LiveLevel <= 0) { StopPulse(); return; }
             double lx = Math.Round(X(Math.Max(Temps[0], Math.Min(Temps[Temps.Length - 1], LiveTemp)))) + 0.5;
             double ly = Y(Math.Max(Floor, Math.Min(Ceiling, LiveLevel)));
             dc.DrawLine(new Pen(Live, 1) { DashStyle = new DashStyle(new double[] { 3, 4 }, 0) }, new Point(lx, PillH), new Point(lx, PillH + PlotH));
-            if (pulsing) {
-                double k = Math.Min(1, pulseT / 1.1);                                   // one ring every 2.2 s, gone by half way
-                if (k < 1) dc.DrawEllipse(null, new Pen(Ui.Brush(Color.FromArgb((byte)(0x50 * (1 - k)), ac.R, ac.G, ac.B)), 1.5), new Point(lx, ly), 5 + 9 * k, 5 + 9 * k);
-            }
+            DrawPulse(dc, new Point(lx, ly), ac);
             dc.DrawEllipse(accent, new Pen(Ui.Brush("#FCFAF9"), 2), new Point(lx, ly), 4, 4);
             var label = Text((int)Math.Round(LiveTemp) + "° → " + (int)Math.Round(100.0 * LiveLevel / Ceiling) + "%", 10, PillFg);
             double pw = label.Width + 14, px = Math.Max(X0, Math.Min(X1 - pw, lx - pw / 2));

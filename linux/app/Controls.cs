@@ -210,7 +210,7 @@ namespace Ohman {
         public Seg(string[] names, string[] tips, object[] tags, Kind kind) {
             Tags = tags;
             double pad = kind == Kind.Page ? 4 : 3, radius = kind == Kind.Page ? 10 : kind == Kind.Compact ? 9 : 8, inner = kind == Kind.Row ? 6 : 7;
-            double size = kind == Kind.Page ? 13.5 : 12, padY = kind == Kind.Page ? 9 : kind == Kind.Compact ? 7 : 6, padX = kind == Kind.Row ? 12 : 6;
+            double size = kind == Kind.Page ? 13.5 : 12, padY = kind == Kind.Page ? 9 : kind == Kind.Compact ? 7 : 6, padX = kind == Kind.Row ? 12 : kind == Kind.Page && names.Length > 3 ? 2 : 6;
             cells = kind == Kind.Row ? (Panel)new StackPanel { Orientation = Orientation.Horizontal } : new UniformGrid { Rows = 1 };
             Background = Ui.Sunken;
             CornerRadius = new CornerRadius(radius);

@@ -36,8 +36,10 @@ record() {      # record <exe> <dir>
       done
       sed -E 's/^[0-9-]+ [0-9:.]+  //' ohman.log > log.norm )
 }
-record "$BASE_EXE" "$WORK/base"
-record "$REPO/preview/Ohman.exe" "$WORK/after"
+# Side by side: each has a folder, a settings file and a log of its own.
+record "$BASE_EXE" "$WORK/base" &
+record "$REPO/preview/Ohman.exe" "$WORK/after" &
+wait
 
 cd "$WORK" || exit 2
 fail=0

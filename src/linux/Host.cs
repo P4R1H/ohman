@@ -33,6 +33,9 @@ namespace Ohman {
         /// <summary>The keyboard's backlight key is not reported to Ohman: the kernel's hp-wmi driver consumes it (see
         /// BiosEvents.cs), so the firmware's own on/off bit is the only way to learn that it was pressed.</summary>
         public static bool BacklightKeyIsSilent { get { return true; } }
+        /// <summary>Ohman can draw its numbers over a game itself. Not here: MangoHud draws inside the game, on X11 and
+        /// Wayland alike, where a window of ours could not.</summary>
+        public const bool HasOverlay = false;
         /// <summary>What the optional driver is called on this system, for the UI's wording.</summary>
         public const string DriverName = "ohman-wmi";
         /// <summary>What to tell somebody whose module or helper is not there. The installer leaves a copy of
@@ -76,39 +79,65 @@ namespace Ohman {
             }
         }
 
-        /// <summary>0 eco, 1 balanced, 2 performance. tuned is asked first: it is what moves the CPU here
-        /// (governor, EPP), where the BIOS mode Ohman sets by itself moves only the GPU and the fans, and
-        /// Fedora ships it with no power-profiles-daemon at all. A machine with neither (TLP, nothing) is
-        /// left alone, and so is one whose firmware offers no "performance".</summary>
+        /// <summary>0 eco, 1 balanced, 2 performance. The power-profiles service is asked first where there is
+        /// one: it is the desktop's own slider, and behind it is either power-profiles-daemon or tuned-ppd, which
+        /// turns the three names into the tuned profiles this distribution chose (/etc/tuned/ppd.conf). Going past
+        /// tuned-ppd to a profile it has no name for left KDE's slider at "Not available" on CachyOS, and its CPU
+        /// on the generic profile (#201). tuned by itself is next: Fedora can have it with no service in front
+        /// (#145). A machine with neither (TLP, nothing) is left alone.</summary>
         public static void SetPowerMode(int modeIndex) {
+            if (!HasPowerModeSync) return;
+            if (SetSystemProfile(modeIndex)) return;
             string tuned = TunedAdm;
-            if (tuned != null && SetTunedProfile(tuned, modeIndex)) return;
-            string tool = Find("powerprofilesctl");
-            if (tool == null) return;
-            string name = modeIndex == 0 ? "power-saver" : modeIndex == 2 ? "performance" : "balanced";
-            try {
-                string err;
-                int rc = Run(tool, "set " + name, 4000, out err);
-                if (rc != 0) Log.Write("powerprofilesctl set " + name + ": rc " + rc + (err.Length > 0 ? " (" + err.Trim() + ")" : ""));
-            } catch (Exception ex) { Log.Write("power profile: " + ex.Message); }
+            if (tuned != null) SetTunedProfile(tuned, modeIndex);
         }
 
-        /// <summary>One tuned switch. False when this tuned offers none of the mode's profiles, so the caller can
-        /// fall back to power-profiles-daemon. A profile that was picked and then refused by the daemon is logged
-        /// and counts as done: the mode is the owner's choice, not something to retry on another daemon.</summary>
-        static bool SetTunedProfile(string tuned, int modeIndex) {
+        /// <summary>Whether asking may start the service. power-profiles-daemon's unit conflicts with tuned, TLP and
+        /// auto-cpufreq, so starting it stops whichever of them is managing this machine; there only a service that is
+        /// already running is asked. Where it is the only one, some distributions start it on the first call.</summary>
+        static bool MayStartProfiles() {
+            foreach (string other in new[] { "tlp", "auto-cpufreq" })
+                if (Find(other) != null || File.Exists("/usr/sbin/" + other) || File.Exists("/usr/bin/" + other)) return false;
+            return TunedAdm == null;
+        }
+        static string lastProfileError;
+
+        /// <summary>One switch through the power-profiles service (net.hadess.PowerProfiles, the name every
+        /// version of it answers to). False when nothing answers there or it refused, which is logged once per
+        /// reason. busctl comes with systemd, where powerprofilesctl is a separate package next to tuned-ppd. It
+        /// never asks for a password: a mode change is not the moment for a dialog.</summary>
+        static bool SetSystemProfile(int modeIndex) {
+            string name = modeIndex == 0 ? "power-saver" : modeIndex >= 2 ? "performance" : "balanced";
+            try {
+                string bus = Find("busctl"), ctl = bus == null ? Find("powerprofilesctl") : null;
+                if (bus == null && ctl == null) return false;
+                string err;
+                int rc = bus != null
+                    ? Run(bus, // "call", because "set-property" ignores --auto-start
+                          "--system --allow-interactive-authorization=no --auto-start=" + (MayStartProfiles() ? "yes" : "no")
+                          + " call net.hadess.PowerProfiles /net/hadess/PowerProfiles org.freedesktop.DBus.Properties Set ssv net.hadess.PowerProfiles ActiveProfile s " + name, 4000, out err)
+                    : Run(ctl, "set " + name, 4000, out err);
+                if (rc == 0) { lastProfileError = null; return true; }
+                string why = "power profile " + name + ": rc " + rc + (err.Length > 0 ? " (" + err.Trim() + ")" : "");
+                if (why != lastProfileError) Log.Write(why);
+                lastProfileError = why;
+            } catch (Exception ex) { Log.Write("power profile: " + ex.Message); }
+            return false;
+        }
+
+        /// <summary>One tuned switch. A profile that was picked and then refused by the daemon is logged and left:
+        /// the mode is the owner's choice, not something to retry.</summary>
+        static void SetTunedProfile(string tuned, int modeIndex) {
             try {
                 string list = TunedProfiles(tuned);
-                if (list == null) return false;
+                if (list == null) return;
                 string[] want = TunedModes[Math.Max(0, Math.Min(2, modeIndex))];
                 string name = TunedOffered(list, want);
-                if (name == null) { Log.Write("tuned offers none of " + string.Join("/", want) + "; the mode is left to it"); return false; }
+                if (name == null) { Log.Write("tuned offers none of " + string.Join("/", want) + "; the mode is left to it"); return; }
                 string err;
                 int rc = Run(tuned, "profile " + name, 4000, out err);
                 if (rc != 0) Log.Write("tuned-adm profile " + name + ": rc " + rc + (err.Length > 0 ? " (" + err.Trim() + ")" : ""));
-                return true;
             } catch (Exception ex) { Log.Write("tuned profile: " + ex.Message); }
-            return false;
         }
 
         /// <summary>The profiles offered by tuned. A successful answer is kept for the rest of this run: the
@@ -141,6 +170,15 @@ namespace Ohman {
             }
             foreach (string c in candidates) if (offered.Contains(c)) return c;
             return null;
+        }
+
+        [System.Runtime.InteropServices.DllImport("libc")] static extern int malloc_trim(UIntPtr pad);
+        /// <summary>Give back what the window used, now that it is only a tray icon. The collector frees its own part;
+        /// glibc keeps what Skia and the fonts released until it is told to trim. Together 129 MB went to 111 (measured,
+        /// WSL, hidden). musl has no malloc_trim and needs none.</summary>
+        public static void ReturnMemory() {
+            try { GC.Collect(2, GCCollectionMode.Aggressive, true, true); } catch { }
+            try { malloc_trim(UIntPtr.Zero); } catch { }
         }
 
         // ---------- small things the other Linux classes share ----------

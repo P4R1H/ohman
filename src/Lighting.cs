@@ -80,10 +80,10 @@ namespace Ohman {
         public const uint CMD = 0x20009;                        // WMI_CMD_LED_LIGHTING_CONTROL in OGH
         public const uint OP_KBD_TYPE = 0x2B;                   // under 0x20008: out4 [0] = keyboard type (see KbdType)
         public const uint OP_PLATFORM_INFO = 0x01;              // legacy models: out128 [0] bit 0 = lighting supported
-        public const uint OP_COLOR_GET = 0x02, OP_COLOR_SET = 0x03, OP_LIGHT_GET = 0x04, OP_LIGHT_SET = 0x05;
+        public const uint OP_COLOR_GET = 0x02, OP_COLOR_SET = 0x03, OP_LIGHT_GET = 0x04, OP_LIGHT_SET = 0x05, OP_COLOR_STORE = 0x0B;
         public const int COLOR_OFFSET = 25;                     // zone i = bytes 25+3i .. 27+3i (R, G, B)
         public const int ON_FLAG = 0x80;
-        // keyboard type byte (OGH NbKeyboardLightingType): 0 none, 1/2 four zones (with/without numpad), 3 per-key RGB, 4/5 one zone
+        // keyboard type byte (OGH NbKeyboardLightingType): 0 standard layout, 1/2 four zones (with/without numpad), 3 per-key RGB, 4/5 one zone
         public readonly int KbdType;
         readonly LightKind kind;
         readonly int zones;
@@ -102,6 +102,24 @@ namespace Ohman {
         /// (Platforms.ZoneSlots). Only a four-zone table is reordered.</summary>
         public int[] Slots;
         int SlotOf(int zone) { return Slots != null && zones == 4 && Slots.Length == 4 && zone < 4 ? Slots[zone] : zone; }
+
+        /// <summary>This board shows only what is stored in the keyboard (Platforms.StoresColours).</summary>
+        public bool Stored;
+        string kept;
+        /// <summary>The next SetColors stores again, whatever was stored last: somebody else may have painted since.</summary>
+        public void ForgetStored() { kept = null; }
+        /// <summary>The command HP's own OMENLighting.sys sends (#176): seven header bytes, then WASD, left, middle, right.
+        /// All four zones go out together, since black here is off. It survives a restart, so it is written memory: once
+        /// for a colour somebody chose, never for a frame of an animation and never twice for the same colours.</summary>
+        void Store(Rgb[] c) {
+            if (zones != 4 || c.Length < 4 || Join(c) == kept) return;
+            var buf = new byte[128];
+            buf[0] = 0x01; buf[3] = 0xFF; buf[6] = 0x04;
+            int[] order = { KeyboardLayouts.ZoneWasd, KeyboardLayouts.ZoneLeft, KeyboardLayouts.ZoneMiddle, KeyboardLayouts.ZoneRight };
+            for (int i = 0; i < 4; i++) { Rgb x = c[order[i]]; buf[7 + 3 * i] = x.R; buf[8 + 3 * i] = x.G; buf[9 + 3 * i] = x.B; }
+            Bios.Call(CMD, OP_COLOR_STORE, buf, 128);
+            kept = Join(c);
+        }
 
         /// <summary>Asks the firmware what keyboard this is. Read-only. Null when there is nothing to control.</summary>
         public static BiosLighting Detect() {
@@ -185,11 +203,19 @@ namespace Ohman {
 
         byte[] Table() { var d = Bios.Call(CMD, OP_COLOR_GET, new byte[] { 0 }, 128); if (d.Length < COLOR_OFFSET + 3 * zones) throw new InvalidOperationException("short colour table (" + d.Length + " bytes)"); return d; }
 
-        public Rgb[] GetColors() {
-            var d = Table();
+        public Rgb[] GetColors() { return DecodeColors(Table()); }
+
+        Rgb[] DecodeColors(byte[] d) {
             var c = new Rgb[zones];
             for (int i = 0; i < zones; i++) { int t = SlotOf(i); c[i] = new Rgb(d[COLOR_OFFSET + 3 * t], d[COLOR_OFFSET + 3 * t + 1], d[COLOR_OFFSET + 3 * t + 2]); }
             return c;
+        }
+
+        // Reuse the read-only support query. A matching table alone cannot prove the LEDs changed (#176, #196).
+        public string TableReport(byte[] d) {
+            if (WhiteOnly || Inert || d == null || d.Length < COLOR_OFFSET + 3 * zones) return "";
+            return "  firmware colours (" + (zones == 4 ? "right, middle, left, WASD" : "single zone")
+                + ", LED output unverified): " + Join(DecodeColors(d));
         }
 
         public void SetColors(Rgb[] c) {
@@ -198,6 +224,7 @@ namespace Ohman {
             Array.Copy(d, buf, Math.Min(d.Length, 128));
             for (int i = 0; i < zones && i < c.Length; i++) { int t = SlotOf(i); buf[COLOR_OFFSET + 3 * t] = c[i].R; buf[COLOR_OFFSET + 3 * t + 1] = c[i].G; buf[COLOR_OFFSET + 3 * t + 2] = c[i].B; }
             Bios.Call(CMD, OP_COLOR_SET, buf, 4);
+            if (Stored) Store(c);
         }
 
         public int GetBacklight() { var d = Bios.Call(CMD, OP_LIGHT_GET, new byte[] { 0 }, 128); return d.Length > 0 ? d[0] : -1; }

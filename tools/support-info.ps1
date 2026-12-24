@@ -130,7 +130,7 @@ if ($elevated) {
         $kb = $script:RAW[0x2B]
         if ($kb -and $kb.rc -eq 0 -and $kb.bytes.Count -ge 1) {
             $kt = [int]$kb.bytes[0]; if ($kt -gt 127) { $kt = $kt - 256 }      # the byte is signed; none is -1
-            $name = switch ($kt) { 0 { "none" } 1 { "four zones" } 2 { "four zones" } 3 { "per key (firmware table is inert, HID is the real interface)" } 4 { "single zone" } 5 { "single zone" } default { "unknown / none" } }
+            $name = switch ($kt) { 0 { "standard layout (check backlight support separately)" } 1 { "four zones" } 2 { "four zones" } 3 { "per key (firmware table is inert, HID is the real interface)" } 4 { "single zone" } 5 { "single zone" } default { "unknown / none" } }
             L ("  keyboard type:       " + $kt + "  -> " + $name)
         }
         $gp = $script:RAW[0x21]

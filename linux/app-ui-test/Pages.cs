@@ -427,7 +427,7 @@ namespace Ohman {
             Func<Grid> grid = delegate { return (Grid)panel.Children[0]; };
             Func<int, Control> cell = delegate(int i) { return grid().Children[2 * i + 1]; };
             Func<int, string> cap = delegate(int i) { return Txt(All<TextBlock>(cell(i)).First()); };
-            Check(grid().Children.Count == 2 * HotkeyTable.Count && cap(0) == HotkeyTable.Defaults[0].ToString() && cap(4) == HotkeyTable.Defaults[4].ToString(), "settings: six rows, each with its shortcut (" + cap(0) + " … " + cap(4) + ")");
+            Check(grid().Children.Count == 2 * HotkeyTable.Shown(E.HasUnleashed).Length && cap(0) == HotkeyTable.Defaults[0].ToString() && cap(4) == HotkeyTable.Defaults[4].ToString(), "settings: a row for each action this board has, with its shortcut (" + cap(0) + " … " + cap(4) + ")");
             Click(cell(0), "settings: the Eco shortcut");
             Check(G<int>("listening") == 0 && cap(0) == "Press keys…", "settings: clicking a shortcut starts listening (\"" + cap(0) + "\")");
             Frames(300);
@@ -445,7 +445,7 @@ namespace Ohman {
             KeyUp(Avalonia.Input.Key.LeftCtrl, RawInputModifiers.Control);
             Check(G<int>("listening") == -1 && E.GetHotkey(HotkeyAction.Eco).ToString() == "Ctrl+Alt+K" && cap(0) == "Ctrl+Alt+K", "settings: Ctrl+Alt+K is stored and shown (engine " + E.GetHotkey(HotkeyAction.Eco) + ", cap \"" + cap(0) + "\")");
             Check(StateText.Contains("Ctrl+Alt+K"), "settings: and it is in the settings file");
-            Check(grid().Children.Count == 2 * HotkeyTable.Count + 1 && Find(panel, "Reset all") != null, "settings: \"Reset all\" appears once a shortcut is not the default");
+            Check(grid().Children.Count == 2 * HotkeyTable.Shown(E.HasUnleashed).Length + 1 && Find(panel, "Reset all") != null, "settings: \"Reset all\" appears once a shortcut is not the default");
             // a key another action has: it moves
             Click(cell(1), "settings: the Balanced shortcut");
             Key(Avalonia.Input.Key.K, RawInputModifiers.Control | RawInputModifiers.Alt);
@@ -477,8 +477,8 @@ namespace Ohman {
             Click(Find(panel, "Reset all"), "settings: Reset all");
             Settle(200);
             bool defaults = true;
-            for (int i = 0; i < HotkeyTable.Count; i++) if (!E.GetHotkey((HotkeyAction)i).Same(HotkeyTable.Defaults[i])) defaults = false;
-            Check(defaults && !E.HotkeysCustomised && cap(0) == HotkeyTable.Defaults[0].ToString() && grid().Children.Count == 2 * HotkeyTable.Count, "settings: Reset all puts every default back and goes away");
+            foreach (HotkeyAction a in HotkeyTable.Shown(E.HasUnleashed)) if (!E.GetHotkey(a).Same(HotkeyTable.Defaults[(int)a])) defaults = false;
+            Check(defaults && !E.HotkeysCustomised && cap(0) == HotkeyTable.Defaults[0].ToString() && grid().Children.Count == 2 * HotkeyTable.Shown(E.HasUnleashed).Length, "settings: Reset all puts every default back and goes away");
             Click(btnHot, "settings: the hotkeys tick");
             Settle(200);
             Check(!G<bool>("hotkeysOpen") && !panel.IsVisible && sub.IsVisible, "settings: the tick closes the list");

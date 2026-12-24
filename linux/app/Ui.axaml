@@ -816,7 +816,7 @@
               <Grid>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <StackPanel VerticalAlignment="Center" Margin="0,0,18,0">
-                  <o:WpfTextBlock Text="Benchmark overlay" Classes="Row"/>
+                  <o:WpfTextBlock Text="Benchmark progress" Classes="Row"/>
                   <o:WpfTextBlock Text="Warm-up, countdown and result over the game" Classes="RowSub"/>
                 </StackPanel>
                 <ToggleButton x:Name="TgBenchPill" Grid.Column="1" Theme="{StaticResource Switch}"/>
@@ -881,12 +881,22 @@
           </StackPanel>
         </ScrollViewer>
         <Border Grid.Row="2" Background="{StaticResource Card}" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="24,16">
+          <Grid>
           <StackPanel Orientation="Horizontal">
             <o:WpfTextBlock x:Name="BtnDiag" Classes="Link" FontSize="13" Foreground="{StaticResource SegText}" Text="Diagnostics"/>
             <o:WpfTextBlock x:Name="BtnSupport" Classes="Link" FontSize="13" Foreground="{StaticResource SegText}" Text="Report Issue" Margin="22,0,0,0" ToolTip.Tip="Collects everything needed to add or fix this laptop, copies it, and opens a prefilled GitHub issue"/>
             <o:WpfTextBlock x:Name="BtnLog" Classes="Link" FontSize="13" Foreground="{StaticResource SegText}" Text="Log" Margin="22,0,0,0"/>
             <o:WpfTextBlock x:Name="BtnExit" Classes="Link" FontSize="13" Text="Exit Ohman" Margin="22,0,0,0"/>
           </StackPanel>
+          <!-- no words and no badge: here for whoever looks for it -->
+          <Border x:Name="BtnStar" HorizontalAlignment="Right" VerticalAlignment="Center" Background="Transparent" Cursor="Hand" Padding="6" Margin="0,-6,-6,-6" ToolTip.Tip="Star Ohman on GitHub">
+            <Border.Styles>
+              <Style Selector="Border > Path"><Setter Property="Stroke" Value="{StaticResource Foot}"/></Style>
+              <Style Selector="Border:pointerover > Path"><Setter Property="Stroke" Value="{StaticResource Text}"/></Style>
+            </Border.Styles>
+            <Path Data="M12 3.2 L14.7 8.9 L20.9 9.7 L16.4 14 L17.5 20.2 L12 17.2 L6.5 20.2 L7.6 14 L3.1 9.7 L9.3 8.9 Z" Width="13" Height="13" Stretch="Uniform" StrokeThickness="1.3" StrokeJoin="Round"/>
+          </Border>
+          </Grid>
         </Border>
       </Grid>
 

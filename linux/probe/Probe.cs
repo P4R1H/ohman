@@ -406,6 +406,45 @@ namespace Ohman {
             public override long Length { get { return stated; } }
         }
 
+        /// <summary>Which daemon a mode change is sent to, with small scripts standing in for busctl and tuned-adm.
+        /// Skipped where the real tuned-adm would be found first: a test must not change this machine's profile.</summary>
+        static void PowerProfileChecks() {
+            if (File.Exists("/usr/sbin/tuned-adm") || File.Exists("/usr/bin/tuned-adm")) return;
+            string dir = Path.Combine(Path.GetTempPath(), "ohman-profiles-" + Environment.ProcessId), said = Path.Combine(dir, "said");
+            string path = Environment.GetEnvironmentVariable("PATH");
+            try {
+                Directory.CreateDirectory(dir);
+                Environment.SetEnvironmentVariable("PATH", dir);
+                Action<string, string> program = delegate(string name, string body) {
+                    string p = Path.Combine(dir, name);
+                    File.WriteAllText(p, "#!/bin/sh\n" + body + "\n");
+                    File.SetUnixFileMode(p, UnixFileMode.UserRead | UnixFileMode.UserExecute | UnixFileMode.UserWrite);
+                };
+                Func<int, string> ask = delegate(int mode) {
+                    File.WriteAllText(said, "");
+                    Host.SetPowerMode(mode);
+                    return File.ReadAllText(said).Trim();
+                };
+                string note = "echo \"${0##*/} $*\" >> " + said, got;
+                program("busctl", note);
+                got = ask(2);
+                Check("power profile: neither daemon installed, nothing is sent", got == "", got);
+                program("tuned-adm", "[ \"$1\" = list ] && { echo '- balanced  - x'; echo '- powersave'; echo '- throughput-performance'; exit 0; }\n" + note);
+                string[] names = { "power-saver", "balanced", "performance" };
+                for (int m = 0; m < 3; m++) {
+                    got = ask(m);
+                    Check("power profile: " + names[m] + " goes to the desktop's own service and past it to nobody", got.StartsWith("busctl ") && got.EndsWith("ActiveProfile s " + names[m]) && got.Contains("--auto-start=no") && !got.Contains("tuned-adm"), got);
+                }
+                program("busctl", "echo 'not provided by any .service files' >&2; exit 1");
+                got = ask(2);
+                Check("power profile: tuned alone gets its own profile name", got == "tuned-adm profile throughput-performance", got);
+            } catch (Exception ex) { Check("power profile: the stand-in programs ran", false, ex.Message); }
+            finally {
+                Environment.SetEnvironmentVariable("PATH", path);
+                try { Directory.Delete(dir, true); } catch { }
+            }
+        }
+
         static int SelfTest() {
             failures = 0;
             const string xr = "Screen 0: minimum 320 x 200, current 4480 x 1440, maximum 16384 x 16384\n"
@@ -452,6 +491,7 @@ namespace Ohman {
             Check("ioctl numbers: HIDIOCGFEATURE(26) is what linux/hidraw.h gives", Native.IoWR('H', 0x07, 26).ToUInt32() == 0xC01A4807, "");
 
             BenchChecks();
+            PowerProfileChecks();
 
             // The stock driver's fan mode, against directories of ordinary files standing in for its hwmon node.
             string tmp = Path.Combine(Path.GetTempPath(), "ohman-selftest-" + Environment.ProcessId);
@@ -568,15 +608,17 @@ namespace Ohman {
             {
                 Func<string, string, string> asset = (n, extra) => "{\"url\":\"u\",\"id\":1,\"name\":\"" + n + "\",\"label\":\"\",\"uploader\":{\"login\":\"x\"},\"size\":123" + extra + ",\"browser_download_url\":\"https://github.com/P4R1H/ohman/releases/download/v9/" + n + "\"}";
                 Func<string[], string> rel = names => { var parts = new List<string>(); foreach (string n in names) parts.Add(asset(n, "")); return "{\"tag_name\":\"v9\",\"name\":\"Ohman 9\",\"assets\":[" + string.Join(",", parts) + "],\"body\":\"x\"}"; };
-                Func<string, string> urlAt = body => { int at = Update.AssetAt(body, "Ohman.exe", true); if (at < 0) return null; int u = body.IndexOf("browser_download_url", at); int q = body.IndexOf("https", u); return body.Substring(q, body.IndexOf('"', q) - q); };
+                Func<string, bool, Release> parse = (body, ours) => Update.ParseRelease(new System.IO.MemoryStream(System.Text.Encoding.UTF8.GetBytes(body)), "Ohman.exe", ours);
+                Func<string, string> urlAt = body => parse(body, true).AssetUrl;
                 string today = rel(new[] { "ohman-9-linux-x64.tar.gz", "ohman-9-linux-x64.tar.gz.sha256", "ohman-install.sh", "Ohman-v9-win-x64.zip", "Ohman.exe" });
                 Check("update: Ohman.exe is found among the Linux files and the zip", (urlAt(today) ?? "").EndsWith("/Ohman.exe"), urlAt(today) ?? "not found");
+                Check("update: formatted JSON", urlAt(today.Replace("\":", "\": ")) == urlAt(today), "");
                 string renamed = rel(new[] { "ohman-9-linux-x64.tar.gz", "ohman-install.sh", "Ohman-v9-win-x64.zip", "Ohman-win-arm64.exe", "Ohman-9-win-x64.exe" });
                 Check("update: with no Ohman.exe, the x64 file named for Windows is taken, not the zip or the ARM one", (urlAt(renamed) ?? "").EndsWith("/Ohman-9-win-x64.exe"), urlAt(renamed) ?? "not found");
                 string both = rel(new[] { "Ohman-win-x64.exe", "Ohman.exe" });
                 Check("update: the exact name wins when both are there", (urlAt(both) ?? "").EndsWith("/Ohman.exe"), urlAt(both) ?? "not found");
                 string none = rel(new[] { "ohman-install.sh", "Ohman-v9-win-x64.zip", "Ohmanager-win.exe", "Ohman-setup.exe" });
-                Check("update: nothing that is not ours is taken", urlAt(none) == null && Update.AssetAt(renamed, "Ohman.exe", false) < 0, urlAt(none) ?? "");
+                Check("update: nothing that is not ours is taken", urlAt(none) == null && parse(renamed, false).AssetUrl == null, urlAt(none) ?? "");
             }
 
             string autostart = Autostart.File_;

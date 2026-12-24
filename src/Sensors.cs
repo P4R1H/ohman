@@ -25,6 +25,8 @@ namespace Ohman {
         public double GpuTemp = double.NaN, GpuLoad = double.NaN, GpuWatts = double.NaN, GpuMhz = double.NaN;
         public ulong GpuLimits = ulong.MaxValue;          // NVML clock event reasons (what holds the GPU clock back); MaxValue = unknown
         public bool GpuAsleep;                            // the dGPU was in D3 at the last check: GpuTemp is the reading from before it slept
+        public double GpuMemUsed = double.NaN, GpuMemTotal = double.NaN;   // GB, NVML only
+        public double RamUsed = double.NaN, RamTotal = double.NaN;         // GB, only while something shows them
         public bool OnBattery;
         public int BatteryPercent = -1;
     }

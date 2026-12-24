@@ -11,6 +11,19 @@
 Everything model-specific lives in `src/Platform.cs`: verified profiles, the board families generic mode uses,
 and the firmware probes. Please don't special-case a model anywhere else.
 
+A verified laptop is one entry in [`src/Platform.cs`](src/Platform.cs):
+
+```csharp
+new PlatformProfile {
+    Name = "HP OMEN 16 (2023, 16-wf0xxx)",
+    Boards = new[] { "8BAA" },
+    Notes  = "Verified 2026-09-10 against OGH 1101.x logs."
+}
+```
+
+Everything else has a default or is read from the firmware at run time. Override only what the evidence says is
+different, and put the evidence in `Notes`.
+
 Two fields there are about the optional driver rather than the firmware, and both are applied whichever way a
 profile was built:
 
@@ -83,10 +96,47 @@ the window talks to. Neither knows what a command means; that stays in the share
 - C# 5 only: the project builds with the compiler that ships inside Windows (`build.cmd`), no SDK.
 - Every firmware write must be backed by a primary source (OGH's own log or code) and, for anything
   touching fans, a measurement on the device. `docs/research.md` documents the interface.
+- Never write a fan level between 1 and 1800 rpm, because no fan holds one. 0 is allowed: it means off, and HP's own
+  tables ask for it.
 - Keep the UI free of prose; short labels with a subscript for context.
 
 To see what generic mode would build for a board without running on it: `preview\Ohman.exe --demo --board 8A25`
 and read `preview\ohman.log`.
+
+## Layout
+
+```
+src\Platform.cs   platform profiles: the only model-specific file
+src\Hardware.cs   the WMI/BIOS mailbox + simulated hardware
+src\Lighting.cs   keyboard lighting (0x20009) + the Windows Dynamic Lighting hand-over
+src\Driver.cs     the PawnIO driver: find, install, open, load a signed module, call it
+src\Ec.cs         the embedded controller through it: handshake, per-generation register map, fan hold
+src\Cpu.cs        the CPU's registers through it: die temperature, power limits, throttle reasons
+src\Engine.cs     settings, apply logic, keep-alive, thermal guard, OMEN key, OGH takeover
+src\Sensors.cs    perf counters + nvidia-smi
+src\Curve.cs      the fan-curve graph
+src\Overlay.cs    the overlay's settings and frame arithmetic; OverlayUi.cs draws it, win\Frames.cs counts the frames
+src\Keyboard.cs   the keyboard drawing
+src\Ui.xaml, .cs  window, pages, tray, hotkeys, on-screen flash
+src\Program.cs    entry point
+fonts\            IBM Plex, embedded in the exe (OFL, see fonts\OFL.txt)
+```
+
+Pushing a `v*` tag builds on a Windows runner and attaches the binaries to a release.
+
+## Tools
+
+| | |
+|---|---|
+| `tools\support-info.cmd` | data for a support request |
+| `tools\verify.cmd` | read-only check of the documented firmware queries, plus a key-event capture |
+| `tools\lighttest.cmd` | read-only: every lighting device on the machine and which ones are switched on |
+| `tools\drivertest.cmd` | read-only: why the driver is or is not working, and what it reads next to what Ohman had without it |
+| `tools\powertest.ps1` | A/B the power-gain slider on GPU watts and clocks |
+| `tools\fantest.cmd` | holds the fans at zero for 60 s, then aborts on its own. Run it on a cool, idle machine |
+| `tools\fanwatch.cmd` | writes a fan level every 5 s for 15 minutes and records what the firmware answered. For fans that stop responding during a game |
+| `tools\modetest.cmd` | sends every known mode byte and watches the fans, for laptops where the modes do nothing |
+| `tools\omenprobe.exe` | CLI for raw BIOS calls |
 
 ## Reporting a problem
 

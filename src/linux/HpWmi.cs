@@ -104,6 +104,7 @@ namespace Ohman {
         readonly Action<uint, uint> handler;
         readonly Thread thread;
         volatile bool stop;
+        readonly ManualResetEvent stopping = new ManualResetEvent(false);
         public volatile string State = "not started";
 
         public HpHotkeys(Action<uint, uint> onEvent) {
@@ -125,7 +126,7 @@ namespace Ohman {
             }
         }
 
-        void Wait(int ms) { for (int i = 0; i < ms / 100 && !stop; i++) Thread.Sleep(100); }
+        void Wait(int ms) { stopping.WaitOne(ms); }
 
         void Read(int fd) {
             var pfd = new byte[8];                // struct pollfd { int fd; short events; short revents; }
@@ -167,6 +168,6 @@ namespace Ohman {
             try { handler(id, data); } catch { }
         }
 
-        public void Dispose() { stop = true; try { thread.Join(1500); } catch { } }
+        public void Dispose() { stop = true; stopping.Set(); try { thread.Join(1500); } catch { } }
     }
 }
