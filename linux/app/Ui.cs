@@ -3106,10 +3106,10 @@ namespace Ohman {
             try { uiTimer.Stop(); } catch { }
             try { GlobalKeys.Close(); } catch { }
             try { if (tray != null) { tray.IsVisible = false; tray.Dispose(); } } catch { }
-            try { overlay.Dispose(); } catch { }
             try { if (osd != null) osd.Close(); } catch { }
             try { E.Park(quietExit); } catch { }   // before Dispose: the timers must still be alive to write
             // After the fans are handed back: stopping a capture can take a few seconds, and at logoff Windows may not wait.
+            try { overlay.Dispose(); } catch { }
             try { bench.Dispose(); } catch { }   // BENCH
             try { if (pill != null) pill.Close(); } catch { }
             // Reset promises nothing is left behind: the stored runs go too

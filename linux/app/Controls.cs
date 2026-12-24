@@ -367,6 +367,7 @@ namespace Ohman {
         public Osd() {
             SystemDecorations = SystemDecorations.None;
             TransparencyLevelHint = new[] { WindowTransparencyLevel.Transparent };
+            TransparencyBackgroundFallback = Ui.Brush("#FF161311");      // with no compositor: the box's own colour round its corners, not white
             Background = Brushes.Transparent;
             Topmost = true;
             ShowInTaskbar = false;

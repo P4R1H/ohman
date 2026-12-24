@@ -154,8 +154,8 @@ compiler and your kernel's headers are present; it tells you what it could not f
 - **Image-based systems are refused.** Fedora Silverblue and Kinoite, Bazzite, SteamOS and the like keep
   `/usr` read-only and have no working DKMS, so the installer stops before changing anything and says so.
   There is no supported way to run Ohman on them yet.
-- **The window** needs X11 or XWayland, `fontconfig` and the usual X libraries (`libX11`, `libICE`, `libSM`).
-  Every desktop install has them.
+- **The window** needs X11 or XWayland, `fontconfig` and the usual X libraries (`libX11`, `libICE`, `libSM`;
+  the overlay also `libxcb-present`). Every desktop install has them.
 
 ## What works, what differs, what is missing
 
@@ -178,8 +178,9 @@ the tray menu, the on-screen flash, start at login, and the same window, page fo
   back.
 - **The overlay** counts frames by asking the X server, so games need no launch option. That covers Windows
   games under Proton and Wine and most native ones, on X11 and on Wayland (through XWayland). If the FPS stays
-  at `--` in a game, start it with the MangoHud launch option from the Benchmark page and Ohman reads the
-  frames from there. Screenshots and recordings include the overlay: Linux has no way to leave one window
+  at `--` in a game, or the overlay does not come up over it, start it with the MangoHud launch option from the
+  Benchmark page and Ohman reads the frames from there. MangoHud keeps a log meanwhile, which Ohman removes
+  again. Screenshots and recordings include the overlay: Linux has no way to leave one window
   out. On Wayland there is no shortcut for it, so pick "In-game" or "Always" on the Overlay page; and over a
   game that draws straight to Wayland it stays up when you switch to another window, because Wayland does not
   say which window is in front.

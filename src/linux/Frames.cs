@@ -236,7 +236,8 @@ namespace Ohman {
             if (f.Name.Length == 0) f.Name = f.Class;
             string last = f.Class.Substring(f.Class.LastIndexOf('.') + 1);        // org.mozilla.firefox
             // gamescope is never the game to the benchmark, which looks for the one inside. Here its window is where the game is drawn.
-            f.Could = f.Name.StartsWith("gamescope", StringComparison.OrdinalIgnoreCase) || (!Games.Denied(f.Name) && (last.Length == 0 || !Games.Denied(last)));
+            f.Could = f.Name.StartsWith("gamescope", StringComparison.OrdinalIgnoreCase)
+                || (!Games.NotForOverlay(f.Name) && (last.Length == 0 || !Games.NotForOverlay(last)) && !X11.Furniture(f.Window));
             f.Full = X11.HasState(f.Window, "_NET_WM_STATE_FULLSCREEN");
             if (!f.Full) {
                 int x, y, w, h, sw, sh;
@@ -253,7 +254,7 @@ namespace Ohman {
                 if (windows == null) windows = X11.Owners();
                 if ((owner > 0 && windows.Contains(owner)) || (named > 0 && windows.Contains(named))) continue;
                 string name = owner > 0 || named > 0 ? Games.Stem(owner > 0 ? owner : named, stems) : "";
-                if (name.Length > 0 && Games.Denied(name)) continue;           // a browser, with MangoHud switched on for everything
+                if (name.Length > 0 && Games.NotForOverlay(name)) continue;           // a browser, with MangoHud switched on for everything
                 f.Unseen = f.Could = true;
                 return;
             }

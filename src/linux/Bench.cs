@@ -63,15 +63,28 @@ namespace Ohman {
         static readonly HashSet<string> Extra = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
             "gamescope", "gamescope-wl", "mangoapp", "mangohud", "xwayland", "kwin_wayland", "kwin_x11", "gnome-shell", "plasmashell", "mutter", "sway", "hyprland",
             "wineserver", "winedevice", "services", "plugplay", "rpcss", "tabtip", "start", "steam-runtime-launcher-service", "pressure-vessel-wrap", "pv-bwrap", "bwrap",
-            "gameoverlayui", "reaper", "proton", "lutris", "heroic", "bottles", "obs", "mpv", "vlc", "chromium", "konsole", "gnome-terminal-server", "kitty", "alacritty",
-            // Players, browsers and editors that fill a screen and draw all the while, as a game does
-            "totem", "showtime", "celluloid", "haruna", "smplayer", "dragon", "kodi", "librewolf", "vivaldi-bin", "zen", "zen-bin", "epiphany", "firefox-bin", "firefox-esr",
-            "code", "codium", "electron", "ptyxis", "kgx", "foot", "ghostty", "wezterm-gui", "xterm", "xfce4-terminal", "ksmserver-logout-greeter", "kscreenlocker_greet",
-            // What browsers call their windows (WM_CLASS): all there is to go by when one runs in a Flatpak
-            "google-chrome", "google-chrome-beta", "google-chrome-unstable", "chromium-browser", "brave-browser", "brave-browser-beta", "microsoft-edge", "microsoft-edge-beta", "vivaldi-stable"
+            "gameoverlayui", "reaper", "proton", "lutris", "heroic", "bottles", "obs", "mpv", "vlc", "chromium", "konsole", "gnome-terminal-server", "kitty", "alacritty"
         };
         /// <summary>Programs that are never the game on this system alone.</summary>
         static bool NotAGame(string stem) { return Extra.Contains(stem); }
+
+        // Programs the overlay stays off: they can fill a screen and draw all the while, as a game does. A list of its own,
+        // because the benchmark goes by who has MangoHud, and an Electron game is one worth measuring.
+        static readonly HashSet<string> Fills = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+            // players and slide shows
+            "totem", "showtime", "celluloid", "haruna", "smplayer", "dragon", "kodi", "stremio", "jellyfinmediaplayer", "ffplay", "mplayer", "soffice", "soffice.bin", "okular", "evince", "papers",
+            // browsers, editors, terminals
+            "librewolf", "vivaldi-bin", "zen", "zen-bin", "epiphany", "firefox-bin", "firefox-esr", "falkon", "konqueror", "floorp", "waterfox",
+            "code", "codium", "electron", "ptyxis", "kgx", "foot", "ghostty", "wezterm-gui", "xterm", "xfce4-terminal",
+            // the desktop itself, its file managers and its lock and log-out screens
+            "xfdesktop", "nemo-desktop", "pcmanfm", "pcmanfm-qt", "caja", "nautilus", "dolphin", "thunar", "nemo", "ksmserver-logout-greeter", "kscreenlocker_greet",
+            // another computer's screen
+            "virtualboxvm", "vmware", "vmware-vmx", "vmplayer", "virt-manager", "virt-viewer", "remote-viewer", "gnome-boxes", "remmina", "xfreerdp", "krdc",
+            // What browsers call their windows (WM_CLASS): all there is to go by when one runs in a Flatpak
+            "google-chrome", "google-chrome-beta", "google-chrome-unstable", "chromium-browser", "brave-browser", "brave-browser-beta", "microsoft-edge", "microsoft-edge-beta", "vivaldi-stable"
+        };
+        /// <summary>Never what the overlay is for.</summary>
+        public static bool NotForOverlay(string stem) { return Denied(stem) || Fills.Contains(stem); }
 
         // ---------- the window in front ----------
         /// <summary>The game in front, or the process of whatever else is, or 0. See the top of this file for
@@ -405,19 +418,20 @@ namespace Ohman {
             }
         }
         /// <summary>Back on top, if something else has landed above it. Asked first: a raise that changes nothing still has a
-        /// compositor look at the screen again. A window that covers the whole screen and does not hold the one in front is a
-        /// lock screen, which belongs on top.</summary>
-        public static void Raise(IntPtr w, IntPtr front) {
+        /// compositor look at the screen again. A window that covers this whole screen (left, top, width, height) and does not
+        /// hold the one in front is a lock screen, which belongs on top.</summary>
+        public static void Raise(IntPtr w, IntPtr front, int left, int top, int width, int height) {
             lock (sync) {
                 if (!Ready() || w == IntPtr.Zero) return;
                 try {
-                    IntPtr top = IntPtr.Zero;
+                    IntPtr above = IntPtr.Zero;
                     IntPtr[] all = Children(root);
-                    for (int i = all.Length - 1; i >= 0 && top == IntPtr.Zero; i--) if (MapState(all[i]) == Viewable) top = all[i];
-                    if (top == w) return;
-                    if (top != IntPtr.Zero && top != Outermost(front)) {
-                        IntPtr r; int x, y; uint cw, ch, border, depth; int s = XDefaultScreen(dpy);
-                        if (XGetGeometry(dpy, top, out r, out x, out y, out cw, out ch, out border, out depth) != 0 && cw >= XDisplayWidth(dpy, s) && ch >= XDisplayHeight(dpy, s)) return;
+                    for (int i = all.Length - 1; i >= 0 && above == IntPtr.Zero; i--) if (MapState(all[i]) == Viewable) above = all[i];
+                    if (above == w) return;
+                    if (above != IntPtr.Zero && above != Outermost(front)) {
+                        IntPtr r; int x, y; uint cw, ch, border, depth;
+                        if (XGetGeometry(dpy, above, out r, out x, out y, out cw, out ch, out border, out depth) != 0
+                            && x <= left && y <= top && x + (int)cw >= left + width && y + (int)ch >= top + height) return;
                     }
                     XRaiseWindow(dpy, w); XSync(dpy, 0);
                 } catch { }
@@ -469,6 +483,17 @@ namespace Ohman {
                     if (its == null || shown == null || its[0] == 0xFFFFFFFFL || its[0] == shown[0]) return false;      // all ones: on every workspace
                     if (at != null) for (int i = 2; i + 1 < at.Length; i += 2) if (at[i] != at[0] || at[i + 1] != at[1]) return false;
                     return true;
+                } catch { return false; }
+            }
+        }
+        /// <summary>The desktop itself or a panel. A file manager's desktop fills the screen and can be the window in front.</summary>
+        public static bool Furniture(IntPtr w) {
+            lock (sync) {
+                if (!Ready()) return false;
+                try {
+                    long[] kinds = Cards(w, "_NET_WM_WINDOW_TYPE", 16);
+                    long desktop = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_DESKTOP", 0).ToInt64(), dock = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_DOCK", 0).ToInt64();
+                    return kinds != null && (Array.IndexOf(kinds, desktop) >= 0 || Array.IndexOf(kinds, dock) >= 0);
                 } catch { return false; }
             }
         }

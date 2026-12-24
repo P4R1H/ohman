@@ -313,6 +313,7 @@ namespace Ohman {
         readonly ScaleTransform scale = new ScaleTransform(1, 1);
         readonly LayoutTransformControl box;
         PixelRect area;
+        PixelPoint at;                               // where it was last put. Position is where the X server last said it was, which comes later
         int spot;
         IntPtr h;
 
@@ -320,6 +321,8 @@ namespace Ohman {
             Title = Program.AppName + " overlay";
             SystemDecorations = SystemDecorations.None; TransparencyLevelHint = new[] { WindowTransparencyLevel.Transparent }; Background = Brushes.Transparent; Topmost = true; ShowInTaskbar = false; ShowActivated = false;
             Focusable = false; IsHitTestVisible = false; CanResize = false; SizeToContent = SizeToContent.WidthAndHeight; WindowStartupLocation = WindowStartupLocation.Manual;
+            // With no compositor there is no see-through, and KWin switches its own off for a full-screen game: the panel's own colour then, not white.
+            TransparencyBackgroundFallback = Ui.Brush("#FF0F0D0B");
             box = new LayoutTransformControl { Child = panel, LayoutTransform = scale };
             Content = box;
             // Before it is first shown: a window manager decides then whether a window is its business.
@@ -339,10 +342,11 @@ namespace Ohman {
             spot = l.Spot;
             panel.Set(l, d);
             if (scale.ScaleX != s) scale.ScaleX = scale.ScaleY = s;
-            if (!IsVisible) { Position = new PixelPoint(-10000, -10000); Show(); }
+            if (!IsVisible) { Position = at = new PixelPoint(-10000, -10000); Show(); }
             UpdateLayout();
             Place();
-            X11.Raise(h, front);                  // another floating window (a volume display, a tool tip) can land above it
+            PixelRect whole = screen.Bounds;
+            X11.Raise(h, front, whole.X, whole.Y, whole.Width, whole.Height);        // another floating window (a volume display, a tool tip) can land above it
         }
         void Place() {
             PixelRect a = area;
@@ -351,8 +355,8 @@ namespace Ohman {
             int x = col == 0 ? a.X + m : col == 1 ? a.X + (a.Width - w) / 2 : a.Right - m - w;
             int y = spot < 3 ? a.Y + m : a.Bottom - m - t;
             x = Math.Max(a.X, x);                                                                                  // everything switched on, on a small screen: the start of the strip wins
-            var at = new PixelPoint(x, y);
-            if (Position != at) Position = at;
+            var to = new PixelPoint(x, y);
+            if (at != to) Position = at = to;
         }
         public void Off() { if (IsVisible) Hide(); }
     }
@@ -482,9 +486,9 @@ namespace Ohman {
                     reading = false;
                     if (disposed || at != game) return;
                     // A full-screen window that draws steadily is a game. One that paints now and then is a slide show.
-                    // With no frames to count at all, being in front like a game has to do: the other numbers still work.
+                    // With no frames to count at all, having been started like a game has to do: the other numbers still work.
                     if (!confirmed) {
-                        steady = r.Fps >= 10 || meter.Failed || (launched && meter.Silent) ? steady + 1 : 0;
+                        steady = r.Fps >= 10 || (launched && (meter.Failed || meter.Silent)) ? steady + 1 : 0;
                         if (steady >= 2) { confirmed = true; Log.Write("overlay: showing over " + (gameName.Length > 0 ? gameName : "a Wayland game") + ", frames from " + meter.Source); }
                     }
                     if (confirmed) Show(r, false); else Idle();
