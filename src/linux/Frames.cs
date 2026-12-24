@@ -35,8 +35,8 @@ namespace Ohman {
         long since;                                               // when this window was first followed
         PresentWatch watch;
         MangoHudSource hud;
-        volatile int hudPid;                                      // whose rows are counted; 0 until the first one
-        long hudRow;                                              // when the last one came
+        int hudPid;                                               // whose rows are counted; 0 until the first one
+        long hudRow, hudSince, hudAfter;                          // when the last one came; when MangoHud was opened, and not to open it again before
 
         /// <summary>Count this window's frames from here on. A window of zero is a game that is not an X11 window: only
         /// MangoHud can count that one. The counting exists only while there is something to count.</summary>
@@ -44,7 +44,7 @@ namespace Ohman {
             lock (sync) {
                 if (disposed || (on && w == window && process == pid)) return;
                 End();
-                window = w; pid = process; on = true;
+                window = w; pid = process; on = true; hudAfter = 0;
                 since = Stopwatch.GetTimestamp();
                 if (w != IntPtr.Zero) watch = new PresentWatch(w, frames);
             }
@@ -52,38 +52,60 @@ namespace Ohman {
         public void Leave() { lock (sync) { End(); on = false; window = IntPtr.Zero; pid = 0; } }
         void End() {
             if (watch != null) { watch.Stop(); watch = null; }
-            if (hud != null) { hud.Row -= OnRow; hud.Dispose(); hud = null; }
-            hudPid = 0;
+            Close(LetGo());
             frames.Clear();
         }
+        MangoHudSource LetGo() { var h = hud; hud = null; hudPid = 0; return h; }
+        /// <summary>On a thread of its own, since closing it waits for its reader and this may be the window's thread. Not a
+        /// background one: Ohman leaving at that moment would leave the log behind.</summary>
+        static void Close(MangoHudSource h) { if (h != null) new Thread(h.Dispose) { Name = "mangohud-close" }.Start(); }
+        /// <summary>The X server has told of a frame. From then on it is the only one counted: two sources are two of every frame.</summary>
+        bool Told { get { return watch != null && watch.Seen > 0; } }
+        // MangoHud writes a row a frame to a file for as long as it is read. Every so often it is let go, which ends and
+        // removes that file, and asked again once that is done.
+        const int HudMinutes = 30, HudPause = 5;
         /// <summary>The X server cannot be asked, and MangoHud is not there either: there will be no frames.</summary>
         public bool Failed { get { lock (sync) return on && hud == null && (watch == null || watch.Failed); } }
         /// <summary>Asked for a good while and not told of one frame: this driver does not say. Not the same as a game
         /// that has stopped drawing for a moment.</summary>
-        public bool Silent { get { lock (sync) return on && Waited(6) && (watch == null || watch.Seen == 0) && hudPid == 0; } }
+        public bool Silent { get { lock (sync) return on && Waited(6) && (watch == null || !Told) && hudPid == 0; } }
         /// <summary>Where the frames come from, for the log and ohman-probe.</summary>
-        public string Source { get { lock (sync) return !on ? "nothing" : hudPid != 0 ? "MangoHud" : watch != null && watch.Seen > 0 ? "the X server" : "nothing yet"; } }
+        public string Source { get { lock (sync) return !on ? "nothing" : Told ? "the X server" : hudPid != 0 ? "MangoHud" : "nothing yet"; } }
         public string Why { get { lock (sync) return watch == null ? "" : watch.Why; } }
         bool Waited(int seconds) { return Stopwatch.GetTimestamp() - since > seconds * Stopwatch.Frequency; }
 
         public FrameWindow.Reading Read(bool low, int slices) {
             lock (sync) {
+                long now = Stopwatch.GetTimestamp();
+                if (hud != null && (Told || now - hudSince > HudMinutes * 60L * Stopwatch.Frequency)) {
+                    Close(LetGo());
+                    hudAfter = now + HudPause * Stopwatch.Frequency;
+                    if (Told) frames.Clear();                      // the two do not tell the time of a frame alike
+                }
                 // MangoHud writes a log while it is read, so it is the second choice, and only where the owner gave the
                 // game its control socket. The X server gets a moment first.
-                if (on && !disposed && hud == null && (watch == null || watch.Failed || (watch.Seen == 0 && Waited(3))) && MangoHud.Sockets().Count > 0) {
-                    hud = new MangoHudSource(pid);                 // this game's, or with no window to go by the one that draws
-                    hud.Row += OnRow;
+                if (on && !disposed && hud == null && now >= hudAfter && (watch == null || watch.Failed || (!Told && Waited(6))) && MangoHud.Sockets().Count > 0) {
+                    var h = hud = new MangoHudSource(pid);         // this game's, or with no process to go by the one that draws
+                    hudSince = now;
+                    h.Row += delegate(FrameRow row) { OnRow(h, row); };
                 }
-                if (hudPid != 0 && Stopwatch.GetTimestamp() - Interlocked.Read(ref hudRow) > 3 * Stopwatch.Frequency) hudPid = 0;    // closed: the next one to draw may take its place
+                if (hudPid != 0 && now - hudRow > 3 * Stopwatch.Frequency) hudPid = 0;    // closed: the next one to draw may take its place
             }
             return frames.Read(Stopwatch.GetTimestamp(), low, slices);
         }
-        void OnRow(FrameRow r) {
-            if (hudPid != r.Pid) { if (hudPid != 0) return; frames.Clear(); hudPid = r.Pid; }
-            Interlocked.Exchange(ref hudRow, Stopwatch.GetTimestamp());
-            frames.Add(r.Qpc);
+        void OnRow(MangoHudSource from, FrameRow r) {
+            lock (sync) {
+                if (from != hud || Told) return;                   // let go of, and still handing over its last rows
+                if (hudPid != r.Pid) { if (hudPid != 0) return; frames.Clear(); hudPid = r.Pid; }
+                hudRow = Stopwatch.GetTimestamp();
+                frames.Add(r.Qpc);
+            }
         }
-        public void Dispose() { lock (sync) { if (disposed) return; End(); on = false; disposed = true; } }
+        public void Dispose() {
+            MangoHudSource h;
+            lock (sync) { if (disposed) return; h = LetGo(); End(); on = false; disposed = true; }
+            if (h != null) h.Dispose();                            // here and now: Ohman is leaving, and the log has to go with it
+        }
     }
 
     /// <summary>One window, and the windows inside it, watched on a connection and a thread of their own until Stop.
@@ -157,8 +179,10 @@ namespace Ohman {
         /// appear while a game starts, so this is asked again now and then. When more than one of them is handed frames
         /// (a launcher's page inside the game's window), the busiest is the game.</summary>
         void Look(IntPtr c) {
-            uint best = leader; int most = 0;
-            foreach (var kv in drew) if (kv.Value > most) { most = kv.Value; best = kv.Key; }
+            uint best = leader; int most;
+            drew.TryGetValue(leader, out most);
+            most += most / 2;                                                     // clearly busier, or two that draw alike would take turns and start the count again each time
+            foreach (var kv in drew) if (kv.Key != leader && kv.Value > most) { most = kv.Value; best = kv.Key; }
             drew.Clear();
             if (best != leader) { leader = best; frames.Clear(); }
             var now = new HashSet<uint>();
@@ -194,8 +218,8 @@ namespace Ohman {
         public int Pid;
         public string Name = "", Class = "";                      // the program, and what its window calls itself
         public bool Full;                                         // the window says it is full screen, or it covers the whole of the X screen
-        /// <summary>Nothing X11 is in front, on a desktop where that can still be a game (Wayland), and a game with MangoHud's
-        /// control socket is running: that is the nearest thing to an answer there is.</summary>
+        /// <summary>Nothing X11 is in front, on a desktop where that can still be a game (Wayland), and a game that has
+        /// MangoHud's control socket and no X11 window is running: that is the nearest thing to an answer there is.</summary>
         public bool Unseen;
         /// <summary>Something that may be a game. Inside a Flatpak the pid a window gives is not one of ours, so its class has a say too.</summary>
         public bool Could;
@@ -204,7 +228,7 @@ namespace Ohman {
             var f = new InFront();
             if (!X11.Active(out f.Window, out f.Pid) || f.Window == IntPtr.Zero) {
                 f.Window = IntPtr.Zero; f.Pid = 0;
-                f.Unseen = f.Could = X11.Wayland && MangoHud.Sockets().Count > 0;
+                if (X11.Wayland) LookUnseen(f, stems);
                 return f;
             }
             f.Class = X11.Class(f.Window);
@@ -219,6 +243,20 @@ namespace Ohman {
                 f.Full = X11.Rect(f.Window, out x, out y, out w, out h) && X11.Screen(out sw, out sh) && w >= sw && h >= sh;
             }
             return f;
+        }
+        /// <summary>A game with an X11 window would be seen if it were in front, so one that has a window and is not is
+        /// somewhere behind. The socket's name has the game's number in it when it was started the way the Benchmark page says.</summary>
+        static void LookUnseen(InFront f, Dictionary<int, string> stems) {
+            HashSet<int> windows = null;
+            foreach (string socket in MangoHud.Sockets()) {
+                int owner = MangoHud.OwnerOf(socket), named = MangoHud.PidIn(socket);
+                if (windows == null) windows = X11.Owners();
+                if ((owner > 0 && windows.Contains(owner)) || (named > 0 && windows.Contains(named))) continue;
+                string name = owner > 0 || named > 0 ? Games.Stem(owner > 0 ? owner : named, stems) : "";
+                if (name.Length > 0 && Games.Denied(name)) continue;           // a browser, with MangoHud switched on for everything
+                f.Unseen = f.Could = true;
+                return;
+            }
         }
         /// <summary>Started as a game: by Steam, or a Windows program under Wine. What is asked when frames cannot be counted
         /// and being full screen would not tell a game from a film.</summary>

@@ -312,6 +312,8 @@ namespace Ohman {
         readonly OverlayPanel panel = new OverlayPanel();
         readonly ScaleTransform scale = new ScaleTransform(1, 1);
         readonly LayoutTransformControl box;
+        PixelRect area;
+        int spot;
         IntPtr h;
 
         public OverlayWindow() {
@@ -323,22 +325,27 @@ namespace Ohman {
             // Before it is first shown: a window manager decides then whether a window is its business.
             var ph = TryGetPlatformHandle();
             if (ph != null && ph.HandleDescriptor == "XID") { h = ph.Handle; X11.Float(h); }
+            // On a screen with another scale it only learns so once it is there, and is another size then.
+            ScalingChanged += delegate { Dispatcher.UIThread.Post(delegate { if (!IsVisible) return; UpdateLayout(); Place(); }); };
         }
         /// <summary>Put these numbers over the window the owner is looking at.</summary>
+        /// <param name="front">That window, or none.</param>
         /// <param name="preview">Ohman's own Overlay page is open: the panel keeps its place there, as on the desktop.</param>
-        public void Display(OverlayLook l, OverlayData d, Screen screen, bool preview) {
+        public void Display(OverlayLook l, OverlayData d, Screen screen, IntPtr front, bool preview) {
             if (screen == null) return;
             // A game owns its whole screen; on the desktop the taskbar keeps its place.
-            PixelRect area = d.Game && !preview ? screen.Bounds : screen.WorkingArea;
+            area = d.Game && !preview ? screen.Bounds : screen.WorkingArea;
             double s = OverlayPanel.Scales[Math.Max(0, Math.Min(2, l.Size))];
+            spot = l.Spot;
             panel.Set(l, d);
             if (scale.ScaleX != s) scale.ScaleX = scale.ScaleY = s;
             if (!IsVisible) { Position = new PixelPoint(-10000, -10000); Show(); }
             UpdateLayout();
-            Place(area, l.Spot);
-            X11.Raise(h);                    // another floating window (a volume display, a tool tip) can land above it
+            Place();
+            X11.Raise(h, front);                  // another floating window (a volume display, a tool tip) can land above it
         }
-        void Place(PixelRect a, int spot) {
+        void Place() {
+            PixelRect a = area;
             double k = RenderScaling > 0 ? RenderScaling : 1;
             int w = (int)Math.Ceiling(box.DesiredSize.Width * k), t = (int)Math.Ceiling(box.DesiredSize.Height * k), m = Math.Max(8, a.Height / 72), col = spot % 3;        // 15 px at 1080p, 20 at 1440p
             int x = col == 0 ? a.X + m : col == 1 ? a.X + (a.Width - w) / 2 : a.Right - m - w;
@@ -377,8 +384,7 @@ namespace Ohman {
             tick = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1) };
             tick.Tick += delegate { Check(); };
             // The page's preview comes and goes with Ohman's window, not a second later.
-            owner.Activated += delegate { if (page) Check(); };
-            owner.Deactivated += delegate { if (page) Check(); };
+            owner.PropertyChanged += delegate(object o, AvaloniaPropertyChangedEventArgs e) { if (page && e.Property == WindowBase.IsActiveProperty) Check(); };
         }
         /// <summary>It is on screen, or about to be: the sensors keep a second's pace for it.</summary>
         public bool Showing { get { return window != null && window.IsVisible; } }
@@ -458,7 +464,7 @@ namespace Ohman {
         }
         bool Elsewhere(IntPtr other) {
             int x, y, w, h;
-            if (over == IntPtr.Zero || other == IntPtr.Zero || !X11.Rect(over, out x, out y, out w, out h) || X11.HasState(over, "_NET_WM_STATE_HIDDEN")) return false;
+            if (over == IntPtr.Zero || other == IntPtr.Zero || !X11.Rect(over, out x, out y, out w, out h) || X11.HasState(over, "_NET_WM_STATE_HIDDEN") || X11.Away(over)) return false;
             Screen a = ScreenOf(other), b = ScreenOf(over);
             return a != null && b != null && a.Bounds != b.Bounds;
         }
@@ -502,7 +508,7 @@ namespace Ohman {
             if (look.Show == OverlayItem.None || (framesOnly && !d.Blank)) { Hide(); return; }
             bool was = Showing;
             if (window == null) window = new OverlayWindow();
-            window.Display(look, d, preview ? owner.Screens.ScreenFromWindow(owner) ?? ScreenOf(IntPtr.Zero) : ScreenOf(over), preview);
+            window.Display(look, d, preview ? owner.Screens.ScreenFromWindow(owner) ?? ScreenOf(IntPtr.Zero) : ScreenOf(over), over, preview);
             if (!was) Tell();
         }
         void Hide() { if (!Showing) return; window.Off(); Tell(); }

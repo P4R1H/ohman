@@ -180,7 +180,9 @@ the tray menu, the on-screen flash, start at login, and the same window, page fo
   games under Proton and Wine and most native ones, on X11 and on Wayland (through XWayland). If the FPS stays
   at `--` in a game, start it with the MangoHud launch option from the Benchmark page and Ohman reads the
   frames from there. Screenshots and recordings include the overlay: Linux has no way to leave one window
-  out. On Wayland there is no shortcut for it, so pick "In-game" or "Always" on the Overlay page.
+  out. On Wayland there is no shortcut for it, so pick "In-game" or "Always" on the Overlay page; and over a
+  game that draws straight to Wayland it stays up when you switch to another window, because Wayland does not
+  say which window is in front.
 - **The benchmark measures through [MangoHud](https://github.com/flightlessmango/MangoHud)** instead of
   PresentMon. The game has to be started with MangoHud and its control socket; the Benchmark page gives the
   launch option to copy when it finds no such game. See [benchmark.md](benchmark.md).

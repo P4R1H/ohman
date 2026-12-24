@@ -182,7 +182,7 @@ namespace Ohman {
                     if (pipe(p) != 0) { XCloseDisplay(dpy); dpy = IntPtr.Zero; available = false; why = "no pipe for the hotkey thread"; return false; }
                     pipeRead = p[0];
                     pipeWrite = p[1];
-                    onError = delegate(IntPtr d, IntPtr ev) { grabRefused = true; return 0; };
+                    onError = delegate(IntPtr d, IntPtr ev) { if (d == dpy) grabRefused = true; return 0; };     // the overlay asks about windows on connections of its own, and one may just have closed
                     closing = false;
                     running = true;
                     thread = new Thread(Loop) { IsBackground = true, Name = "hotkeys" };
