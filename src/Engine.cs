@@ -2016,19 +2016,20 @@ namespace Ohman {
         /// this the Keyboard page shows the old state, and the next start or wake from sleep applies it over the key.
         /// Only the on/off bit is compared; the level bits are the Fn key's (see FirmwareLevel). Returns true when the
         /// saved state changed, so the caller can raise Changed once applySync is released. Caller holds applySync.
-        /// On waking from sleep (atWake) the firmware still holds what the key last set, so it is read once and taken
-        /// at once: the re-apply that follows would otherwise put Ohman's older state back over the key. That caller
-        /// applies the lighting itself, so nothing is written here.</summary>
+        /// On waking from sleep (atWake) the bit is the key's only if the last look before sleep already saw it: then it is
+        /// taken, or the re-apply that follows would put Ohman's older state back over the key. A bit that only differs
+        /// after waking is the firmware's own doing (it loses state across sleep, see OnResume), and taking that would
+        /// save a light nobody switched off as off. That caller applies the lighting itself, so nothing is written here.</summary>
         bool FollowBacklightKey(bool atWake) {
             try {
-                if (!Host.BacklightKeyIsSilent || Scripted) return false;
+                if (!Host.BacklightKeyIsSilent || Scripted || (waking && !atWake)) return false;
                 var bios = Light as BiosLighting;
                 if (bios == null || bios.Inert || S.Light < 0 || S.Light == 2 || !backlightEchoes) { keyLightSeen = -1; return false; }
                 int b = bios.GetBacklight();
                 if (b < 0) return false;
                 int on = (b & BiosLighting.ON_FLAG) != 0 ? 1 : 0;
                 if (on == S.Light) { keyLightSeen = -1; return false; }
-                if (!atWake && on != keyLightSeen) { keyLightSeen = on; return false; }   // seen once: a write of ours half-way through is not a choice
+                if (on != keyLightSeen) { if (!atWake) keyLightSeen = on; return false; }   // seen once: a write of ours half-way through is not a choice
                 keyLightSeen = -1;
                 S.Light = on;
                 S.Save();
@@ -2038,6 +2039,7 @@ namespace Ohman {
             } catch (Exception ex) { Log.Write("backlight key: " + ex.Message); return false; }
         }
         int keyLightSeen = -1;
+        volatile bool waking;               // between waking from sleep and the re-apply: what the firmware holds is not a choice yet
         bool backlightEchoes, echoNoted;
 
         /// <summary>Whether the firmware's backlight bit follows what Ohman last wrote to it. Not every board's does
@@ -2269,13 +2271,14 @@ namespace Ohman {
 
         public void OnResume() {
             // firmware state is lost across sleep; re-apply after the WMI provider is back
+            waking = true;
             new Thread(delegate() {
                 Thread.Sleep(4000);
                 lock (applySync) {
                     if (stopping) return;
                     FollowBacklightKey(true);           // before the re-apply, which would put an older state over the key
                     Log.Write("resume: re-applying");
-                    ApplyAll(false);
+                    try { ApplyAll(false); } finally { waking = false; }
                 }
             }) { IsBackground = true }.Start();
         }

@@ -156,8 +156,8 @@ namespace Ohman {
         bool hexTyping;
         // settings
         Seg keySeg, gfxSeg, hzSeg, gpuSeg, pollSeg, langSeg;
-        readonly Dictionary<object, string> xamlOrig = new Dictionary<object, string>();
-        readonly Dictionary<Control, string> xamlTips = new Dictionary<Control, string>();
+        readonly Dictionary<object, string[]> xamlOrig = new Dictionary<object, string[]>();
+        readonly Dictionary<object, string[]> xamlTips = new Dictionary<object, string[]>();
         TextBlock txtMachine, txtKeyInfo, txtGfxSub, txtGpuSub, txtDiag, txtUpdate, txtUpdateTitle, btnLearn, btnUpdate, btnDiag, btnLog, btnExit;
         // driver
         TextBlock txtDriverTitle, txtDriverSub, btnDriver, txtDriverNudge, txtDriverNudgeSub, btnDriverNudge;
@@ -1882,7 +1882,7 @@ namespace Ohman {
                 txtFanApplied.Text = L.T("Loud") + (ShowChassis(lastBiosTemp) ? L.T(" · ambient ") + lastBiosTemp + "°" : "");
                 txtFanRight.Text = L.T("Ctrl+Alt+M toggles");
             } else {
-                txtFanApplied.Text = E.GuardActive ? "Thermal guard: " + (E.GuardLevel > 0 ? L.T("at least ") + E.Rpm(E.GuardLevel) : L.T("max fan")) + " until cool" : L.F("Applied to {0}", L.T(E.ModeName));
+                txtFanApplied.Text = E.GuardActive ? (E.GuardLevel > 0 ? L.F("Thermal guard: at least {0} until cool", E.Rpm(E.GuardLevel)) : L.T("Thermal guard: max fan until cool")) : L.F("Applied to {0}", L.T(E.ModeName));
                 txtFanRight.Text = "CPU " + (double.IsNaN(E.CpuTemp) ? "--" : E.CpuTemp.ToString("0") + "°") + " · GPU " + (E.GpuAsleep ? L.T("asleep") : double.IsNaN(E.GpuTemp) ? "--" : E.GpuTemp.ToString("0") + "°");
             }
         }
@@ -2257,12 +2257,24 @@ namespace Ohman {
                 ShowToast(L.T("Restart Ohman to finish changing the language"), false);
             };
             if (refresh) {
+                driverRowFor = updateTitleFor = hotkeySubFor = "?";              // rows built once per state: again, in the new language
                 Refresh();
                 UpdateFooter();
                 if (benchPage != null) benchPage.Render();
             }
         }
 
+        /// <summary>A label's text in the current language, or null when it is not this pass's to change: the text on it
+        /// now is not what the last pass put there, so the app has since given it a state of its own. Written back
+        /// regardless, picking a language turned the driver row's "Remove" into the "Install" the XAML starts with, on
+        /// a link that still removed it.</summary>
+        static string Relabel(Dictionary<object, string[]> seen, object label, string now) {
+            string[] was;                                                       // { the original, what the last pass wrote }
+            if (!seen.TryGetValue(label, out was)) seen[label] = was = new[] { now, now };
+            else if (now != was[1]) return null;
+            if (string.IsNullOrEmpty(was[0])) return null;
+            return was[1] = L.T(was[0]);
+        }
         void TranslateTree(ILogical node) {
             if (node == null) return;
             var fe = node as Control;
@@ -2270,41 +2282,36 @@ namespace Ohman {
                 object rawTip = ToolTip.GetTip(fe);
                 if (rawTip is string) {
                     string tip = (string)rawTip;
-                    string orig;
-                    if (!xamlTips.TryGetValue(fe, out orig)) { orig = tip; xamlTips[fe] = orig; }
-                    Ui.Tip(fe, L.T(orig));
+                    tip = Relabel(xamlTips, fe, tip);
+                    if (tip != null) Ui.Tip(fe, tip);
                 }
             }
             var tb = node as TextBlock;
             if (tb != null) {
                 if (tb.Inlines == null || tb.Inlines.Count <= 1) {
-                    string orig;
-                    if (!xamlOrig.TryGetValue(tb, out orig)) { orig = tb.Text; xamlOrig[tb] = orig; }
-                    if (!string.IsNullOrEmpty(orig)) tb.Text = L.T(orig);
+                    string text = Relabel(xamlOrig, tb, tb.Text);
+                    if (text != null) tb.Text = text;
                 } else {
                     var inlines = new List<Inline>();
                     foreach (var inl in tb.Inlines) inlines.Add(inl);
                     foreach (var inl in inlines) {
                         var run = inl as Run;
                         if (run != null) {
-                            string orig;
-                            if (!xamlOrig.TryGetValue(run, out orig)) { orig = run.Text; xamlOrig[run] = orig; }
-                            if (!string.IsNullOrEmpty(orig)) run.Text = L.T(orig);
+                            string text = Relabel(xamlOrig, run, run.Text);
+                            if (text != null) run.Text = text;
                         }
                     }
                 }
             } else {
                 var tr = node as Tracked;
                 if (tr != null) {
-                    string orig;
-                    if (!xamlOrig.TryGetValue(tr, out orig)) { orig = tr.Text; xamlOrig[tr] = orig; }
-                    if (!string.IsNullOrEmpty(orig)) { tr.Text = L.T(orig); tr.InvalidateMeasure(); tr.InvalidateVisual(); }
+                    string text = Relabel(xamlOrig, tr, tr.Text);
+                    if (text != null) { tr.Text = text; tr.InvalidateMeasure(); tr.InvalidateVisual(); }
                 } else {
                     var cc = node as ContentControl;
                     if (cc != null && cc.Content is string && !(cc is Window)) {
-                        string orig;
-                        if (!xamlOrig.TryGetValue(cc, out orig)) { orig = (string)cc.Content; xamlOrig[cc] = orig; }
-                        if (!string.IsNullOrEmpty(orig)) cc.Content = L.T(orig);
+                        string text = Relabel(xamlOrig, cc, (string)cc.Content);
+                        if (text != null) cc.Content = text;
                     }
                 }
             }
