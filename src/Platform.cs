@@ -368,12 +368,16 @@ namespace Ohman {
             // HyperX OMEN 15-gb0 (type 1). Slots 0..3 light WASD, left, middle, right, one at a time by
             // tools/check-zoneorder.ps1 (#171); a second owner saw WASD light the right side (Discord, 2026-12-01).
             { "8EEC", new[] { 3, 2, 1, 0 } },
+            // HyperX OMEN 15-ga0 (type 1). Slots 0..3 light WASD, left, middle, right, confirmed by eye with
+            // four colours through 0x20009/0x0B (#44, 2026-12-26).
+            { "8EDE", new[] { 3, 2, 1, 0 } },
         };
         /// <summary>Boards that show only the colours the keyboard has stored (0x20009/0x0B, BiosLighting.Store). They take
         /// the ordinary table, read it back correctly and leave the keys as they were.</summary>
         static readonly string[] StoredColours = {
             "8F21",     // #176: only writes that carried 0x0B were seen on the keys; #196 and #206 the same, keys black with the table red
             "8F1E",     // #208: tools/check-keycolour.ps1, red in the table left the keys alone, red through 0x0B lit them
+            "8EDE",     // #44: the table takes writes and is ignored; 0x0B lit all four zones and survived an app restart
         };
         public static bool StoresColours(string board) { return Families.In(StoredColours, board); }
         public static int[] ZoneSlots(string board) { int[] o; return board != null && ZoneSlotOrder.TryGetValue(board, out o) ? o : null; }
