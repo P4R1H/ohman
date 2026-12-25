@@ -383,12 +383,17 @@ namespace Ohman {
         bool launched, confirmed, held, reading, disposed;
         bool pinned;                                          // the shortcut brought it up with no game in front: everywhere until the next press
 
+        bool cut;                                             // Ohman's window was closed with the panel up, see Show
+
         public OverlayHost(OverlayLook l, Window w, Func<OverlayData> g) {
             look = l; owner = w; gather = g;
             tick = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1) };
             tick.Tick += delegate { Check(); };
             // The page's preview comes and goes with Ohman's window, not a second later.
-            owner.PropertyChanged += delegate(object o, AvaloniaPropertyChangedEventArgs e) { if (page && e.Property == WindowBase.IsActiveProperty) Check(); };
+            owner.PropertyChanged += delegate(object o, AvaloniaPropertyChangedEventArgs e) {
+                if (page && e.Property == WindowBase.IsActiveProperty) Check();
+                if (e.Property == Visual.IsVisibleProperty && !owner.IsVisible && Showing) cut = true;
+            };
         }
         /// <summary>It is on screen, or about to be: the sensors keep a second's pace for it.</summary>
         public bool Showing { get { return window != null && window.IsVisible; } }
@@ -512,6 +517,9 @@ namespace Ohman {
             if (look.Show == OverlayItem.None || (framesOnly && !d.Blank)) { Hide(); return; }
             bool was = Showing;
             if (window == null) window = new OverlayWindow();
+            // xwayland-satellite hangs the panel on another X11 window. When that one closes the panel is gone from the
+            // screen, though the X server still has it as shown: map it again, once there is a window in front to hang it on.
+            if (cut && ((owner.IsVisible && owner.IsActive) || (d.Game && !preview))) { cut = false; window.Off(); }
             window.Display(look, d, preview ? owner.Screens.ScreenFromWindow(owner) ?? ScreenOf(IntPtr.Zero) : ScreenOf(over), over, preview);
             if (!was) Tell();
         }
