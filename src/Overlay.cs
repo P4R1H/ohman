@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Ohman: what the in-game overlay shows and where, as data. The settings file carries it, the page edits it and the
-// overlay window draws it. Shared by both systems so the file reads the same; the overlay itself is Windows only
-// (src\win\Frames.cs, src\OverlayUi.cs). On Linux MangoHud already draws in the game.
+// overlay window draws it. Shared by both systems; what draws it is src\OverlayUi.cs on Windows and linux\app\OverlayUi.cs
+// on Linux, and the frames are counted by Frames.cs in src\win and src\linux.
 using System;
 using System.Collections.Generic;
 using System.Globalization;

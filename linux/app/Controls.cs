@@ -357,7 +357,7 @@ namespace Ohman {
     /// <summary>Small on-screen flash (bottom centre) shown when the OMEN key or a hotkey changes something while the panel is hidden.</summary>
     sealed class Osd : Window {
         readonly WPath icon;
-        readonly TextBlock txt, sub;
+        readonly TextBlock txt, sub, state;
         readonly Border box;
         readonly DispatcherTimer hide;
         [DllImport("libX11.so.6")] static extern IntPtr XOpenDisplay(IntPtr name);
@@ -367,6 +367,7 @@ namespace Ohman {
         public Osd() {
             SystemDecorations = SystemDecorations.None;
             TransparencyLevelHint = new[] { WindowTransparencyLevel.Transparent };
+            TransparencyBackgroundFallback = Ui.Brush("#FF161311");      // with no compositor: the box's own colour round its corners, not white
             Background = Brushes.Transparent;
             Topmost = true;
             ShowInTaskbar = false;
@@ -382,7 +383,11 @@ namespace Ohman {
             var col = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             txt = new WpfTextBlock { FontFamily = Ui.UiFont, FontSize = 15, FontWeight = FontWeight.SemiBold, Foreground = Ui.TextB };
             sub = new WpfTextBlock { FontFamily = Ui.UiFont, FontSize = 12.5, Foreground = Ui.Sub, Margin = new Thickness(0, 3, 0, 0) };
-            col.Children.Add(txt);
+            // WPF writes the state as a second Run in the title; here it is a label beside it.
+            state = new WpfTextBlock { FontFamily = Ui.UiFont, FontSize = 15, FontWeight = FontWeight.Medium, Margin = new Thickness(12, 0, 0, 0), IsVisible = false };
+            var line = new StackPanel { Orientation = Orientation.Horizontal };
+            line.Children.Add(txt); line.Children.Add(state);
+            col.Children.Add(line);
             col.Children.Add(sub);
             sp.Children.Add(icon);
             sp.Children.Add(col);
@@ -414,12 +419,26 @@ namespace Ohman {
             g.Transform = new MatrixTransform(Matrix.CreateTranslation(-b.X, -b.Y) * Matrix.CreateScale(k, k) * Matrix.CreateTranslation((box - b.Width * k) / 2, (box - b.Height * k) / 2));
             return g;
         }
+        /// <summary>One line for something switched on or off: its name, then the state in the accent, or grey for off.</summary>
+        public void Switch(string what, string now, bool on, Color c, string solid) {
+            IBrush b = on ? (IBrush)Ui.Brush(c) : Ui.Desc;
+            txt.Text = what;
+            state.Text = now; state.Foreground = b; state.IsVisible = true;
+            sub.IsVisible = false;
+            icon.Data = Fit(Geometry.Parse(solid), 18, 0);
+            icon.Fill = b; icon.Stroke = null;
+            Come();
+        }
         public void Flash(string title, string detail, Color c, string pathData) {
+            state.IsVisible = false;
             txt.Text = title;
             sub.Text = detail;
             sub.IsVisible = !string.IsNullOrEmpty(detail);
             icon.Data = Fit(Geometry.Parse(pathData), 18, 1.8);
-            icon.Stroke = Ui.Brush(c);
+            icon.Stroke = Ui.Brush(c); icon.Fill = null;
+            Come();
+        }
+        void Come() {
             if (!IsVisible) { box.Opacity = 0; Show(); }
             UpdateLayout();
             box.Measure(Size.Infinity);

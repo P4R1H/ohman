@@ -68,6 +68,24 @@ namespace Ohman {
         /// <summary>Programs that are never the game on this system alone.</summary>
         static bool NotAGame(string stem) { return Extra.Contains(stem); }
 
+        // Programs the overlay stays off: they can fill a screen and draw all the while, as a game does. A list of its own,
+        // because the benchmark goes by who has MangoHud, and an Electron game is one worth measuring.
+        static readonly HashSet<string> Fills = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+            // players and slide shows
+            "totem", "showtime", "celluloid", "haruna", "smplayer", "dragon", "kodi", "stremio", "jellyfinmediaplayer", "ffplay", "mplayer", "soffice", "soffice.bin", "okular", "evince", "papers",
+            // browsers, editors, terminals
+            "librewolf", "vivaldi-bin", "zen", "zen-bin", "epiphany", "firefox-bin", "firefox-esr", "falkon", "konqueror", "floorp", "waterfox",
+            "code", "codium", "electron", "ptyxis", "kgx", "foot", "ghostty", "wezterm-gui", "xterm", "xfce4-terminal",
+            // the desktop itself, its file managers and its lock and log-out screens
+            "xfdesktop", "nemo-desktop", "pcmanfm", "pcmanfm-qt", "caja", "nautilus", "dolphin", "thunar", "nemo", "ksmserver-logout-greeter", "kscreenlocker_greet",
+            // another computer's screen
+            "virtualboxvm", "vmware", "vmware-vmx", "vmplayer", "virt-manager", "virt-viewer", "remote-viewer", "gnome-boxes", "remmina", "xfreerdp", "krdc",
+            // What browsers call their windows (WM_CLASS): all there is to go by when one runs in a Flatpak
+            "google-chrome", "google-chrome-beta", "google-chrome-unstable", "chromium-browser", "brave-browser", "brave-browser-beta", "microsoft-edge", "microsoft-edge-beta", "vivaldi-stable"
+        };
+        /// <summary>Never what the overlay is for.</summary>
+        public static bool NotForOverlay(string stem) { return Denied(stem) || Fills.Contains(stem); }
+
         // ---------- the window in front ----------
         /// <summary>The game in front, or the process of whatever else is, or 0. See the top of this file for
         /// what "in front" can mean here. root is the X11 window when there is one.</summary>
@@ -158,6 +176,19 @@ namespace Ohman {
             } catch { }
             return exe;
         }
+        /// <summary>Started as a game: Steam says so in the program's environment, and a Windows program runs in Wine's loader.</summary>
+        public static bool Launched(int pid) {
+            string dir = "/proc/" + pid.ToString(CultureInfo.InvariantCulture);
+            try {
+                string exe = new FileInfo(dir + "/exe").LinkTarget;
+                if (exe != null && Path.GetFileName(exe).StartsWith("wine", StringComparison.Ordinal)) return true;
+            } catch { }
+            try {
+                foreach (string v in File.ReadAllText(dir + "/environ").Split('\0'))
+                    if (v.StartsWith("SteamAppId=", StringComparison.Ordinal) && v.Length > 11 && v != "SteamAppId=0") return true;
+            } catch { }
+            return false;
+        }
         /// <summary>Program name without extension for a pid, or "" (the cache keeps the per-second check cheap).</summary>
         public static string Stem(int pid, Dictionary<int, string> cache) {
             string s;
@@ -196,7 +227,7 @@ namespace Ohman {
         }
     }
 
-    /// <summary>The few Xlib calls the benchmark needs, on a connection of its own. Every call is made under one
+    /// <summary>The few Xlib calls the benchmark and the overlay need, on a connection of its own. Every call is made under one
     /// lock, and a window that vanished between two calls must not end the program: Xlib's default answer to an
     /// error is to exit, so a handler that does nothing is put in, unless the window toolkit already has its own.</summary>
     static class X11 {
@@ -210,6 +241,12 @@ namespace Ohman {
         [DllImport(Lib)] static extern int XGetWindowProperty(IntPtr dpy, IntPtr w, IntPtr prop, IntPtr offset, IntPtr length, int delete, IntPtr reqType,
             out IntPtr type, out int format, out IntPtr items, out IntPtr after, out IntPtr data);
         [DllImport(Lib)] static extern int XGetGeometry(IntPtr dpy, IntPtr d, out IntPtr root, out int x, out int y, out uint w, out uint h, out uint border, out uint depth);
+        [DllImport(Lib)] static extern int XQueryTree(IntPtr dpy, IntPtr w, out IntPtr root, out IntPtr parent, out IntPtr children, out uint count);
+        [DllImport(Lib)] static extern int XTranslateCoordinates(IntPtr dpy, IntPtr from, IntPtr to, int x, int y, out int toX, out int toY, out IntPtr child);
+        [DllImport(Lib)] static extern int XChangeWindowAttributes(IntPtr dpy, IntPtr w, UIntPtr mask, byte[] attributes);
+        [DllImport(Lib)] static extern int XRaiseWindow(IntPtr dpy, IntPtr w);
+        [DllImport(Lib)] static extern int XGetWindowAttributes(IntPtr dpy, IntPtr w, byte[] attributes);
+        [DllImport("libXext.so.6")] static extern void XShapeCombineRectangles(IntPtr dpy, IntPtr w, int kind, int xOff, int yOff, IntPtr rects, int count, int op, int ordering);
         [DllImport(Lib)] static extern int XFree(IntPtr p);
         [DllImport(Lib)] static extern int XSync(IntPtr dpy, int discard);
         [DllImport(Lib)] static extern IntPtr XSetErrorHandler(IntPtr handler);
@@ -298,6 +335,179 @@ namespace Ohman {
                     XSync(dpy, 0);
                 } catch { }
             }
+        }
+        /// <summary>Where a window is on the X screen, in pixels, whatever frame the window manager put round it. False when it is gone.</summary>
+        public static bool Rect(IntPtr w, out int x, out int y, out int width, out int height) {
+            x = y = width = height = 0;
+            lock (sync) {
+                if (!Ready() || w == IntPtr.Zero) return false;
+                try {
+                    IntPtr r, child; int gx, gy; uint cw, ch, border, depth;
+                    if (XGetGeometry(dpy, w, out r, out gx, out gy, out cw, out ch, out border, out depth) == 0) return false;
+                    XTranslateCoordinates(dpy, w, root, 0, 0, out x, out y, out child);
+                    width = (int)cw; height = (int)ch;
+                    return true;
+                } catch { return false; }
+            }
+        }
+        /// <summary>Whether the window manager has marked a window with this state (_NET_WM_STATE).</summary>
+        public static bool HasState(IntPtr w, string state) {
+            lock (sync) {
+                if (!Ready()) return false;
+                try {
+                    IntPtr type, items, after, data, want = XInternAtom(dpy, state, 0); int format;
+                    if (XGetWindowProperty(dpy, w, XInternAtom(dpy, "_NET_WM_STATE", 0), IntPtr.Zero, new IntPtr(64), 0, IntPtr.Zero, out type, out format, out items, out after, out data) != 0 || data == IntPtr.Zero) return false;
+                    try {
+                        if (format == 32) for (int i = 0; i < items.ToInt64(); i++) if (Marshal.ReadIntPtr(data, i * IntPtr.Size) == want) return true;
+                        return false;
+                    } finally { XFree(data); }
+                } catch { return false; }
+            }
+        }
+        /// <summary>What a window calls its program (the second half of WM_CLASS): "steam_app_620", "firefox". Empty when it does not say.</summary>
+        public static string Class(IntPtr w) {
+            lock (sync) {
+                if (!Ready()) return "";
+                try {
+                    IntPtr type, items, after, data; int format;
+                    if (XGetWindowProperty(dpy, w, XInternAtom(dpy, "WM_CLASS", 0), IntPtr.Zero, new IntPtr(64), 0, IntPtr.Zero, out type, out format, out items, out after, out data) != 0 || data == IntPtr.Zero) return "";
+                    try {
+                        int n = (int)items.ToInt64();
+                        if (format != 8 || n <= 0) return "";
+                        var b = new byte[n];
+                        Marshal.Copy(data, b, 0, n);
+                        string[] parts = Encoding.UTF8.GetString(b).Split('\0');
+                        return parts.Length > 1 ? parts[1].Trim() : parts[0].Trim();
+                    } finally { XFree(data); }
+                } catch { return ""; }
+            }
+        }
+        /// <summary>A window and the ones inside it, a few levels down. No more than a game could sensibly have.</summary>
+        public static List<IntPtr> Tree(IntPtr top) {
+            var all = new List<IntPtr> { top };
+            lock (sync) {
+                if (!Ready()) return all;
+                try {
+                    int from = 0;
+                    for (int depth = 0; depth < 4 && all.Count < 64; depth++) {
+                        int to = all.Count;
+                        for (; from < to; from++) {
+                            IntPtr r, parent, children; uint n;
+                            if (XQueryTree(dpy, all[from], out r, out parent, out children, out n) == 0 || children == IntPtr.Zero) continue;
+                            try { for (int i = 0; i < n && all.Count < 64; i++) all.Add(Marshal.ReadIntPtr(children, i * IntPtr.Size)); }
+                            finally { XFree(children); }
+                        }
+                    }
+                } catch { }
+            }
+            return all;
+        }
+        /// <summary>Make a window of ours one that floats over the rest: no window manager places it, focuses it or lists it,
+        /// which is also what keeps it above a full-screen game, and every click goes through it. Before it is first shown.</summary>
+        public static bool Float(IntPtr w) {
+            lock (sync) {
+                if (!Ready() || w == IntPtr.Zero) return false;
+                try {
+                    var a = new byte[112];                       // XSetWindowAttributes with 64-bit longs: override_redirect at 88
+                    a[88] = 1;
+                    XChangeWindowAttributes(dpy, w, new UIntPtr(1u << 9), a);                          // CWOverrideRedirect
+                    XShapeCombineRectangles(dpy, w, 2, 0, 0, IntPtr.Zero, 0, 0, 0);                    // an empty ShapeInput
+                    XSync(dpy, 0);
+                    return true;
+                } catch (Exception ex) { Log.Write("overlay window: " + ex.Message); return false; }
+            }
+        }
+        /// <summary>Back on top, if something else has landed above it. Asked first: a raise that changes nothing still has a
+        /// compositor look at the screen again. A window that covers this whole screen (left, top, width, height) and does not
+        /// hold the one in front is a lock screen, which belongs on top.</summary>
+        public static void Raise(IntPtr w, IntPtr front, int left, int top, int width, int height) {
+            lock (sync) {
+                if (!Ready() || w == IntPtr.Zero) return;
+                try {
+                    IntPtr above = IntPtr.Zero;
+                    IntPtr[] all = Children(root);
+                    for (int i = all.Length - 1; i >= 0 && above == IntPtr.Zero; i--) if (MapState(all[i]) == Viewable) above = all[i];
+                    if (above == w) return;
+                    if (above != IntPtr.Zero && above != Outermost(front)) {
+                        IntPtr r; int x, y; uint cw, ch, border, depth;
+                        if (XGetGeometry(dpy, above, out r, out x, out y, out cw, out ch, out border, out depth) != 0
+                            && x <= left && y <= top && x + (int)cw >= left + width && y + (int)ch >= top + height) return;
+                    }
+                    XRaiseWindow(dpy, w); XSync(dpy, 0);
+                } catch { }
+            }
+        }
+        /// <summary>The windows right inside this one, lowest first.</summary>
+        static IntPtr[] Children(IntPtr w) {
+            IntPtr r, parent, children; uint n;
+            if (XQueryTree(dpy, w, out r, out parent, out children, out n) == 0 || children == IntPtr.Zero) return new IntPtr[0];
+            try { var all = new IntPtr[n]; Marshal.Copy(children, all, 0, (int)n); return all; } finally { XFree(children); }
+        }
+        /// <summary>The window manager's frame round a window, or the window itself where it has none.</summary>
+        static IntPtr Outermost(IntPtr w) {
+            for (int i = 0; i < 16 && w != IntPtr.Zero; i++) {
+                IntPtr r, parent, children; uint n;
+                if (XQueryTree(dpy, w, out r, out parent, out children, out n) == 0) return IntPtr.Zero;
+                if (children != IntPtr.Zero) XFree(children);
+                if (parent == root || parent == IntPtr.Zero) return w;
+                w = parent;
+            }
+            return w;
+        }
+        const int Viewable = 2;
+        /// <summary>XWindowAttributes with 64-bit longs is 136 bytes, map_state at 92. -1 for a window that is gone.</summary>
+        static int MapState(IntPtr w) {
+            var a = new byte[192];
+            return XGetWindowAttributes(dpy, w, a) == 0 ? -1 : BitConverter.ToInt32(a, 92);
+        }
+        /// <summary>The 32-bit values of a property, or null when a window does not have it.</summary>
+        static long[] Cards(IntPtr w, string name, int most) {
+            IntPtr type, items, after, data; int format;
+            if (XGetWindowProperty(dpy, w, XInternAtom(dpy, name, 0), IntPtr.Zero, new IntPtr(most), 0, IntPtr.Zero, out type, out format, out items, out after, out data) != 0 || data == IntPtr.Zero) return null;
+            try {
+                if (format != 32 || items.ToInt64() == 0) return null;
+                var v = new long[items.ToInt64()];
+                for (int i = 0; i < v.Length; i++) v[i] = Marshal.ReadIntPtr(data, i * IntPtr.Size).ToInt64() & 0xFFFFFFFFL;
+                return v;
+            } finally { XFree(data); }
+        }
+        /// <summary>A window that is open and cannot be seen, because it is on a workspace that is not shown: taken off the
+        /// screen, or marked with another workspace's number. Where each screen has workspaces of its own the number says
+        /// nothing, since several are shown at once; those start at different places (_NET_DESKTOP_VIEWPORT).</summary>
+        public static bool Away(IntPtr w) {
+            lock (sync) {
+                if (!Ready()) return false;
+                try {
+                    if (MapState(w) != Viewable) return true;
+                    long[] its = Cards(w, "_NET_WM_DESKTOP", 1), shown = Cards(root, "_NET_CURRENT_DESKTOP", 1), at = Cards(root, "_NET_DESKTOP_VIEWPORT", 128);
+                    if (its == null || shown == null || its[0] == 0xFFFFFFFFL || its[0] == shown[0]) return false;      // all ones: on every workspace
+                    if (at != null) for (int i = 2; i + 1 < at.Length; i += 2) if (at[i] != at[0] || at[i + 1] != at[1]) return false;
+                    return true;
+                } catch { return false; }
+            }
+        }
+        /// <summary>The desktop itself or a panel. A file manager's desktop fills the screen and can be the window in front.</summary>
+        public static bool Furniture(IntPtr w) {
+            lock (sync) {
+                if (!Ready()) return false;
+                try {
+                    long[] kinds = Cards(w, "_NET_WM_WINDOW_TYPE", 16);
+                    long desktop = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_DESKTOP", 0).ToInt64(), dock = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_DOCK", 0).ToInt64();
+                    return kinds != null && (Array.IndexOf(kinds, desktop) >= 0 || Array.IndexOf(kinds, dock) >= 0);
+                } catch { return false; }
+            }
+        }
+        /// <summary>The processes that have a window of their own, by what their windows say.</summary>
+        public static HashSet<int> Owners() {
+            var pids = new HashSet<int>();
+            lock (sync) {
+                if (!Ready()) return pids;
+                try {
+                    long[] windows = Cards(root, "_NET_CLIENT_LIST", 1024);
+                    if (windows != null) foreach (long w in windows) { int pid = (int)Card(new IntPtr(w), aPid); if (pid > 0) pids.Add(pid); }
+                } catch { }
+            }
+            return pids;
         }
         public static bool Screen(out int width, out int height) {
             width = height = 0;

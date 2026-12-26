@@ -154,8 +154,8 @@ compiler and your kernel's headers are present; it tells you what it could not f
 - **Image-based systems are refused.** Fedora Silverblue and Kinoite, Bazzite, SteamOS and the like keep
   `/usr` read-only and have no working DKMS, so the installer stops before changing anything and says so.
   There is no supported way to run Ohman on them yet.
-- **The window** needs X11 or XWayland, `fontconfig` and the usual X libraries (`libX11`, `libICE`, `libSM`).
-  Every desktop install has them.
+- **The window** needs X11 or XWayland, `fontconfig` and the usual X libraries (`libX11`, `libICE`, `libSM`;
+  the overlay also `libxcb-present`). Every desktop install has them.
 
 ## What works, what differs, what is missing
 
@@ -176,7 +176,17 @@ the tray menu, the on-screen flash, start at login, and the same window, page fo
 - **The tray icon needs a desktop that shows tray icons.** KDE, Cinnamon, XFCE and most others do. GNOME
   needs the AppIndicator extension; without it there is no icon, and starting Ohman again brings the window
   back.
-- **No overlay of its own.** MangoHud already is one, and a good one.
+- **The overlay** counts frames by asking the X server, so games need no launch option. That covers Windows
+  games under Proton and Wine and most native ones, on X11 and on Wayland (through XWayland). If the FPS stays
+  at `--` in a game, or the overlay does not come up over it, start it with the MangoHud launch option from the
+  Benchmark page and Ohman reads the frames from there. MangoHud keeps a log meanwhile, which Ohman removes
+  again. Screenshots and recordings include the overlay: Linux has no way to leave one window
+  out. On Wayland there is no shortcut for it, so pick "In-game" or "Always" on the Overlay page; and over a
+  game that draws straight to Wayland it stays up when you switch to another window, because Wayland does not
+  say which window is in front.
+  On niri, Ohman uses Wayland layer shell to keep the panel in the selected position when you move
+  Ohman or close it to the tray. The compositor chooses the output when the panel opens. If layer shell
+  is unavailable, Ohman falls back to XWayland, where xwayland-satellite can attach it to another window.
 - **The benchmark measures through [MangoHud](https://github.com/flightlessmango/MangoHud)** instead of
   PresentMon. The game has to be started with MangoHud and its control socket; the Benchmark page gives the
   launch option to copy when it finds no such game. See [benchmark.md](benchmark.md).

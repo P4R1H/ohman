@@ -93,6 +93,12 @@ namespace Ohman {
             return names;
         }
 
+        /// <summary>The process number at the end of a socket's name, where the launch option puts it (%p), or 0.</summary>
+        public static int PidIn(string socket) {
+            int pid;
+            return int.TryParse(socket.Substring(socket.LastIndexOf('-') + 1), NumberStyles.None, CultureInfo.InvariantCulture, out pid) ? pid : 0;
+        }
+
         // ---------- what the sources know, for Games.Foreground ----------
         static readonly object sync = new object();
         static readonly Dictionary<int, int> rate = new Dictionary<int, int>();        // pid -> rows in the last whole second

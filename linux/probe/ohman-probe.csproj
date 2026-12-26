@@ -5,6 +5,6 @@
     <AssemblyName>ohman-probe</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="Probe.cs;BenchProbe.cs" />
+    <Compile Include="Probe.cs;BenchProbe.cs;OverlayProbe.cs" />
   </ItemGroup>
 </Project>

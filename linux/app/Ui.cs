@@ -48,6 +48,8 @@
 //    tray balloon when a run ends while the window is hidden (done, not saved, ended early) is said in the
 //    on-screen flash here: the tray icon has no balloons, and nothing to click that opens the result. Every
 //    place this file touches the benchmark is marked "// BENCH:".
+//  - The overlay page is OverlayUi.cs, as on Windows; what differs there is listed there. It is held only for a
+//    benchmark: nothing here says the display has gone off.
 //  - "// CORE:" marks the places that wait on, or stand in for, something the shared core does not offer on Linux.
 using System;
 using System.Collections.Generic;
@@ -67,6 +69,7 @@ using Avalonia.LogicalTree;
 using Avalonia.Markup.Xaml;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using WPath = Avalonia.Controls.Shapes.Path;
@@ -75,7 +78,7 @@ namespace Ohman {
 
 
     public sealed class MainWindow : Window {
-        enum Page { Home = 0, Fans = 1, Keyboard = 2, Settings = 3, Bench = 4 }
+        enum Page { Home = 0, Fans = 1, Keyboard = 2, Settings = 3, Bench = 4, Overlay = 5 }
         const double RailW = 62, PageW = 398, KbdPageW = 638, SettingsH = 640;
 
         Osd osd;
@@ -94,6 +97,9 @@ namespace Ohman {
         const string ICO_UPDATE = "M12 4 V14.2 M7.6 10.2 L12 14.8 L16.4 10.2 M4.6 19 H19.4";
         const string ICO_FANS = "M11.00 8.90 C8.00 7.20 7.60 3.20 11.20 2.30 C15.40 1.60 18.60 4.20 18.40 8.00 C16.40 6.90 13.60 7.20 12.60 8.80 C12.10 8.70 11.50 8.70 11.00 8.90 Z M15.18 12.68 C18.16 10.94 21.82 12.59 20.80 16.16 C19.31 20.14 15.45 21.62 12.26 19.54 C14.22 18.36 15.36 15.79 14.47 14.12 C14.81 13.74 15.11 13.22 15.18 12.68 Z M9.82 14.42 C9.84 17.86 6.58 20.21 4.00 17.54 C1.29 14.26 1.95 10.18 5.34 8.46 C5.38 10.74 7.04 13.01 8.93 13.08 C9.09 13.56 9.39 14.08 9.82 14.42 Z", ICO_FANS_DOT = "M12 10 A2 2 0 1 0 12 14 A2 2 0 1 0 12 10 Z";
         const string ICO_BENCH = "M4.2 17.5 A8.5 8.5 0 1 1 19.8 17.5 M12 13.5 L16.2 9.3", ICO_BENCH_DOT = "M12 12 A1.5 1.5 0 1 0 12 15 A1.5 1.5 0 1 0 12 12 Z";
+        const string ICO_OVERLAY_TOP = "M12 2.6 L21.8 8.6 L12 14.6 L2.2 8.6 Z", ICO_OVERLAY_UNDER = "M3.2 14.4 L12 19.5 L20.8 14.4";
+        // The rail's icon as one filled shape, for the flash (WPF widens the lower stroke at run time; here it is written out, 2.13 thick).
+        const string OverlaySolid = "F1 " + ICO_OVERLAY_TOP + " M2.67 15.32 L12 20.73 L21.33 15.32 A1.065 1.065 0 0 0 20.27 13.48 L12 18.27 L3.73 13.48 A1.065 1.065 0 0 0 2.67 15.32 Z";
         const string ICO_KBD = "M2.5 8 A2.5 2.5 0 0 1 5 5.5 H19 A2.5 2.5 0 0 1 21.5 8 V16 A2.5 2.5 0 0 1 19 18.5 H5 A2.5 2.5 0 0 1 2.5 16 Z M6.8 9.9 H6.81 M10.3 9.9 H10.31 M13.7 9.9 H13.71 M17.2 9.9 H17.21 M6.8 14.1 H6.81 M10.3 14.1 H13.7 M17.2 14.1 H17.21";
 
         readonly Engine E;
@@ -103,14 +109,19 @@ namespace Ohman {
         Control root;
         Grid pageHost;
         ScrollViewer scroll;
-        readonly Control[] pages = new Control[5];
+        readonly Control[] pages = new Control[6];
         Page cur = Page.Home;
         bool pageShown;
-        readonly NavBtn[] nav = new NavBtn[5];
+        readonly NavBtn[] nav = new NavBtn[6];
         // BENCH: benchmark
         Bench bench;
         BenchPage benchPage;
         BenchPill pill;
+        // in-game overlay
+        OverlayPage overlayPage;
+        OverlayHost overlay;
+        DispatcherTimer overlaySave;
+        SensorSnapshot lastSensors = new SensorSnapshot();
         Border railPill;
         TranslateTransform railPillT;
         Canvas railCanvas;
@@ -331,6 +342,7 @@ namespace Ohman {
             BuildKeyboard();
             BuildSettings();
             BuildBench();
+            BuildOverlay();
             BuildIcons();
             BuildTray();
             Wire();
@@ -387,6 +399,7 @@ namespace Ohman {
             // Now rather than on first Show. Started at login this window may never be shown at all, and the
             // hotkeys do not need it: they are grabbed on the X server's root window.
             if (E.S.Hotkeys && screenshotPath == null) RegisterHotkeys();
+            UseOverlay(E.S.Overlay);                             // from here on it may come up by itself, window or no window
         }
 
         /// <summary>The rows and words that follow what this system can do (Host), so the page is the Windows page
@@ -626,11 +639,13 @@ namespace Ohman {
             nav[2] = new NavBtn(2, L.T("Keyboard"), new[] { ICO_KBD }, new string[0]);
             nav[3] = new NavBtn(3, L.T("Settings"), new string[0], new[] { GearPath(12, 12, 10, 7.6, 8, 3.4) });
             nav[4] = new NavBtn(4, L.T("Benchmark"), new[] { ICO_BENCH }, new[] { ICO_BENCH_DOT });
+            nav[5] = new NavBtn(5, L.T("Overlay"), new[] { ICO_OVERLAY_UNDER }, new[] { ICO_OVERLAY_TOP });
             for (int i = 0; i < nav.Length; i++) { nav[i].HorizontalAlignment = HorizontalAlignment.Center; nav[i].Clicked += delegate(int idx) { Navigate((Page)idx, true); }; }
             host.Children.Add(nav[0]);
             host.Children.Add(nav[1]);
             host.Children.Add(nav[2]);
             host.Children.Add(nav[4]);
+            host.Children.Add(nav[5]);
             // Above Settings, and only while there is something to install. It is a signpost rather than a page:
             // it goes where the update lives instead of doing anything itself, so nothing is one stray click from
             // restarting the app. It stays out of nav[] deliberately -- the rail pill tracks the current page, and
@@ -1248,10 +1263,10 @@ namespace Ohman {
         }
         /// <summary>The key that stops a run from inside the game, or none: shortcuts off, unset, or refused by the
         /// system because another program has it. A hint must not name a key that does nothing.</summary>
-        Hotkey BenchKey() {
-            int i = (int)HotkeyAction.Benchmark;
-            Hotkey hk = E.GetHotkey(HotkeyAction.Benchmark);
-            return E.S.Hotkeys && !hk.IsEmpty && !hotkeyBusy[i] ? hk : Hotkey.None;
+        Hotkey BenchKey() { return KeyFor(HotkeyAction.Benchmark); }
+        Hotkey KeyFor(HotkeyAction a) {
+            Hotkey hk = E.GetHotkey(a);
+            return E.S.Hotkeys && !hk.IsEmpty && !hotkeyBusy[(int)a] ? hk : Hotkey.None;
         }
         void ToggleBench() { if (bench.Running) bench.Stop(); else StartBench(); }
         /// <summary>--bench-selftest, simulated build only: the whole state machine once, on simulated frames, and out.</summary>
@@ -1267,7 +1282,7 @@ namespace Ohman {
         BenchPhase lastPhase = BenchPhase.Idle;
         void OnBenchChanged() {
             var v = bench.Snapshot();
-            if (v.Phase != lastPhase) { lastPhase = v.Phase; PollRate(); }
+            if (v.Phase != lastPhase) { lastPhase = v.Phase; PollRate(); overlay.Hold(bench.Running); }
             if (cur == Page.Bench && IsVisible) benchPage.Render();
             UpdatePill(v);
             TrayTip();
@@ -1344,10 +1359,68 @@ namespace Ohman {
             if (trayHead != null && trayHead.Header != tip) trayHead.Header = tip;
         }
 
+        // ---------- in-game overlay ----------
+        void BuildOverlay() {
+            object slider;
+            root.TryGetResource("Sl", ThemeVariant.Dark, out slider);
+            // In a picture the row is always there, so that a page drawn off-screen is the page.
+            overlayPage = new OverlayPage(E.S.Overlay, OverlayNow, slider as ControlTheme, GlobalKeys.Available || screenshotPath != null) { Key = delegate { return KeyFor(HotkeyAction.Overlay); },
+                NoKey = delegate {
+                    Hotkey k = E.GetHotkey(HotkeyAction.Overlay);
+                    return k.IsEmpty ? L.T("No shortcut set") : !E.S.Hotkeys ? L.T("Shortcuts are switched off") : L.F("Another program uses {0}", k);
+                } };
+            pageHost.Children.Add(overlayPage);
+            pages[(int)Page.Overlay] = overlayPage;
+            overlay = new OverlayHost(E.S.Overlay, this, OverlayNow);
+            overlay.ShowingChanged += PollRate;
+            // Seen at once, saved once the hand is off the slider.
+            OverlayLook unsaved = null;
+            overlaySave = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
+            overlaySave.Tick += delegate { overlaySave.Stop(); OverlayLook l = unsaved; Bg(delegate { E.SetOverlay(l); }); };
+            overlayPage.Changed += delegate(OverlayLook l) {
+                StopListening();                    // the hand went elsewhere: the keys are not coming
+                bool taller = l.Layout != overlayLook.Layout;
+                UseOverlay(l); unsaved = l; overlaySave.Stop(); overlaySave.Start();
+                if (taller && IsVisible && cur == Page.Overlay && screenshotPath == null) Morph(true);      // now, not later: the rows on the page set off this frame
+            };
+            overlayPage.SeenChanged += delegate { if (screenshotPath == null) overlay.Preview(overlayPage.Seen); };
+            // Set right there, unless the shortcuts are switched off as a whole: then the row with that switch is the answer.
+            overlayPage.KeysClicked += delegate {
+                if (!HotkeysOn) { if (!hotkeysOpen) ToggleHotkeyPanel(); ShowRow(hotkeyPanel); }
+                else if (listening < 0) StartListening((int)HotkeyAction.Overlay);
+            };
+        }
+        DateTime overlayFansAt = DateTime.MinValue;   // when the overlay last had the fans read for it
+        OverlayLook overlayLook;                      // what the page and the game show now; the settings follow a moment later
+        void UseOverlay(OverlayLook l) {
+            overlayLook = l;
+            sensors.Ram = l.Has(OverlayItem.Ram) && (l.On || cur == Page.Overlay);
+            if (screenshotPath == null) overlay.Set(l);
+            PollRate();
+        }
+        /// <summary>The numbers as they stand, for the overlay and for its page.</summary>
+        OverlayData OverlayNow() {
+            return new OverlayData { S = lastSensors, Fans = E.RecentFanLevels(30), RpmPerLevel = E.P.RpmPerLevel, FanCeiling = E.P.Curve == null ? 0 : E.P.Curve.Ceiling,
+                Accent = Ui.ModeColor(E.ModeIndex), WarnAt = E.P.Guard.WarnAt, HotAt = E.GuardCpuHot };
+        }
+        /// <summary>The hotkey: the overlay comes or goes, and the flash says which.</summary>
+        void ToggleOverlay() {
+            var l = overlayLook.Clone();
+            // What is on the screen decides, not the tab: not to be seen means show it, right here.
+            bool was = overlay.Showing, here = !(l.On && was) && overlay.ShowHere();
+            if (!(l.On && here)) l.On = !l.On;
+            overlaySave.Stop();
+            UseOverlay(l);
+            overlayPage.Sync(l, true);
+            Bg(delegate { E.SetOverlay(l); });
+            if (osd == null) NewOsd();
+            osd.Switch(L.T("Overlay"), L.T(!l.On ? "Off" : overlay.Held ? "After the benchmark" : l.WantsAny ? "On" : "Nothing picked to show"), l.On, Ui.Accent.Color, OverlaySolid);
+        }
+
         void Wire() {
             foreach (string n in new[] { "HeadHome", "HeadFans", "HeadKbd", "HeadSettings", "DragStrip" })
                 F<Control>(n).PointerPressed += delegate(object o, PointerPressedEventArgs me) { if (LeftDown(me)) Drag(me); };
-            foreach (var h in new[] { benchPage.Head, benchPage.RunsHead, benchPage.ShareHead })   // BENCH
+            foreach (var h in new[] { benchPage.Head, benchPage.RunsHead, benchPage.ShareHead, overlayPage.Head })   // BENCH
                 h.PointerPressed += delegate(object o, PointerPressedEventArgs me) { if (LeftDown(me)) Drag(me); };
             btnClose.Click += delegate { HideToTray(); };
             powerDebounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
@@ -1360,7 +1433,7 @@ namespace Ohman {
 
         // ---------- pages ----------
         void Navigate(Page p, bool animate) {
-            if (p != Page.Settings) StopListening();
+            if (p != Page.Settings || cur != Page.Settings) StopListening();      // a shortcut waiting on the Overlay page is not one waiting here
             if (p == cur && pageShown) return;
             bool wasKbd = cur == Page.Keyboard;
             var old = pageShown ? pages[(int)cur] : null;
@@ -1381,6 +1454,7 @@ namespace Ohman {
                 txtMachine.Text = E.Hw.IsDemo && screenshotPath == null ? L.T("simulated hardware") : (E.BiosOk ? L.T("board ") + E.Board : L.T("firmware unavailable"));
             }
             if (p == Page.Fans) RefreshFans(false);
+            if (overlayLook != null) sensors.Ram = overlayLook.Has(OverlayItem.Ram) && (overlayLook.On || p == Page.Overlay);
             // the page has to be Visible before Morph measures it: a Collapsed element reports no desired size at all
             if (!live) ShowPage(page, true);
             else { Ui.StopAnimation(page, Visual.OpacityProperty); page.Opacity = 0; page.IsHitTestVisible = true; page.RenderTransform = null; page.IsVisible = true; }
@@ -1433,7 +1507,7 @@ namespace Ohman {
         //    window manager's compositor.
         // springs in Apple's (duration, bounce) form: w0 = 2π/duration, zeta = 1 - bounce. Grow: 1.5 px of overshoot on 240 px, 90 % there
         // at 208 ms. Shrink: critically damped, 90 % at 200 ms; a window that shrinks and comes back reads as a glitch.
-        const double GrowDur = 0.40, GrowBounce = 0.15, ShrinkDur = 0.32, ShrinkBounce = 0.0, MorphMaxSec = 1.2;
+        internal const double GrowDur = 0.40, GrowBounce = 0.15, ShrinkDur = 0.32, ShrinkBounce = 0.0, MorphMaxSec = 1.2;
         bool morphing, morphGrow, morphTicking;
         TimeSpan morphLast;
         long morphWall;
@@ -1487,6 +1561,7 @@ namespace Ohman {
         double NaturalHeight() {
             if (cur == Page.Settings) return SettingsH;
             if (cur == Page.Bench && BenchFit != null) return BenchFit(WorkArea.Height - 24);   // BENCH: benchPage.Fit
+            if (cur == Page.Overlay) return overlayPage.Fit(WorkArea.Height - 24);
             var page = pages[(int)cur];
             if (page == null || pageHost.Width <= 0) return 0;
             page.Measure(new Size(pageHost.Width, double.PositiveInfinity));
@@ -2437,6 +2512,11 @@ namespace Ohman {
             NotePower(s);
             bench.Feed(s);              // BENCH
             benchPage.OnSensors(s);
+            lastSensors = s;
+            // With the window shut the guard reads the fans, and it leaves a board Ohman only watches alone: there the
+            // overlay asks for itself, at the guard's own pace.
+            if (E.ReadOnly && !IsVisible && overlay.Showing && (DateTime.UtcNow - overlayFansAt).TotalSeconds >= 10) { overlayFansAt = DateTime.UtcNow; ReadHardwareAsync(); }
+            if (cur == Page.Overlay) overlayPage.Refresh(false);
             if (!IsVisible) return;          // the rest of this writes text nobody is looking at
             if (cur == Page.Fans) { UpdateCurveLive(); UpdateMaxBlock(); UpdateFanFooter(); }
             bigCpu.Text = double.IsNaN(s.CpuTemp) ? "--" : s.CpuTemp.ToString("0", CultureInfo.InvariantCulture);
@@ -2591,9 +2671,11 @@ namespace Ohman {
             // a machine where the GPU is the only thing there is, it polls as before.
             // From warm-up on: waiting for a game (up to ten minutes in a launcher) reads nothing, so it costs nothing
             bool benchOn = bench != null && bench.Sampling;   // BENCH
-            sensors.Bench = benchOn;
-            sensors.SkipGpu = E.GpuMode == 3 || (onBattery && !watched && !benchOn);
-            int ms = benchOn ? 1000                                         // a benchmark keeps a sample a second
+            // The overlay over a game reads at the same pace, and so gets the same cheap GPU reads
+            bool every = benchOn || (overlay != null && overlay.Showing);
+            sensors.Bench = every;
+            sensors.SkipGpu = E.GpuMode == 3 || (onBattery && !watched && !every);
+            int ms = every ? 1000                                           // a benchmark keeps a sample a second
                    : watched ? E.S.PollMs
                    : curveDrivesFans ? 5000
                    : E.S.TrayTemp ? (onBattery ? 10000 : 5000)
@@ -2671,11 +2753,8 @@ namespace Ohman {
                 Grid.SetRow(name, row);
                 var cell = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right, Cursor = Cursors.Hand, Background = Brushes.Transparent };
                 Grid.SetRow(cell, row); Grid.SetColumn(cell, 1);
-                if (listening == i) {
-                    Border cap = KeyCap(L.T("Press keys…"), accent);
-                    listeningCap = (TextBlock)cap.Child;
-                    Pulse(cap, true);
-                    cell.Children.Add(cap);
+                if (listening == i && cur != Page.Overlay) {
+                    cell.Children.Add(WaitingCap());
                 } else if (b[i].IsEmpty) {
                     cell.Children.Add(KeyCap(L.T("none"), Ui.Desc));
                 } else {
@@ -2696,6 +2775,19 @@ namespace Ohman {
                 g.Children.Add(reset);
             }
             hotkeyPanel.Children.Add(g);
+            ShowOverlayKeys();
+        }
+        /// <summary>The Overlay page has its own shortcut on it, and takes a new one there.</summary>
+        void ShowOverlayKeys() {
+            if (overlayPage == null) return;
+            overlayPage.ShowKeys(listening == (int)HotkeyAction.Overlay && cur == Page.Overlay ? WaitingCap() : null);
+            Remeasure(Page.Overlay);                 // a long one wraps the line beside it
+        }
+        Border WaitingCap() {
+            Border cap = KeyCap(L.T("Press keys…"), accent);
+            listeningCap = (TextBlock)cap.Child;
+            Pulse(cap, true);
+            return cap;
         }
         /// <summary>The listening cap breathes between full and 45 % until it leaves the panel (a DoubleAnimation
         /// with AutoReverse and RepeatBehavior.Forever in WPF).</summary>
@@ -2724,7 +2816,7 @@ namespace Ohman {
             if (listening < 0) return;
             listening = -1;
             if (HotkeysOn) RegisterHotkeys();
-            if (hotkeysOpen) BuildHotkeyPanel();
+            if (hotkeysOpen) BuildHotkeyPanel(); else ShowOverlayKeys();
         }
         void OnHotkeyCapture(object o, KeyEventArgs e) {
             heldMods = Held(e, true);
@@ -2842,6 +2934,7 @@ namespace Ohman {
             else if (id == (int)HotkeyAction.MaxFan) ToggleMaxWithFlash();
             else if (id == (int)HotkeyAction.Cycle) CycleWithFlash();
             else if (id == (int)HotkeyAction.Benchmark) ToggleBench();   // BENCH
+            else if (id == (int)HotkeyAction.Overlay) ToggleOverlay();
         }
 
         /// <summary>From a key event: the modifiers held and the key under them, as a Hotkey (which stores a Windows
@@ -2899,6 +2992,7 @@ namespace Ohman {
             else if (page == "guard") { Navigate(Page.Settings, false); btnGuard.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); }
             else if (page == "guardrow") Navigate(Page.Settings, false);      // the row closed, for screenshots
             else if (page == "bench") { if (Program.BenchPose != null) bench.Pose(Program.BenchPose); Navigate(Page.Bench, false); if (Program.BenchPose != null) benchPage.Pose(Program.BenchPose); }   // BENCH
+            else if (page == "overlay") Navigate(Page.Overlay, false);
             Morph(false);
             if (Program.BenchSelfTest && E.Hw.IsDemo) BenchSelfTest();   // BENCH
             if (Program.JustUpdated) ShowToast(L.T("Updated to ") + Program.Version, false);
@@ -3015,6 +3109,7 @@ namespace Ohman {
             try { if (osd != null) osd.Close(); } catch { }
             try { E.Park(quietExit); } catch { }   // before Dispose: the timers must still be alive to write
             // After the fans are handed back: stopping a capture can take a few seconds, and at logoff Windows may not wait.
+            try { overlay.Dispose(); } catch { }
             try { bench.Dispose(); } catch { }   // BENCH
             try { if (pill != null) pill.Close(); } catch { }
             // Reset promises nothing is left behind: the stored runs go too

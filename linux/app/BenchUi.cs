@@ -1513,6 +1513,7 @@ namespace Ohman {
         public BenchPill() {
             SystemDecorations = SystemDecorations.None; TransparencyLevelHint = new[] { WindowTransparencyLevel.Transparent }; Background = Brushes.Transparent; Topmost = true; ShowInTaskbar = false; ShowActivated = false;
             Focusable = false; IsHitTestVisible = false; CanResize = false; SizeToContent = SizeToContent.WidthAndHeight; WindowStartupLocation = WindowStartupLocation.Manual;
+            TransparencyBackgroundFallback = Ui.Brush("#FF0F0D0B");      // with no compositor: the pill's own colour round it, not white
             var sp = new StackPanel();
             var row = new StackPanel { Orientation = Orientation.Horizontal };
             value.Margin = new Thickness(8, 0, 0, 0); extra.Margin = new Thickness(8, 0, 0, 0); extra.MaxWidth = 300;

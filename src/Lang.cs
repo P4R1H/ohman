@@ -771,6 +771,8 @@ namespace Ohman {
             { "Screenshots and streams leave it out", "截图和直播推流不会捕获覆盖层" },
             { "Show or hide", "显示 / 隐藏" },
             { "on the desktop too", "桌面同样显示" },
+            { "when a game is in front", "游戏在前台时显示" },
+            { "Comes up by itself when a game is in front", "前台运行游戏时自动显示" },
             { "borderless or windowed games", "仅无边框或窗口化游戏" },
             { "Esc keeps the old one, Backspace removes it", "按 Esc 保留原快捷键，按 Backspace 清除" },
             { "Click the keys to change them", "点击按键即可修改" },

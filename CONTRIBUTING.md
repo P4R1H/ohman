@@ -115,7 +115,7 @@ src\Cpu.cs        the CPU's registers through it: die temperature, power limits,
 src\Engine.cs     settings, apply logic, keep-alive, thermal guard, OMEN key, OGH takeover
 src\Sensors.cs    perf counters + nvidia-smi
 src\Curve.cs      the fan-curve graph
-src\Overlay.cs    the overlay's settings and frame arithmetic; OverlayUi.cs draws it, win\Frames.cs counts the frames
+src\Overlay.cs    the overlay's settings and frame arithmetic; OverlayUi.cs draws it, Frames.cs in win\ and linux\ counts the frames
 src\Keyboard.cs   the keyboard drawing
 src\Ui.xaml, .cs  window, pages, tray, hotkeys, on-screen flash
 src\Program.cs    entry point

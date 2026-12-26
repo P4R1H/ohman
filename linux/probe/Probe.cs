@@ -22,6 +22,8 @@
 //   ohman-probe selftest               the parsers that cannot be tried on real devices here, against known input
 //   ohman-probe bench-selftest | bench-watch [SECONDS] | bench-run
 //                                      the benchmark: see BenchProbe.cs
+//   ohman-probe overlay-watch [SECONDS] | frames-test [SECONDS] [--game]
+//                                      the overlay: see OverlayProbe.cs
 //
 // The hardware is reached through /dev/ohman-wmi when this runs as root, else through ohman-helper's socket
 // (OHMAN_HELPER_SOCKET overrides the path). Neither there: say so, and suggest --demo.
@@ -65,6 +67,8 @@ namespace Ohman {
                         case "bench-selftest": return BenchSelfTest();
                         case "bench-watch": return BenchWatch(rest);
                         case "bench-run": return BenchRun_();
+                        case "overlay-watch": return OverlayWatch(rest);
+                        case "frames-test": return FramesTest(rest);
                         default: Console.Error.WriteLine("unknown argument: " + rest[0]); return 2;
                     }
                 }
