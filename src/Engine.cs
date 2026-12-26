@@ -72,7 +72,9 @@ namespace Ohman {
         // one profile per mode; Performance defaults to OGH's +15 W gain, Unleashed to all of it (Init brings it down to the board's own), the others to +0
         public readonly ModeProfile[] Modes = { new ModeProfile(), new ModeProfile(), new ModeProfile { TdpOffset = 15 }, new ModeProfile { TdpOffset = 30 } };
         public ModeProfile Cur { get { return Modes[Math.Max(0, Math.Min(Modes.Length - 1, ModeIndex))]; } }
-        public FanMode Fan { get { return Cur.Fan; } set { Cur.Fan = value; } }
+        // Runtime restriction only. Preserve saved curves for another OS or a later fix.
+        public bool FirmwareFansOnly;
+        public FanMode Fan { get { return FirmwareFansOnly && Cur.Fan != FanMode.Max ? FanMode.Auto : Cur.Fan; } set { Cur.Fan = value; } }
         public int Fan1 { get { return Cur.Fan1; } set { Cur.Fan1 = value; } }
         public int Fan2 { get { return Cur.Fan2; } set { Cur.Fan2 = value; } }
         public int TdpOffset { get { return Cur.TdpOffset; } set { Cur.TdpOffset = value; } }
@@ -498,13 +500,14 @@ namespace Ohman {
         public int BaseTdp { get { return Info.Valid && Info.DefaultConcurrentTdp > 0 ? Info.DefaultConcurrentTdp : P.TdpBase; } }
         public int MaxOffset { get { return P.TdpGainMax; } }
         /// <summary>Whether this mode has a power gain to set. The slider follows it.</summary>
-        public bool HasPowerGain { get { return P.HasPowerGain && !PowerRefused && (!P.GainOnlyUnleashed || ModeIndex == Unleashed); } }
+        public bool HasPowerGain { get { return !FixedPackage && P.HasPowerGain && !PowerRefused && (!P.GainOnlyUnleashed || ModeIndex == Unleashed); } }
         public volatile int BatteryPercent = -1;            // from the sensors, -1 unknown
         const int UnleashedMinBattery = 40;                 // UnleashedModeMinimumBatteryValue in OGH's log on 8D88 and 8D26
         /// <summary>Unleashed's extra budget is not sent on battery, nor with the charger in and the battery under OGH's
         /// own minimum: past what the charger gives it comes out of the battery, and a long game would empty it.</summary>
         public bool GainHeld { get { return ModeIndex == Unleashed && (OnBattery || (BatteryPercent >= 0 && BatteryPercent < UnleashedMinBattery)); } }
-        public int CurrentTdp { get { return BaseTdp + (!HasPowerGain || GainHeld ? 0 : Math.Max(0, Math.Min(MaxOffset, S.TdpOffset))); } }   // clamped here too: the file is hand-editable
+        bool FixedPackage { get { return ModeIndex == Unleashed && P.UnleashedPackageWatts > 0; } }
+        public int CurrentTdp { get { return FixedPackage ? (GainHeld || BatteryPercent < 0 ? BaseTdp : P.UnleashedPackageWatts) : BaseTdp + (!HasPowerGain || GainHeld ? 0 : Math.Max(0, Math.Min(MaxOffset, S.TdpOffset))); } }   // clamped here too: the file is hand-editable
         public uint KeyId { get { return S.KeyId != 0 ? S.KeyId : P.KeyEventId; } }       // learned value wins, else the profile's
         public uint KeyData { get { return S.KeyId != 0 ? S.KeyData : P.KeyEventData; } }
         public GpuLevel EffectiveGpu { get { return S.GpuAuto ? GpuForMode(ModeIndex) : S.Gpu; } }
@@ -633,7 +636,7 @@ namespace Ohman {
                 catch (Exception ex) { Log.Write("graphics mode read: " + ex.Message + " - graphics switching not offered"); }
                 Log.Write("BIOS ok: fans=" + FanCount + " policy=v" + Info.ThermalPolicy + " swFan=" + Info.SwFanControl + " defPL4=" + Info.DefaultPl4 + "W baseTdp=" + Info.DefaultConcurrentTdp + "W raw=" + Info.Hex + (Hw.IsDemo ? " (DEMO)" : ""));
             } catch (Exception ex) { BiosOk = false; LastError = ex.Message; Log.Write("BIOS self-test FAILED: " + ex.Message); }
-            if (S.FanLevelsRefusedOn.Length > 0 && S.FanLevelsRefusedOn == Board && !refusedBefore) {
+            if (!P.FirmwareFansOnly && S.FanLevelsRefusedOn.Length > 0 && S.FanLevelsRefusedOn == Board && !refusedBefore) {
                 refusedBefore = true;
                 fanRefusals = FanWriteGiveUp - 1;
                 Log.Write("fan levels: this firmware refused them in an earlier session; one more refusal and they go through the driver");
@@ -645,6 +648,7 @@ namespace Ohman {
             // A settings file from a laptop with Unleashed, on one without it: Performance is the nearest thing here. Only
             // once the board is known: a start the firmware did not answer knows no fourth mode, and must not forget the choice.
             if (Supported) {
+                S.FirmwareFansOnly = P.FirmwareFansOnly;
                 if (S.ModeIndex >= ModeCount) S.ModeIndex = ModeCount - 1;
                 S.Modes[Unleashed].TdpOffset = Math.Min(MaxOffset, S.Modes[Unleashed].TdpOffset);
             }
@@ -839,6 +843,7 @@ namespace Ohman {
             } catch (Exception ex) { Log.Write("release lighting: " + ex.Message); }
             ReleasePerKey();
             if (!BiosOk || Simulated || ReadOnly) return;
+            if (packageRaised) lock (applySync) SetFixedPackage(BaseTdp);
             try {
                 // Max fan is a flag the firmware holds until something clears it, and once we have exited nothing
                 // will. This used to return early when Max was on or the guard was engaged - "already at maximum,
@@ -871,7 +876,7 @@ namespace Ohman {
                 // next start clears it again in ApplyAll before the first level is written.
                 // Unleashed is not left running with nobody watching it.
                 byte m = exitMode >= 0 ? (byte)exitMode : ModeIndex == Unleashed ? P.ModePerformance : ModeByte;
-                if (ModeIndex == Unleashed && P.HasPowerGain && !PowerRefused) lock (applySync) Try(delegate { Hw.SetConcurrentTdp(BaseTdp); }, "Power on exit", false);
+                if (!FixedPackage && ModeIndex == Unleashed && P.HasPowerGain && !PowerRefused) lock (applySync) Try(delegate { Hw.SetConcurrentTdp(BaseTdp); }, "Power on exit", false);
                 bool handed;
                 lock (applySync) handed = Try(delegate { Hw.SetMode(m, true); }, "Fans to the firmware on exit");
                 if (handed) Log.Write("fans handed to the firmware's own curve (mode 0x" + m.ToString("X2") + ", fan control by BIOS)");
@@ -963,9 +968,9 @@ namespace Ohman {
             lock (applySync) {
                 if (!BiosOk && !Hw.IsDemo) return;
                 ClearMaxFirst();
-                Try(delegate { Hw.SetMode(ModeByte, FansByBios); }, "Set mode");
+                bool applied = Try(delegate { Hw.SetMode(ModeByte, FansByBios); }, "Set mode");
                 ApplyFanCore(true);
-                ApplyPowerCore();
+                ApplyPowerCore(applied);
                 ApplyGpuCore();
                 if (S.SyncWinPower) SetWinPowerOverlay(ModeIndex);
                 LastHeartbeat = Now;
@@ -1202,7 +1207,7 @@ namespace Ohman {
         ///
         /// So count the refusals instead and stop asking once the firmware has made itself clear. Max fan and the
         /// performance modes go through their own commands and are unaffected.</summary>
-        public bool CanSetFanLevels { get { return !fanLevelsRefused || Route == FanRoute.Ec; } }
+        public bool CanSetFanLevels { get { return !P.FirmwareFansOnly && (!fanLevelsRefused || Route == FanRoute.Ec); } }
         const int FanWriteGiveUp = 8;
         bool fanLevelsRefused;
         // Only the firmware's own error code counts towards giving up. A WMI call that fails outright says nothing about
@@ -1215,6 +1220,7 @@ namespace Ohman {
         /// <param name="top">A higher cap than the curve's for this one write (Max as a level, see MaxFan). The
         /// mailbox only: the firmware caps a level it cannot reach, the EC has not been shown to.</param>
         bool WriteLevels(int l1, int l2, string what, int top = 0) {
+            if (P.FirmwareFansOnly) return false;
             // ClampOrOff, not Clamp. Clamp floors at the profile's own Floor, which is 18 on every profile we
             // ship, so it turned every 0 back into 18 on the way out - the last step of the path, after the
             // editor, the sliders and the settings had all been taught to carry one. The whole of "let the fans
@@ -1649,6 +1655,7 @@ namespace Ohman {
         }
         /// <summary>Auto mode: one step of the software curve. Called every 5 s and on every mode change.</summary>
         void AutoTick(bool immediate) {
+            if (P.FirmwareFansOnly) return;
             if ((S.Fan != FanMode.Auto && S.Fan != FanMode.Custom) || GuardActive || ReadOnly) return;
             if (ScreenOff) return;                 // the firmware's own curve has the fans until the display is back (OnDisplay)
             if (fanWriteFailures >= 3 && (NowUtc - lastFanWrite).TotalSeconds < 60) return;   // back off; retry once a minute
@@ -1782,11 +1789,29 @@ namespace Ohman {
         int powerFailures;
         public bool PowerRefused;
         bool gainWasHeld;
-        void ApplyPowerCore() {
+        bool packageRaised;
+        void SetFixedPackage(int watts) {
+            // Remember a possible raise even if the reply was lost. Always allow a reset on exit.
+            if (watts > BaseTdp) packageRaised = true;
+            if (Try(delegate { Hw.SetCpuPowerLimits(watts, watts); }, "Unleashed CPU limit"))
+                packageRaised = watts > BaseTdp;
+        }
+        void ApplyPowerCore(bool modeApplied = false) {
             // The charger, or the battery passing the minimum: the window shows whether the extra budget is in use.
             bool held = GainHeld;
             if (held != gainWasHeld) { gainWasHeld = held; Changed(); }
-            if (P.HasPowerGain && !PowerRefused && !ReadOnly) {
+            if (ReadOnly) return;
+            if (FixedPackage) {
+                if (modeApplied || packageRaised) SetFixedPackage(modeApplied ? CurrentTdp : BaseTdp);
+                return;
+            }
+            if (packageRaised) SetFixedPackage(BaseTdp);
+            CpuRegisters cpu = Cpu;
+            if (P.LowModePl1 > 0 && modeApplied && cpu != null) {
+                string why = cpu.MatchLowMode(P.LowModePl1, P.HighModePl1, ModeIndex < 2, !OnBattery && !GainHeld);
+                if (why != cpuLimitWhy) { cpuLimitWhy = why; Log.Write("CPU mode limits: " + (why ?? "matched")); }
+            }
+            if (P.HasPowerGain && !PowerRefused) {
                 if (Try(delegate { Hw.SetConcurrentTdp(CurrentTdp); }, "Set power", powerFailures == 0 && HasPowerGain)) powerFailures = 0;
                 else if (++powerFailures >= 3) {
                     PowerRefused = true;
@@ -1864,9 +1889,10 @@ namespace Ohman {
             lock (applySync) {
                 // the mode's own profile comes with it: fans, power gain and GPU power are remembered per mode
                 ClearMaxFirst();
-                if (Try(delegate { Hw.SetMode(ModeByte, FansByBios); }, "Set mode")) { if (announce) Say(ModeName + " mode"); }
+                bool applied = Try(delegate { Hw.SetMode(ModeByte, FansByBios); }, "Set mode");
+                if (applied && announce) Say(ModeName + " mode");
                 if (!GuardActive) { ApplyFanCore(); lastFanWrite = NowUtc; }
-                ApplyPowerCore();
+                ApplyPowerCore(applied);
                 ApplyGpuCore();
                 if (S.SyncWinPower) SetWinPowerOverlay(index);
             }
@@ -1882,6 +1908,7 @@ namespace Ohman {
         /// <summary>"was" is the mode this replaces, for a caller that has already shown the new one (S.Fan reads as
         /// the new mode by the time this runs, and Max then forgot the curve it interrupted). Null: S.Fan.</summary>
         public void SetFan(FanMode mode, int f1, int f2, bool announce, FanMode? was = null) {
+            if (P.FirmwareFansOnly && mode != FanMode.Max) mode = FanMode.Auto;
             FanMode from = was ?? S.Fan;
             // Max fan is a detour, not a destination: remember what it interrupted so leaving it puts the fans
             // back under the curve the owner drew rather than handing them to the firmware's own.
@@ -1897,7 +1924,7 @@ namespace Ohman {
             // mode: leaving Auto has to take control back before the first level is written.
             if (leavingMax) lock (applySync) MaxFan(false, "Max fan off");
             // The same with the screen off, where Auto and Curve hand the fans to the firmware (OnDisplay).
-            bool sent = OnBattery || ScreenOff;
+            bool sent = OnBattery || ScreenOff || P.FirmwareFansOnly;
             if (sent) lock (applySync) Try(delegate { Hw.SetMode(ModeByte, FansByBios); }, "Set mode");
             lock (applySync) { ApplyFanCore(sent); lastFanWrite = NowUtc; }
             if (announce) Say(mode == FanMode.Max ? "Max fan" : mode == FanMode.Manual ? "Fans " + Rpm(S.Fan1) + " / " + Rpm(S.Fan2) : mode == FanMode.Custom ? "Fans on your curve" : "Fans auto");
@@ -1998,8 +2025,8 @@ namespace Ohman {
                     followedKey = FollowBacklightKey(false);
                     if (GuardActive) GuardFans();
                     // Read-only: no mode to pin, and Try would log the skip on every heartbeat forever (8574, #97).
-                    if (!ReadOnly) Try(delegate { Hw.SetMode(ModeByte, FansByBios); }, "Set mode");   // fans are handled by FanTick; this only pins mode and power
-                    ApplyPowerCore();
+                    bool applied = !ReadOnly && Try(delegate { Hw.SetMode(ModeByte, FansByBios); }, "Set mode");
+                    ApplyPowerCore(applied);
                     RetryEcVerify(false);
                     RetryGpuProbe();
                     if (gpuWriteFailed && !GpuAsleep && GpuRetryDue) ApplyGpuCore(false);   // the current level, once the GPU can take it
@@ -2289,7 +2316,7 @@ namespace Ohman {
         /// until 74 C, which one owner reported as "the fans only work plugged in". So the hand-off happens only
         /// in Auto, where the quiet firmware curve is a fair reading of what the owner asked for; Manual, Curve
         /// and Max are explicit choices and stay Ohman's on either power source.</summary>
-        bool FansByBios { get { return (OnBattery && S.Fan == FanMode.Auto) || (ScreenOff && (S.Fan == FanMode.Auto || S.Fan == FanMode.Custom)); } }
+        bool FansByBios { get { return P.FirmwareFansOnly || (OnBattery && S.Fan == FanMode.Auto) || (ScreenOff && (S.Fan == FanMode.Auto || S.Fan == FanMode.Custom)); } }
 
         /// <summary>The console display went off or came back (GUID_CONSOLE_DISPLAY_STATE, from the window).
         ///
@@ -2333,8 +2360,8 @@ namespace Ohman {
                 if (!onBattery && ecoForcedByBattery) { ecoForcedByBattery = false; S.SavedModeOverride = -1; SetModeCore(modeBeforeBattery, false); Say("Plugged in → " + ModeName); return; }
             }
             if (changed) lock (applySync) {
-                Try(delegate { Hw.SetMode(ModeByte, FansByBios); }, "Set mode");   // re-send with the DC flag like OGH
-                if (ModeIndex == Unleashed) ApplyPowerCore();                      // its budget goes with the charger
+                bool applied = Try(delegate { Hw.SetMode(ModeByte, FansByBios); }, "Set mode");   // re-send with the DC flag like OGH
+                if (ModeIndex == Unleashed || P.LowModePl1 > 0) ApplyPowerCore(applied);                      // its budget goes with the charger
             }
         }
 
@@ -2717,7 +2744,7 @@ namespace Ohman {
                 // ---------- Windows power-mode overlay ----------
         /// <summary>The operating system's own power mode, made to follow ours: the Windows power-mode overlay,
         /// or power-profiles-daemon on Linux.</summary>
-        public void SetWinPowerOverlay(int modeIndex) { Host.SetPowerMode(modeIndex); }
+        public void SetWinPowerOverlay(int modeIndex) { if (!Scripted && !Hw.IsDemo) Host.SetPowerMode(modeIndex); }
 
         // ---------- diagnostics ----------
         public string Diagnostics() {

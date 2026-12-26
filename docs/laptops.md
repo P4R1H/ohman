@@ -53,7 +53,15 @@ HP's Unleashed mode is offered on `8D88` (#10), `8D26` (#203), `8D2F` (#212) and
 shows the mode byte and the budget that goes with it. If OMEN Gaming Hub shows Unleashed on yours and Ohman does
 not, open an issue with OGH's log from a session where you switched to it.
 
+On Windows, [8D87](https://github.com/P4R1H/ohman/issues/214) with a 60 W base uses the fixed 100 W Unleashed package setting from Gaming Hub. It requires AC power and a battery reading of at least 40%. This change needs an owner retest.
+On [8D2F](https://github.com/P4R1H/ohman/issues/212), Power gain adjusts the shared budget. With PawnIO, Eco and Balanced also check for a leftover 77/77 W CPU limit and lower PL1 to 45 W if the pair is enabled and unlocked.
+
 ### OMEN 15 and OMEN 17
+
+- On `878A`, a [Linux owner](https://github.com/P4R1H/ohman/issues/225) confirmed modes, Max, Manual, Curve, Auto and fan handoff. Their red on/off keyboard lacks RGB zones.
+  On Windows, [EC timeouts and unexpected hibernation](https://github.com/P4R1H/ohman/issues/226) are under investigation. Ohman skips direct controller access on this board. Auto uses the BIOS curve and Max remains available.
+- On [`84DB`](https://github.com/P4R1H/ohman/issues/222), an owner confirmed mode changes, keyboard zones, effects and CPU temperature. Individual fan controls remain unverified.
+- On `8F21` and `8F1E`, the gaming zone covers QWER and ASDF.
 
 | Model | Board ids |
 |---|---|
@@ -64,6 +72,7 @@ not, open an issue with OGH's log from a session where you switched to it.
 | OMEN 17 (17-db1xxx) | `8E10` ✓ |
 | HyperX OMEN 15-gb0xxx (2026) | `8EEC` ✓ |
 | HyperX OMEN 15-ga0xxx (2026) | `8EDD` ✓ |
+| HyperX OMEN 16-am2xxx (2026) | [`8F1E`](https://github.com/P4R1H/ohman/issues/208) |
 | HyperX OMEN 16-ap1xxx (2026) | `8F21` ✓ |
 | OMEN 15 / 17, 2018–2021 generations | `84DA`, `84DB`, `84DC`, `8572`, `8573`, `8575`, `8601`, `8602`, `8604`, `8605`, `8606`, `8607`, `860A`, `8746`, `8747`, `8748` ✓, `8749`, `874A`, `8786`, `8787` ✓, `8788`, `878A`, `878B`, `878C`, `87B5`, `886B`, `886C`, `88C8`, `88CB`, `88D1` ✓, `88D2` ✓, `88F4` ✓, `88F5`, `88F6`, `88F7` ✓, `88FD`, `88FE` ✓, `88FF`, `8900`, `8901`, `8902`, `8912` ✓, `8917`, `8918`, `8949`, `894A`, `89EB` |
 

@@ -31,7 +31,8 @@ namespace Ohman {
 
 /// <summary>A board that drives modes and max fan but refuses to say how fast its fans turn (8787, 8603).</summary>
 sealed class SilentFans : IHardware {
-    public int FanReads, ChassisReads, MaxOn;
+    public int FanReads, ChassisReads, MaxOn, Levels, Pl1, Pl2, Budget;
+    public bool Firmware, RefuseMode;
     public bool Answers;
     public bool IsDemo { get { return false; } }
     public int GetFanCount() { return 2; }
@@ -42,14 +43,22 @@ sealed class SilentFans : IHardware {
     public bool GetMaxFan() { return false; }
     public GpuPowerState GetGpuPower() { return new GpuPowerState(); }
     public SystemInfo GetSystemInfo() { return new SystemInfo(); }
-    public void SetMode(byte mode, bool byBios) { }
+    public void SetMode(byte mode, bool byBios) { if (RefuseMode) throw new Exception("mode refused"); Firmware = byBios; }
     public void SetMaxFan(bool on) { if (on) MaxOn++; }
-    public void SetFanLevels(int a, int b) { }
-    public void SetConcurrentTdp(int w) { }
-    public void SetCpuPowerLimits(int a, int b) { }
+    public void SetFanLevels(int a, int b) { Levels++; }
+    public void SetConcurrentTdp(int w) { Budget = w; }
+    public void SetCpuPowerLimits(int a, int b) { Pl1 = a; Pl2 = b; }
     public void SetGpuPower(bool c, bool p, int t) { }
     public int GetGpuMode() { return 0; }
     public void SetGpuMode(int m) { }
+}
+sealed class LimitPort : CpuPort {
+    public ulong Value = Pair;
+    public const ulong Pair = 77ul * 8 | (77ul * 8 << 32) | (1ul << 15) | (1ul << 47) | (1ul << 17);
+    public int Writes;
+    public override bool ReadMsr(uint reg, out ulong value) { value = reg == 0x606 ? 3ul : Value; return reg == 0x606 || reg == 0x610; }
+    public override bool WriteMsr(uint reg, ulong value) { if (reg != 0x610) throw new Exception(); Writes++; Value = value; return true; }
+    public override bool ReadPair(uint a, uint b, out ulong x, out ulong y) { x = y = 0; return false; }
 }
 sealed class Registers : IEcRegisters {
     public readonly byte[] Ram = new byte[256];
@@ -126,6 +135,7 @@ static class BoardTests {
         EcRetryTests();
         EffectTests();
         UnleashedTests();
+        DecemberBoards();
         StoredColourTests();
         MaxFanTests();
         FanStopTests();
@@ -325,6 +335,73 @@ static class BoardTests {
         var s = new Settings { NoPersist = true };
         s.Apply("ModeIndex", "3"); s.Apply("M3.Fan", "Max");
         Check(s.ModeIndex == 3 && s.Cur == s.Modes[3], "the settings file carries it");
+    }
+    static void DecemberBoards() {
+        foreach (string board in new[] { "8F21", "8f1e", "8912" }) {
+            bool wide = Platforms.WideGamingZone(board);
+            string keys = board == "8912" ? "WASD" : "QWERASDF";
+            var layout = KeyboardLayouts.Build(true, 4, wide);
+            Check(layout.FindAll(k => k.Zone == KeyboardLayouts.ZoneWasd).Count == keys.Length &&
+                layout.TrueForAll(k => k.Zone != KeyboardLayouts.ZoneWasd || (k.Label.Length == 1 && keys.Contains(k.Label))) &&
+                KeyboardLayouts.ZoneName(4, KeyboardLayouts.ZoneWasd, wide) == keys, board + " fourth lighting zone");
+        }
+        var hw = new SilentFans();
+        var e = Laptop(hw, "878A");
+        Check(e.P.Ec == null && e.P.FirmwareFansOnly && e.P.DriverFor == DriverFor.None, "878A skips PawnIO EC only");
+        e.S.FirmwareFansOnly = e.P.FirmwareFansOnly;
+        e.S.Cur.Fan = FanMode.Custom;
+        e.ApplyAll(false);
+        Check(hw.Firmware && e.S.Fan == FanMode.Auto && e.S.Cur.Fan == FanMode.Custom, "BIOS takes over without erasing the saved curve");
+        e.SetFan(FanMode.Max, 20, 20, false);
+        e.SetFan(FanMode.Manual, 20, 20, false);
+        Check(hw.MaxOn > 0 && hw.Levels == 0 && hw.Firmware && !e.CanSetFanLevels, "878A keeps Max and sends no fan levels");
+        Check(Laptop(hw, "8786").P.Ec != null, "neighbour keeps EC");
+
+        e = Laptop(hw, "8D87", 60);
+        e.BatteryPercent = 80;
+        hw.RefuseMode = true;
+        e.SetMode(3, false);
+        Check(hw.Pl1 == 0, "no raised package limit after refused mode");
+        hw.RefuseMode = false;
+        e.SetMode(3, false);
+        Check(e.ModeByte == 4 && hw.Pl1 == 100 && hw.Pl2 == 100 && hw.Budget == 0 && !e.HasPowerGain, "8D87 uses package pair in L8");
+        e.OnPowerSource(true);
+        Check(hw.Pl1 == 60 && hw.Pl2 == 60, "8D87 restores base when unplugged");
+        e.OnPowerSource(false);
+        e.SetMode(1, false);
+        Check(hw.Pl1 == 60 && hw.Pl2 == 60, "8D87 restores base in Balanced");
+        e.BatteryPercent = -1;
+        e.SetMode(3, false);
+        Check(hw.Pl1 == 60, "8D87 waits for a battery reading");
+        e.BatteryPercent = 80;
+        e.ApplyAll(false);
+        Check(hw.Pl1 == 100, "8D87 eligible again");
+        e.Park(true);
+        Check(hw.Pl1 == 60 && hw.Pl2 == 60, "8D87 drops the high limit on exit");
+        e = Laptop(hw, "8D87", 60);
+        e.BatteryPercent = 39;
+        e.SetMode(3, false);
+        Check(hw.Pl1 == 60 && !Laptop(hw, "8D87", 45).HasUnleashed, "8D87 battery and budget gates");
+
+        var port = new LimitPort();
+        e = Laptop(new DemoHardware(), "8D2F", 45);
+        e.Cpu = new IntelCpu(port);
+        e.SetMode(3, false);
+        e.SetTdpOffset(10, false);
+        Check(e.CurrentTdp == 55 && port.Writes == 0, "shared budget does not change PL1");
+        e.SetMode(0, false);
+        Check(port.Value == (LimitPort.Pair & ~0x7ffful | 45ul * 8), "8D2F restores PL1 only in Eco");
+        e.SetMode(2, false);
+        Check(port.Value == LimitPort.Pair && port.Writes == 2, "higher mode undoes our PL1 reduction");
+        e.SetMode(1, false);
+        port.Value ^= 1ul << 18;
+        e.SetMode(2, false);
+        Check(port.Writes == 3, "external time-window change cancels our restore");
+        foreach (ulong other in new[] { LimitPort.Pair | (1ul << 63), LimitPort.Pair - 8, LimitPort.Pair & ~(1ul << 15), LimitPort.Pair - (8ul << 32) }) {
+            port.Value = other;
+            e.SetMode(1, false);
+            Check(port.Value == other && port.Writes == 3, "locked, disabled or different limits left alone");
+        }
     }
     static int Level(Engine e, int fan) { return (int)typeof(Engine).GetField("curLevel" + fan, Private).GetValue(e); }
     /// <summary>A curve that stops the fans under 70 degrees, on a chip that sits right there (#210).</summary>

@@ -1724,7 +1724,7 @@ namespace Ohman {
             if (gran == "Zone") {
                 var z = SelectedZones();
                 var names = new List<string>();
-                foreach (int zz in KeyboardLayouts.DisplayOrder(E.Light.Zones)) if (Array.IndexOf(z, zz) >= 0) names.Add(KeyboardLayouts.ZoneName(E.Light.Zones, zz).ToLowerInvariant());
+                foreach (int zz in KeyboardLayouts.DisplayOrder(E.Light.Zones)) if (Array.IndexOf(z, zz) >= 0) names.Add(KeyboardLayouts.ZoneName(E.Light.Zones, zz, Platforms.WideGamingZone(E.Board)).ToLowerInvariant());
                 txtKeySel.Text = z.Length == E.Light.Zones ? L.T("every zone") : string.Join(" + ", names.ToArray());
                 return;
             }
@@ -1789,7 +1789,7 @@ namespace Ohman {
         List<KeyDef> BuildLayout() {
             var mcu = E.Light as McuKeyboardLighting;
             if (mcu != null) return mcu.Layout();
-            var layout = KeyboardLayouts.Build(E.Light.Numpad, E.Light.Zones);
+            var layout = KeyboardLayouts.Build(E.Light.Numpad, E.Light.Zones, Platforms.WideGamingZone(E.Board));
             var perKey = E.Light as PerKeyLighting;
             if (perKey != null) KeyboardLayouts.BindLamps(layout, perKey.Device);
             return layout;

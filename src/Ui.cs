@@ -584,7 +584,7 @@ namespace Ohman {
             modeSeg = new Seg(L.All(ModeNames), ModeSubs, null, Seg.Kind.Page);
             F<Border>("ModeHost").Child = modeSeg;
             modeSeg.Picked += ApplyModeAsync;
-            fanLinks = new LinkSeg(new[] { L.T("Auto"), L.T("Max"), L.T("Manual") }, 18, 13, 3, new[] { L.T("This model's own curve"), L.T("Both fans at full speed"), L.T("Your own levels or curve, on the Fans page") });
+            fanLinks = E.P.FirmwareFansOnly ? new LinkSeg(new[] { L.T("Auto"), L.T("Max") }, 18, 13, 3, new[] { L.T("This model's own curve"), L.T("Both fans at full speed") }) : new LinkSeg(new[] { L.T("Auto"), L.T("Max"), L.T("Manual") }, 18, 13, 3, new[] { L.T("This model's own curve"), L.T("Both fans at full speed"), L.T("Your own levels or curve, on the Fans page") });
             F<Border>("FanLinksHost").Child = fanLinks;
             fanLinks.Picked += delegate(int i) {
                 if (i == 0) Bg(delegate { E.SetFan(FanMode.Auto, E.S.Fan1, E.S.Fan2, false); });
@@ -613,8 +613,9 @@ namespace Ohman {
         }
 
         void BuildFans() {
-            fanSeg = new Seg(L.All(Choice.Fan), new[] { L.T("This model's own curve"), L.T("Both fans at full speed"), L.T("Your own curve, remembered per mode"), L.T("Fixed levels, held") }, null, Seg.Kind.Page);
+            fanSeg = E.P.FirmwareFansOnly ? new Seg(new[] { L.T("Auto"), L.T("Max") }, new[] { L.T("This model's own curve"), L.T("Both fans at full speed") }, null, Seg.Kind.Page) : new Seg(L.All(Choice.Fan), new[] { L.T("This model's own curve"), L.T("Both fans at full speed"), L.T("Your own curve, remembered per mode"), L.T("Fixed levels, held") }, null, Seg.Kind.Page);
             F<Border>("FanSegHost").Child = fanSeg;
+            if (E.P.FirmwareFansOnly) F<Border>("CurveHost").Visibility = Visibility.Collapsed;
             fanSeg.Picked += delegate(int i) {
                 FanMode m = Choice.FanModes[i];
                 int f1 = (int)slFan1.Value, f2 = (int)slFan2.Value;
@@ -1103,7 +1104,7 @@ namespace Ohman {
 
             // Fan
             var fanMenu = new WF.ToolStripMenuItem(L.T("Fan"));
-            for (int i = 0; i < Choice.Fan.Length; i++) {
+            for (int i = 0; i < (E.P.FirmwareFansOnly ? 2 : Choice.Fan.Length); i++) {
                 FanMode m = Choice.FanModes[i];
                 var it = Item(L.T(Choice.Fan[i]), delegate { Bg(delegate { E.SetFan(m, E.S.Fan1, E.S.Fan2, false); }); });
                 trayFan.Add(it);
@@ -1738,7 +1739,7 @@ namespace Ohman {
             if (gran == "Zone") {
                 var z = SelectedZones();
                 var names = new List<string>();
-                foreach (int zz in KeyboardLayouts.DisplayOrder(E.Light.Zones)) if (Array.IndexOf(z, zz) >= 0) names.Add(KeyboardLayouts.ZoneName(E.Light.Zones, zz).ToLowerInvariant());
+                foreach (int zz in KeyboardLayouts.DisplayOrder(E.Light.Zones)) if (Array.IndexOf(z, zz) >= 0) names.Add(KeyboardLayouts.ZoneName(E.Light.Zones, zz, Platforms.WideGamingZone(E.Board)).ToLowerInvariant());
                 txtKeySel.Text = z.Length == E.Light.Zones ? L.T("every zone") : string.Join(" + ", names.ToArray());
                 return;
             }
@@ -1803,7 +1804,7 @@ namespace Ohman {
         List<KeyDef> BuildLayout() {
             var mcu = E.Light as McuKeyboardLighting;
             if (mcu != null) return mcu.Layout();
-            var layout = KeyboardLayouts.Build(E.Light.Numpad, E.Light.Zones);
+            var layout = KeyboardLayouts.Build(E.Light.Numpad, E.Light.Zones, Platforms.WideGamingZone(E.Board));
             var perKey = E.Light as PerKeyLighting;
             if (perKey != null) KeyboardLayouts.BindLamps(layout, perKey.Device);
             return layout;
@@ -1913,7 +1914,7 @@ namespace Ohman {
                 curveView.UserFloor = f == FanMode.Custom && floor > E.P.Curve.Floor ? floor : 0;
                 if (f == FanMode.Auto) {
                     curveView.Levels = E.VendorCurveAt(false);
-                    txtCurveTitle.Text = L.T("This model's curve");
+                    txtCurveTitle.Text = E.P.FirmwareFansOnly ? L.T("BIOS fan control") : L.T("This model's curve");
                     txtCurveHint.Text = L.T("read-only");
                 } else if (f == FanMode.Custom) {
                     if (!curveDebounce.IsEnabled && !curveView.Dragging && Volatile.Read(ref curvePending) == 0) curveView.Levels = (int[])(curveGpu ? S.Cur.GpuCurveLevels : S.Cur.CurveLevels).Clone();
@@ -1961,7 +1962,7 @@ namespace Ohman {
         }
         void UpdateFanFooter() {
             var S = E.S;
-            bool link = S.Fan == FanMode.Auto || S.Fan == FanMode.Custom;
+            bool link = !E.P.FirmwareFansOnly && (S.Fan == FanMode.Auto || S.Fan == FanMode.Custom);
             btnFanAction.Visibility = link ? Visibility.Visible : Visibility.Collapsed;
             txtFanRight.Visibility = link ? Visibility.Collapsed : Visibility.Visible;
             btnFanAction.Text = S.Fan == FanMode.Auto ? L.T("Edit as curve") : L.T("Reset curve");
