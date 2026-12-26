@@ -56,6 +56,28 @@ sealed class Registers : IEcRegisters {
     public int Read(byte r, out byte v) { v = Ram[r]; return 0; }
     public int Write(byte r, byte v) { Ram[r] = v; return 0; }
 }
+sealed class GpuPowerStub : IHardware {
+    public GpuPowerState Gpu = new GpuPowerState { CustomTgp = false, Ppab = true, PeakTemp = 87 };
+    public bool Fail, LastCustomTgp, LastPpab;
+    public int Writes, LastPeakTemp;
+    public bool IsDemo { get { return false; } }
+    public int GetFanCount() { return 2; }
+    public int GetFanCountPassive() { return 2; }
+    public int GetFanTableMax() { return 43; }
+    public int[] GetFanLevels() { return new[] { 20, 20 }; }
+    public int GetTemperature() { return 45; }
+    public bool GetMaxFan() { return false; }
+    public GpuPowerState GetGpuPower() { if (Fail) throw new BiosException(Bios.OP_GPU_POWER_GET, 3); return Gpu; }
+    public SystemInfo GetSystemInfo() { return new SystemInfo { Valid = true, ThermalPolicy = 0 }; }
+    public void SetMode(byte mode, bool byBios) { }
+    public void SetMaxFan(bool on) { }
+    public void SetFanLevels(int a, int b) { }
+    public void SetConcurrentTdp(int w) { }
+    public void SetCpuPowerLimits(int a, int b) { }
+    public void SetGpuPower(bool c, bool p, int t) { if (Fail) throw new BiosException(Bios.OP_GPU_POWER_SET, 3); Writes++; LastCustomTgp = c; LastPpab = p; LastPeakTemp = t; }
+    public int GetGpuMode() { return 0; }
+    public void SetGpuMode(int m) { }
+}
 
 static class BoardTests {
     const BindingFlags Private = BindingFlags.NonPublic | BindingFlags.Instance;
@@ -130,6 +152,7 @@ static class BoardTests {
         MaxFanTests();
         FanStopTests();
         OverlayTests();
+        GpuPowerTests();
     }
     static void Set(Engine e, string field, object value) { typeof(Engine).GetField(field, Private).SetValue(e, value); }
     static Engine Laptop(IHardware hw, string board, int budget = 0) {
@@ -362,5 +385,37 @@ static class BoardTests {
         e.SetFan(FanMode.Manual, 30, 30, false);
         e.ToggleMaxFan(); e.ToggleMaxFan();
         Check(e.S.Fan == FanMode.Manual, "and the same from the hotkey");
+    }
+    /// <summary>Boards where 0x1A drives GPU power on its own: skip 0x22 and heal only old Eco's PPAB=0 / 75 C.</summary>
+    static void GpuPowerTests() {
+        Check(Platforms.NoGpuPower("8C2F") && !Platforms.NoGpuPower("8BCD"), "8C2F leaves GPU power to 0x1A; other boards keep 0x22");
+        var heal = typeof(Engine).GetMethod("HealGpuPower", Private);
+        var hw = new GpuPowerStub();
+        var e = Laptop(hw, "8C2F");
+        e.SetMode(0, false); e.SetMode(1, false); e.SetMode(2, false); e.ApplyAll(false);
+        Check(!e.P.HasGpuPower && hw.Writes == 0, "8C2F never writes 0x22 across modes");
+
+        hw.Gpu = new GpuPowerState { CustomTgp = false, Ppab = false, PeakTemp = 75 };
+        heal.Invoke(e, null);
+        Check(hw.Writes == 1 && !hw.LastCustomTgp && hw.LastPpab && hw.LastPeakTemp == 87, "startup heals PPAB=0 / 75 C back to Dynamic Boost and 87 C");
+
+        hw.Gpu = new GpuPowerState { CustomTgp = true, Ppab = false, PeakTemp = 75 };
+        heal.Invoke(e, null);
+        Check(hw.Writes == 2 && hw.LastCustomTgp && hw.LastPpab && hw.LastPeakTemp == 87, "startup heal preserves cTGP");
+
+        hw.Gpu = new GpuPowerState { CustomTgp = false, Ppab = true, PeakTemp = 80 };
+        heal.Invoke(e, null);
+        hw.Gpu = new GpuPowerState { CustomTgp = false, Ppab = false, PeakTemp = 87 };
+        heal.Invoke(e, null);
+        Check(hw.Writes == 2, "startup heal ignores states other than PPAB=0 and 75 C");
+
+        hw.Fail = true;
+        heal.Invoke(e, null);
+        Check(hw.Writes == 2, "startup heal handles firmware failure cleanly");
+
+        hw.Fail = false;
+        hw.Gpu = new GpuPowerState { CustomTgp = false, Ppab = false, PeakTemp = 75 };
+        heal.Invoke(Laptop(hw, "8BCD"), null);
+        Check(hw.Writes == 2, "startup heal does not touch boards outside BiosManagesGpuPower");
     }
 }
