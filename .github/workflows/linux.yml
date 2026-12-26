@@ -94,6 +94,12 @@ jobs:
           bin=linux/.build/bin
           xvfb-run -a -s "-screen 0 1920x1080x24" bash linux/test/overlay.sh "$PWD/$bin/ohman-probe/Release/net8.0/ohman-probe" "$PWD/$bin/ohman/Release/net8.0/ohman" "$RUNNER_TEMP"
 
+      - name: The overlay on a Wayland layer
+        run: |
+          sudo apt-get install -y -q --no-install-recommends sway grim >/dev/null
+          bin="$PWD/linux/.build/bin"
+          xvfb-run -a -s "-screen 0 1920x1080x24" bash linux/test/overlay-layer.sh "$bin/ohman/Release/net8.0/ohman" "$RUNNER_TEMP" "$bin/ohman-probe/Release/net8.0/ohman-probe"
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:

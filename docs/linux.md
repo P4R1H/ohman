@@ -184,6 +184,9 @@ the tray menu, the on-screen flash, start at login, and the same window, page fo
   out. On Wayland there is no shortcut for it, so pick "In-game" or "Always" on the Overlay page; and over a
   game that draws straight to Wayland it stays up when you switch to another window, because Wayland does not
   say which window is in front.
+  On niri, Ohman uses Wayland layer shell to keep the panel in the selected position when you move
+  Ohman or close it to the tray. The compositor chooses the output when the panel opens. If layer shell
+  is unavailable, Ohman falls back to XWayland, where xwayland-satellite can attach it to another window.
 - **The benchmark measures through [MangoHud](https://github.com/flightlessmango/MangoHud)** instead of
   PresentMon. The game has to be started with MangoHud and its control socket; the Benchmark page gives the
   launch option to copy when it finds no such game. See [benchmark.md](benchmark.md).

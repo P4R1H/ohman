@@ -15,7 +15,7 @@
 //  - Frames come from src\linux\Frames.cs, which follows a window rather than a process: the X server knows windows.
 //  - OverlayWindow is an override-redirect X11 window (X11.Float): no window manager places it, focuses it, lists it or
 //    puts a full-screen game above it, on X11 or for XWayland's windows under Wayland. An empty input shape lets every
-//    click through.
+//    click through. On niri, WaylandOverlay anchors the same panel directly to the output instead.
 //  - While the page is open the overlay sits over Ohman's window if the two overlap. Windows puts it underneath; here
 //    nothing below a floating window can be asked for.
 //  - Nothing says when another window comes to the front, so OverlayHost looks every two seconds while the overlay is on
@@ -373,6 +373,8 @@ namespace Ohman {
         readonly int self = Process.GetCurrentProcess().Id;
         OverlayLook look;
         OverlayWindow window;
+        WaylandOverlay layer;
+        bool useLayer = WaylandOverlay.OnNiri;
         IntPtr over;                                          // the window the overlay belongs to right now
         bool page;                                            // Ohman's Overlay page is open
         int front = -1;                                       // whose window was in front at the last look
@@ -391,7 +393,7 @@ namespace Ohman {
             owner.PropertyChanged += delegate(object o, AvaloniaPropertyChangedEventArgs e) { if (page && e.Property == WindowBase.IsActiveProperty) Check(); };
         }
         /// <summary>It is on screen, or about to be: the sensors keep a second's pace for it.</summary>
-        public bool Showing { get { return window != null && window.IsVisible; } }
+        public bool Showing { get { return layer != null || (window != null && window.IsVisible); } }
         bool Everywhere { get { return look.Always || pinned; } }
         const OverlayItem NeedsGame = OverlayItem.Fps | OverlayItem.Low | OverlayItem.FrameTime | OverlayItem.Clocks;
         public bool Held { get { return held; } }
@@ -511,17 +513,33 @@ namespace Ohman {
             d.Blank = framesOnly && pinned && look.WantsFrames;
             if (look.Show == OverlayItem.None || (framesOnly && !d.Blank)) { Hide(); return; }
             bool was = Showing;
+            Screen screen = preview ? owner.Screens.ScreenFromWindow(owner) ?? ScreenOf(IntPtr.Zero) : ScreenOf(over);
+            if (screen == null) { Hide(); return; }
+            if (useLayer) {
+                try {
+                    if (layer != null && layer.ScreenBounds != screen.Bounds) DropLayer();
+                    layer ??= new WaylandOverlay();
+                    layer.Display(look, d, screen, d.Game && !preview);
+                } catch (Exception ex) {
+                    DropLayer();
+                    useLayer = false;
+                    Log.Write("Overlay falling back to X11: " + ex.Message);
+                }
+                if (layer != null) { if (!was) Tell(); return; }
+            }
             if (window == null) window = new OverlayWindow();
-            window.Display(look, d, preview ? owner.Screens.ScreenFromWindow(owner) ?? ScreenOf(IntPtr.Zero) : ScreenOf(over), over, preview);
+            window.Display(look, d, screen, over, preview);
             if (!was) Tell();
         }
-        void Hide() { if (!Showing) return; window.Off(); Tell(); }
+        void DropLayer() { layer?.Dispose(); layer = null; }
+        void Hide() { if (!Showing) return; DropLayer(); window?.Off(); Tell(); }
         void Tell() { var c = ShowingChanged; if (c != null) c(); }
         public void Dispose() {
             if (disposed) return;
             disposed = true;
             tick.Stop();
             meter.Dispose();
+            DropLayer();
             if (window != null) window.Close();
         }
     }
