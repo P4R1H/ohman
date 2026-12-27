@@ -267,9 +267,21 @@ own fan table when that is above 57. The fan floor, the keep-alive rule and the 
 - What launches the OGH main app on Fn+F12 when `OmenCommandCenterBackground` is not running (observed once;
   HP's `OMENKeyboardRemapper` and the `OmenOverlay` tasks are candidates).
 
-## 11. Battery charge limit: not reachable from here
+## 11. Battery charge limit: on/off, through commandtype 0x2B
 
-Recorded so nobody spends another evening on it. `MasonDye/OmenXHub` took this apart on an OMEN 16-am0xxx
+Corrected 2026-12-27. The mailbox does have a call for this, which the scan below did not cover: commandtype
+`0x2B` under command `1` (read) and `2` (write), the two Ohman already uses for graphics mode. The Linux
+kernel drives it in `hp-wmi.c` (`HPWMI_BATTERY_CHARGE_MODE`). The mode goes in the second byte written
+(`0x00` auto, `0x05` block) and comes back in the first byte read (`0` auto, `1` charging, `2` discharging
+or on battery, `4`..`6` blocked). It is a switch, not a percentage, so Ohman watches the level itself.
+
+Tested on 8BA9 (BIOS F.26) under Linux: block stops charging on the charger, auto resumes it, and the block
+survives unplugging, sleep, restart and shutdown. Not tested under Windows. Other values of that byte force a
+discharge or disconnect the battery; Ohman sends none of them.
+
+The earlier account, for the BIOS it was measured on:
+
+`MasonDye/OmenXHub` took this apart on an OMEN 16-am0xxx
 (BIOS F.12) in August 2026 and published the negative result, which matches what the mailbox looks like from
 our side:
 

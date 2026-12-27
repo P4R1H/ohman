@@ -15,6 +15,7 @@
 //                                      the Windows build's
 //   ohman-probe call <commandHex> <typeHex> <outSize> [bytes...]
 //                                      one raw mailbox call, e.g. call 20008 28 128 00 00 00 00
+//   ohman-probe charge-auto            allow the battery to charge normally again (the charge limit's off switch)
 //   ohman-probe ec <registerHex>       one EC register, read
 //   ohman-probe msr <registerHex>      one MSR (of the ones Ohman reads), core 0
 //   ohman-probe hid                    the HID collections hidraw shows, as the lighting code sees them
@@ -59,6 +60,7 @@ namespace Ohman {
                 if (rest.Count > 0) {
                     switch (rest[0].ToLowerInvariant()) {
                         case "call": return RawCall(rest);
+                        case "charge-auto": return ChargeAuto();
                         case "ec": return RawEc(rest);
                         case "msr": return RawMsr(rest);
                         case "hid": return ListHid();
@@ -187,6 +189,15 @@ namespace Ohman {
             } catch (BiosException ex) {
                 Console.WriteLine("rc=" + ex.Code + "  (the firmware refused)");
             }
+            return 0;
+        }
+
+        /// <summary>What the uninstaller runs: the firmware would otherwise keep a charge block with nothing left
+        /// to lift it. Says nothing on a board Ohman never blocks.</summary>
+        static int ChargeAuto() {
+            if (!Platforms.ChargeLimit(Platforms.ReadBoard())) return 0;
+            new Bios().SetChargeBlock(false);
+            Console.WriteLine("battery charging back to normal");
             return 0;
         }
 

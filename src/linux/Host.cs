@@ -35,6 +35,10 @@ namespace Ohman {
         public static bool BacklightKeyIsSilent { get { return true; } }
         /// <summary>Ohman can draw its numbers over a game itself (src\linux\Frames.cs, linux\app\OverlayUi.cs).</summary>
         public const bool HasOverlay = true;
+        /// <summary>Ohman can hold the battery at 80% on the boards it was tested on.</summary>
+        public static bool HasChargeLimit { get { return true; } }
+        /// <summary>Ohman is set to start again with the next session.</summary>
+        public static bool StartsWithSession { get { return Autostart.IsOn(); } }
         /// <summary>What the optional driver is called on this system, for the UI's wording.</summary>
         public const string DriverName = "ohman-wmi";
         /// <summary>What to tell somebody whose module or helper is not there. The installer leaves a copy of

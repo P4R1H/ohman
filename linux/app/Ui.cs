@@ -38,6 +38,7 @@
 //  - Rows and words that only make sense on one system follow Host's flags (HostRows): "Take over the OMEN key",
 //    the system power profile row, the benchmark overlay row, the Windows lighting choice, the driver's install /
 //    update / remove links. Restart is "systemctl reboot" behind the same question.
+//  - "Battery charge limit", the last row under Power, has no WPF counterpart yet (Host.HasChargeLimit).
 //  - Every TextBlock built here is a WpfTextBlock (Controls.cs), which measures a line the way WPF does, so the
 //    pages come out the same height as on Windows.
 //  - Tool tips on a Run (the CPU wattage, the big CPU number) sit on the whole TextBlock: an Avalonia Run takes none.
@@ -185,10 +186,10 @@ namespace Ohman {
         string updateTitleFor = "?";        // staged version the title was last built for ("" = none); "?" = not built yet
         StackPanel updateText;
         NavBtn navUpdate;
-        Control keyCmdRow, gfxRow, hzRow, lowHzRow, gpuRow;
+        Control keyCmdRow, gfxRow, hzRow, lowHzRow, gpuRow, chargeRow;
         TextBox txtKeyCmd;
         Ellipse keyDot;
-        ToggleButton tgSuppress, tgHotkeys, tgAutostart, tgEcoBattery, tgSyncPower, tgLowHzBattery, tgTrayTemp, tgGuard, tgUpdateAuto, tgLightPage, tgBenchPill;
+        ToggleButton tgSuppress, tgHotkeys, tgAutostart, tgEcoBattery, tgCharge, tgSyncPower, tgLowHzBattery, tgTrayTemp, tgGuard, tgUpdateAuto, tgLightPage, tgBenchPill;
         Border lightPageRow;
         TextBlock txtLightPageSub;
         // hotkeys
@@ -554,6 +555,8 @@ namespace Ohman {
             guardLine = F<WrapPanel>("GuardLine");
             btnGuard = F<Button>("BtnGuard");
             tgEcoBattery = F<ToggleButton>("TgEcoBattery");
+            chargeRow = F<Control>("ChargeRow");
+            tgCharge = F<ToggleButton>("TgCharge");
             tgLowHzBattery = F<ToggleButton>("TgLowHzBattery");
             tgSyncPower = F<ToggleButton>("TgSyncPower");
             tgTrayTemp = F<ToggleButton>("TgTrayTemp");
@@ -874,6 +877,7 @@ namespace Ohman {
             AddHandler(KeyDownEvent, OnHotkeyCapture, RoutingStrategies.Tunnel);
             Deactivated += delegate { StopListening(); };     // another window took the keyboard; the keys are not coming here
             OnSwitch(tgEcoBattery, delegate(bool on) { Bg(delegate { E.SetEcoOnBattery(on); }); });
+            OnSwitch(tgCharge, delegate(bool on) { Bg(delegate { E.SetChargeLimit(on); }); });
             OnSwitch(tgSyncPower, delegate(bool on) { Bg(delegate { E.SetSyncWinPower(on); }); });
             OnSwitch(tgLowHzBattery, delegate(bool on) { Bg(delegate { E.SetLowHzOnBattery(on); }); });
             OnSwitch(tgBenchPill, delegate(bool on) {
@@ -2465,6 +2469,8 @@ namespace Ohman {
                 if (!GlobalKeys.Available && screenshotPath == null) hk = "Not in this session: " + GlobalKeys.Why + (omen != null ? " · Fn+F12 " + omen : "");
                 if (hk != hotkeySubFor) { hotkeySubFor = hk; txtHotkeysSub.Text = hk; if (hotkeysOpen) BuildHotkeyPanel(); }
                 tgEcoBattery.IsChecked = S.EcoOnBattery;
+                chargeRow.IsVisible = E.CanChargeLimit;
+                tgCharge.IsChecked = S.ChargeLimit;
                 tgSyncPower.IsChecked = S.SyncWinPower;
                 tgAutostart.IsChecked = autostart;
                 demoBadge.IsVisible = E.Hw.IsDemo && screenshotPath == null;

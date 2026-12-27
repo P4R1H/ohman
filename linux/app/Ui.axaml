@@ -753,6 +753,16 @@
                 <ToggleButton x:Name="TgGuard" Grid.Column="2" Theme="{StaticResource Switch}"/>
               </Grid>
             </Border>
+            <Border x:Name="ChargeRow" IsVisible="False" BorderBrush="{StaticResource Line2}" BorderThickness="0,1,0,0" Padding="0,14">
+              <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <StackPanel VerticalAlignment="Center" Margin="0,0,18,0">
+                  <o:WpfTextBlock Text="Battery charge limit" Classes="Row"/>
+                  <o:WpfTextBlock Text="Stops at 80%, charges again below 75%" Classes="RowSub"/>
+                </StackPanel>
+                <ToggleButton x:Name="TgCharge" Grid.Column="1" Theme="{StaticResource Switch}"/>
+              </Grid>
+            </Border>
 
             <o:WpfTextBlock x:Name="SecDisplay" Text="DISPLAY" Margin="0,26,0,6"/>
             <Border x:Name="GfxRow" IsVisible="False" BorderBrush="{StaticResource Line2}" BorderThickness="0,1,0,0" Padding="0,14">

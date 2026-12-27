@@ -197,6 +197,8 @@ namespace Ohman {
             { "Follows the mode", "跟随性能模式" },
             { "Eco on battery", "使用电池时自动节能" },
             { "Restores your mode when plugged in", "接通电源后自动恢复原模式" },
+            { "Battery charge limit", "电池充电上限" },
+            { "Stops at 80%, charges again below 75%", "充到 80% 停止，低于 75% 时继续充电" },
             { "Sync Windows power mode", "同步 Windows 电源模式" },
             { "Efficiency · Balanced · Best performance", "最佳能效 · 平衡 · 最佳性能" },
             { "Thermal guard", "过热保护" },

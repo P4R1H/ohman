@@ -84,6 +84,12 @@ namespace Ohman {
         /// <summary>Graphics mode: 0 Hybrid, 1 Discrete, 2 Optimus, 3 iGPU only. Legacy mailbox (command 1 read / 2 write, type 0x52).</summary>
         int GetGpuMode();
         void SetGpuMode(int mode);                  // takes effect after a restart on every generation before HP's "26C1" cycle
+        /// <summary>Battery charging mode (commandtype 0x2B, command 1 read / 2 write, hp-wmi.c): 0 auto, 1 charging,
+        /// 2 discharging or on battery, 4..6 charging blocked.</summary>
+        int GetChargeMode();
+        /// <summary>Stop charging while on the charger, or charge normally again. The firmware keeps it across
+        /// sleep, restarts and shutdown.</summary>
+        void SetChargeBlock(bool block);
     }
 
     /// <summary>Real BIOS access via WMI. Thread-safe (one call at a time).</summary>
@@ -263,6 +269,12 @@ namespace Ohman {
         // Graphics switching lives in the legacy mailbox: command 1 = read BIOS config, 2 = write; type 0x52.
         // OGH: mode = data[0] & 0x7F; on write, bit 7 set means "no reboot" and is only used on platforms from cycle 26C1 on.
         public const uint CMD_BIOS_READ = 1, CMD_BIOS_WRITE = 2, OP_GPU_MODE = 0x52;
+        public const uint OP_CHARGE_MODE = 0x2B;
+
+        public int GetChargeMode() { var d = Call(CMD_BIOS_READ, OP_CHARGE_MODE, Z4, 4); return d.Length > 0 ? d[0] : -1; }
+        // Byte 1 is the mode. These two are the only values ever sent: the same field also takes a forced
+        // discharge, a hold that outlives a shutdown and a battery disconnect.
+        public void SetChargeBlock(bool block) { Call(CMD_BIOS_WRITE, OP_CHARGE_MODE, new byte[] { 0, (byte)(block ? 0x05 : 0x00), 0, 0 }, 0); }
         // Four zero bytes, not an empty buffer. hpqBDataIn sizes the input from Size, so an empty one reaches
         // the firmware as a 16 byte buffer; ACPI methods that build fields at fixed offsets then fault. Mainline
         // hp-wmi carries a fix for exactly this - "Resolve WMI query failures on some devices", found on an
@@ -332,6 +344,9 @@ namespace Ohman {
         int gpuMode = 0;
         public int GetGpuMode() { return gpuMode; }
         public void SetGpuMode(int m) { gpuMode = m; }
+        bool chargeBlocked;
+        public int GetChargeMode() { return chargeBlocked ? 4 : 0; }
+        public void SetChargeBlock(bool block) { chargeBlocked = block; }
     }
 }
 

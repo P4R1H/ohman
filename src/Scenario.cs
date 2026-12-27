@@ -48,6 +48,8 @@ namespace Ohman {
         public void SetGpuPower(bool customTgp, bool ppab, int peakTemp) { Note("SetGpuPower cTGP=" + B(customTgp) + " PPAB=" + B(ppab) + " peak=" + peakTemp); inner.SetGpuPower(customTgp, ppab, peakTemp); }
         public int GetGpuMode() { int r = inner.GetGpuMode(); Note("GetGpuMode -> " + r); return r; }
         public void SetGpuMode(int mode) { Note("SetGpuMode " + mode); inner.SetGpuMode(mode); }
+        public int GetChargeMode() { return inner.GetChargeMode(); }
+        public void SetChargeBlock(bool block) { Note("SetChargeBlock " + block); inner.SetChargeBlock(block); }
     }
 
     /// <summary>The engine's keyboard with every write written down.</summary>

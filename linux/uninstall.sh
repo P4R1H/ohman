@@ -97,6 +97,12 @@ if [ "$STAGED" = 0 ] && pgrep -x ohman >/dev/null 2>&1; then
     done
 fi
 
+# A battery charge block lives in the firmware and would outlast Ohman. Before the module goes.
+if [ "$STAGED" = 0 ] && [ -x "$PREFIX/ohman-probe" ]; then
+    "$PREFIX/ohman-probe" charge-auto 2>/dev/null \
+        || warn "could not check the battery charge limit: if the battery will not charge, reinstall Ohman and turn the limit off"
+fi
+
 # Then the fans, whatever the window managed to do: the kernel's own hp-wmi driver gets them back in
 # automatic. (A fan level the firmware was given expires by itself after two minutes in any case.)
 if [ "$STAGED" = 0 ]; then
