@@ -798,11 +798,9 @@ namespace Ohman {
                         MaxFan(false, "Reset max fan");
                         if (Route == FanRoute.Ec) ReleaseEcFans("reset");
                         else WriteLevels(P.Curve.Fallback, P.Curve.Fallback, "Reset fan level");
-                        if (P.HasGpuPower) Try(delegate { Hw.SetGpuPower(P.GpuBoost[0] != 0, P.GpuBoost[1] != 0, P.GpuBoost[3]); }, "Reset GPU power");
                         Try(delegate { Hw.SetMode(P.ModeBalanced, true); }, "Reset mode");
                         exitMode = P.ModeBalanced;   // Park re-sends the mode on the way out; it must not undo this one
                     }
-                    if (S.SyncWinPower) SetWinPowerOverlay(1);
                     done.Add("set the mode back to balanced and handed the fans back");
                 } catch (Exception ex) { Log.Write("reset firmware: " + ex.Message); }
             }
