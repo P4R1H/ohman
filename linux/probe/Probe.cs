@@ -15,6 +15,7 @@
 //                                      the Windows build's
 //   ohman-probe call <commandHex> <typeHex> <outSize> [bytes...]
 //                                      one raw mailbox call, e.g. call 20008 28 128 00 00 00 00
+//   ohman-probe charge-auto            allow the battery to charge normally again (the charge limit's off switch)
 //   ohman-probe ec <registerHex>       one EC register, read
 //   ohman-probe msr <registerHex>      one MSR (of the ones Ohman reads), core 0
 //   ohman-probe hid                    the HID collections hidraw shows, as the lighting code sees them
@@ -59,6 +60,7 @@ namespace Ohman {
                 if (rest.Count > 0) {
                     switch (rest[0].ToLowerInvariant()) {
                         case "call": return RawCall(rest);
+                        case "charge-auto": return ChargeAuto();
                         case "ec": return RawEc(rest);
                         case "msr": return RawMsr(rest);
                         case "hid": return ListHid();
@@ -188,6 +190,19 @@ namespace Ohman {
                 Console.WriteLine("rc=" + ex.Code + "  (the firmware refused)");
             }
             return 0;
+        }
+
+        /// <summary>What the uninstaller runs, and the way out by hand. 0 the firmware says charging is back,
+        /// 3 sent but it cannot say (on battery), 1 it did not work.</summary>
+        static int ChargeAuto() {
+            if (!Platforms.ChargeLimit(Platforms.ReadBoard())) return 0;
+            var bios = new Bios();
+            bios.SetChargeBlock(false);
+            int mode = bios.GetChargeMode();
+            if (!Power.OnBattery() && (mode == 0 || mode == 1)) { Console.WriteLine("battery charging is back to normal"); return 0; }
+            if (mode >= 4 && mode <= 6) { Console.WriteLine("the firmware still reports charging as blocked"); return 1; }
+            Console.WriteLine("asked the firmware to charge normally; plug in the charger to check");
+            return 3;
         }
 
         static int RawEc(List<string> a) {
@@ -449,6 +464,63 @@ namespace Ohman {
             }
         }
 
+        /// <summary>The charge limit's record of its own block, on simulated hardware and a settings directory
+        /// of the test's own: an unblock that fails must be tried again, and a block Ohman did not set left alone.</summary>
+        static void ChargeChecks() {
+            string tmp = Path.Combine(Path.GetTempPath(), "ohman-charge-" + Environment.ProcessId);
+            string was = Environment.GetEnvironmentVariable("OHMAN_HOME");
+            Environment.SetEnvironmentVariable("OHMAN_HOME", tmp);
+            try {
+                var hw = new DemoHardware();
+                Func<bool, Engine> start = on => new Engine(hw, new Settings { NoPersist = true, ChargeLimit = on }) { BiosOk = true, Supported = true, Board = "8BA9" };
+                Func<bool> blocked = () => hw.GetChargeMode() == 4;
+
+                var e = start(false);
+                e.BatteryPercent = 85;
+                e.SetChargeLimit(true);
+                Check("charge limit: blocks above 80 and records it", blocked() && Host.ChargeHeld, "");
+
+                hw.RefuseUnblock = 1;
+                e.SetChargeLimit(false);
+                Check("charge limit: a failed unblock stays on record", blocked() && Host.ChargeHeld, "");
+                e.BatteryPercent = 35;
+                e.OnPowerSource(false);
+                Check("charge limit: and the next check lifts it", !blocked() && !Host.ChargeHeld, "");
+
+                e.BatteryPercent = 85;
+                e.SetChargeLimit(true);
+                hw.RefuseUnblock = 1;
+                e.SetChargeLimit(false);
+                e = start(false);
+                e.RetryChargeRelease();
+                Check("charge limit: a start lifts what the last run could not", !blocked() && !Host.ChargeHeld, "");
+
+                e.BatteryPercent = 85;
+                e.SetChargeLimit(true);
+                e.OnBattery = true;
+                e.SetChargeLimit(false);
+                Check("charge limit: on battery it cannot be confirmed, so the record stays", Host.ChargeHeld, "");
+                e.OnPowerSource(false);
+                Check("charge limit: and goes once the charger is in", !Host.ChargeHeld, "");
+
+                e.SetChargeLimit(true);
+                hw.RefuseUnblock = 1;
+                e.Park(false);
+                Check("charge limit: exit tries again after a failure", !blocked() && !Host.ChargeHeld, "");
+
+                hw.SetChargeBlock(true);
+                e = start(false);
+                e.RetryChargeRelease();
+                e.OnPowerSource(false);
+                e.Park(false);
+                Check("charge limit: a block Ohman did not set is left alone", blocked(), "");
+            } catch (Exception ex) { Check("charge limit", false, ex.ToString()); }
+            finally {
+                Environment.SetEnvironmentVariable("OHMAN_HOME", was);
+                try { Directory.Delete(tmp, true); } catch { }
+            }
+        }
+
         static int SelfTest() {
             failures = 0;
             const string xr = "Screen 0: minimum 320 x 200, current 4480 x 1440, maximum 16384 x 16384\n"
@@ -496,6 +568,7 @@ namespace Ohman {
 
             BenchChecks();
             PowerProfileChecks();
+            ChargeChecks();
 
             // The stock driver's fan mode, against directories of ordinary files standing in for its hwmon node.
             string tmp = Path.Combine(Path.GetTempPath(), "ohman-selftest-" + Environment.ProcessId);

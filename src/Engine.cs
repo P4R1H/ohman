@@ -110,6 +110,7 @@ namespace Ohman {
         public bool WhiteLightSeen = false;         // a white-only backlight was detected and HideLight set for it, once
         public int RefreshHz = 0;                  // chosen panel refresh rate (0 = leave Windows alone)
         public bool LowHzOnBattery = false;         // lowest refresh rate on battery, back to RefreshHz (or the highest) on AC
+        public bool ChargeLimit = false;            // stop charging at 80% (Linux, tested boards)
         public bool TrayTemp = true;                // CPU temperature drawn on the tray icon
         public bool TrayDigits;                     // #227: large mode-coloured digits without the diamond
         public int PollMs = 2000;                   // sensor refresh while the window is open
@@ -244,6 +245,7 @@ namespace Ohman {
                         case "WhiteLightSeen": if (bool.TryParse(v, out b)) s.WhiteLightSeen = b; break;
                         case "RefreshHz": if (TryInt(v, out n)) s.RefreshHz = Math.Max(0, Math.Min(500, n)); break;
                         case "LowHzOnBattery": if (bool.TryParse(v, out b)) s.LowHzOnBattery = b; break;
+                        case "ChargeLimit": if (bool.TryParse(v, out b)) s.ChargeLimit = b; break;
                         case "TrayTemp": if (bool.TryParse(v, out b)) s.TrayTemp = b; break;
                         case "TrayDigits": if (bool.TryParse(v, out b)) s.TrayDigits = b; break;
                         case "Guard": if (bool.TryParse(v, out b)) s.Guard = b; break;
@@ -329,6 +331,7 @@ namespace Ohman {
                 if (WhiteLightSeen) sb.AppendLine("WhiteLightSeen=True");
                 sb.AppendLine("RefreshHz=" + RefreshHz);
                 sb.AppendLine("LowHzOnBattery=" + LowHzOnBattery);
+                if (ChargeLimit) sb.AppendLine("ChargeLimit=True");
                 sb.AppendLine("TrayTemp=" + TrayTemp);
                 if (TrayDigits) sb.AppendLine("TrayDigits=True");
                 sb.AppendLine("KeyCommand=" + KeyCommand);
@@ -675,6 +678,7 @@ namespace Ohman {
             NoteFanMode(S.Fan);
             curveWaitUntil = NowUtc.AddSeconds(FirstReadingWaitSec);
             ApplyAll(false);
+            RetryChargeRelease();
             if (Scripted) return;               // no key watcher and no timers: the script turns them by hand (ScriptedTick)
             StartKeyWatcher();
             heartbeat = new System.Threading.Timer(delegate { Heartbeat(); }, null, S.HeartbeatSec * 1000, S.HeartbeatSec * 1000);
@@ -791,6 +795,11 @@ namespace Ohman {
                     done.Add("put the refresh rate back to " + top + " Hz");
                 }
             } catch (Exception ex) { Log.Write("reset refresh: " + ex.Message); }
+            if (S.ChargeLimit || Host.ChargeHeld) {
+                S.ChargeLimit = false;
+                done.Add(AllowChargingBeforeLeaving() ? "turned the battery charge limit off"
+                    : "turned the battery charge limit off; charging is not confirmed back yet, so start Ohman again with the charger in");
+            }
             if (BiosOk && !Hw.IsDemo && !ReadOnly) {
                 try {
                     lock (applySync) {
@@ -854,6 +863,9 @@ namespace Ohman {
                 }
             } catch (Exception ex) { Log.Write("release lighting: " + ex.Message); }
             ReleasePerKey();
+            // Nobody watches the level after this, and a block would stay. It is kept only across a logout or
+            // shutdown with Ohman set to start again, so a laptop left on the charger overnight stays at 80%.
+            if (!(quiet && S.ChargeLimit && Host.StartsWithSession)) AllowChargingBeforeLeaving();
             if (!BiosOk || Simulated || ReadOnly) return;
             lock (applySync) if (packageRaised) SetFixedPackage(BaseTdp);
             try {
@@ -2014,6 +2026,83 @@ namespace Ohman {
         public void SetLowHzOnBattery(bool on) { S.LowHzOnBattery = on; S.Save(); Changed(); }
         public void SetTrayTemp(bool on) { S.TrayTemp = on; S.Save(); Changed(); }
         public void SetTrayDigits(bool on) { S.TrayDigits = on; S.Save(); Changed(); }
+
+        // ---------- battery charge limit ----------
+        // The firmware has a switch, not a percentage, so Ohman watches the level and works the switch.
+        // The gap below 80 keeps a short spell unplugged from being topped straight back up, over and over.
+        public const int ChargeStopAt = 80, ChargeStartBelow = 75;
+        bool? chargeBlocked;                        // as last read on the charger or sent; null = not known
+        public bool CanChargeLimit { get { return Host.HasChargeLimit && !ReadOnly && Platforms.ChargeLimit(Board); } }
+
+        public void SetChargeLimit(bool on) {
+            S.ChargeLimit = on;
+            S.Save();
+            lock (applySync) { if (on) ChargeTick(); else AllowCharging(); }
+            Changed();
+        }
+
+        /// <summary>Block at 80, allow below 75, leave it as it is in between. Caller holds applySync.
+        /// Runs on battery too: a block left behind would keep a drained laptop from charging. With the limit off
+        /// it goes on allowing charging for as long as a block of Ohman's is not confirmed gone.</summary>
+        void ChargeTick() {
+            if (stopping || Scripted || !CanChargeLimit) return;
+            if (!S.ChargeLimit) { AllowCharging(); return; }
+            int level = BatteryPercent;
+            if (level < 0 || level > 100) return;
+            Try(delegate {
+                bool? read = ReadChargeBlocked();
+                bool blocked = read ?? chargeBlocked ?? Host.ChargeHeld;
+                if (level >= ChargeStopAt || (level >= ChargeStartBelow && blocked)) {
+                    Host.ChargeHeld = true;         // on record before it is sent; if that fails, nothing is sent
+                    if (read == true || (read == null && chargeBlocked == true)) return;
+                    Hw.SetChargeBlock(true);
+                    chargeBlocked = true;
+                    Log.Write("charge limit: charging blocked at " + level + "%");
+                } else if (blocked || Host.ChargeHeld) {
+                    Host.ChargeHeld = true;
+                    AllowCharging();
+                }
+            }, "Charge limit", false);
+        }
+
+        /// <summary>True blocked, false charging normally, null when the firmware cannot say: on battery it
+        /// reports that and nothing about the block.</summary>
+        bool? ReadChargeBlocked() {
+            if (OnBattery) return null;
+            int mode = Hw.GetChargeMode();
+            if (mode >= 4 && mode <= 6) return true;
+            if (mode == 0 || mode == 1) return false;
+            return null;
+        }
+
+        /// <summary>Lift a block of Ohman's own. It stays on record until the firmware says charging is back, so
+        /// that a write that failed or could not be checked is sent again by the next check, exit or start.
+        /// True when nothing of Ohman's is left to lift. Caller holds applySync.</summary>
+        bool AllowCharging() {
+            if (!CanChargeLimit || !Host.ChargeHeld) return true;
+            bool back = false;
+            Try(delegate {
+                Hw.SetChargeBlock(false);
+                chargeBlocked = false;
+                if (ReadChargeBlocked() != false) return;
+                Host.ChargeHeld = false;
+                back = true;
+                Log.Write("charge limit: charging allowed");
+            }, "Allow charging");
+            return back;
+        }
+
+        /// <summary>For the last chances to lift it: exit and Reset.</summary>
+        bool AllowChargingBeforeLeaving() {
+            lock (applySync) {
+                for (int i = 0; i < 3; i++) if (AllowCharging()) return true;
+                Log.Write("charge limit: charging is not confirmed back; the next start tries again");
+                return false;
+            }
+        }
+
+        /// <summary>At start, with the limit switched off: a block an earlier run could not lift.</summary>
+        public void RetryChargeRelease() { if (!S.ChargeLimit) lock (applySync) AllowCharging(); }
         public void SetBenchPill(bool on) { S.BenchPill = on; S.Save(); Changed(); }
         public void SetOverlay(OverlayLook look) { S.Overlay = look; S.Save(); Changed(); }
         /// <summary>Hiding takes effect now: the effect timer stops, Windows gets back a keyboard we took from it,
@@ -2054,6 +2143,7 @@ namespace Ohman {
                     ApplyPowerCore(applied);
                     RetryEcVerify(false);
                     RetryGpuProbe();
+                    ChargeTick();
                     if (gpuWriteFailed && !GpuAsleep && GpuRetryDue) ApplyGpuCore(false);   // the current level, once the GPU can take it
                     LastHeartbeat = Now;
                 }
@@ -2379,6 +2469,7 @@ namespace Ohman {
             if (stopping) return;
             bool changed = OnBattery != onBattery;
             OnBattery = onBattery;
+            lock (applySync) ChargeTick();
             ApplyRefreshRate(onBattery);
             if (S.EcoOnBattery) {
                 // forced Eco is temporary: the file keeps the user's own mode (SavedModeOverride) and it comes back when plugged in

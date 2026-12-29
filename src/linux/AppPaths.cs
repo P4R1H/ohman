@@ -44,6 +44,9 @@ namespace Ohman {
 
         public static string LogFile { get { return Path.Combine(StateDir, Program.FileStem + ".log"); } }
         public static string StateFile { get { return Path.Combine(Dir("XDG_CONFIG_HOME", ".config"), Program.FileStem + ".state"); } }
+        /// <summary>There while a battery charge block Ohman set is not confirmed lifted (Host.ChargeHeld). A file
+        /// of its own, so that Reset removing the settings does not forget it. uninstall.sh looks for this name.</summary>
+        public static string ChargeHeldFile { get { return Path.Combine(Dir("XDG_CONFIG_HOME", ".config"), Program.FileStem + ".charge-held"); } }
         /// <summary>Things written while running that are not settings: the log, the EC pair file.</summary>
         public static string StateDir { get { return Dir("XDG_STATE_HOME", ".local/state"); } }
         /// <summary>What the owner made: benchmark runs.</summary>

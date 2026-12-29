@@ -194,6 +194,15 @@ the tray menu, the on-screen flash, start at login, and the same window, page fo
   (`power-profiles-daemon`, or `tuned-ppd`, which picks the profiles your distribution chose), and through
   `tuned-adm` where only `tuned` is there. Windows has its power-mode slider instead. The row is hidden when
   neither is installed.
+- **Battery charge limit** (Linux only, under Settings, Power). Ohman blocks charging at 80% and allows it
+  again below 75%; the charger keeps running the laptop meanwhile. It is offered only on boards where this
+  has been tested: 8BA9. The firmware keeps a block across sleep, restarts and shutdown, into Windows too.
+  Ohman watches the level only while it runs and the laptop is awake, so charging that happens while it is
+  asleep or off can pass 80%. Quitting Ohman, turning the limit off, Reset and uninstalling allow charging
+  again. A logout or shutdown leaves a block in place when Ohman starts at login. Ohman remembers a block it
+  set (`~/.config/ohman/ohman.charge-held`) until the firmware says, with the charger in, that charging is
+  back, and tries again at each check and start until then. If Ohman was killed and the battery will not
+  charge, start it again or run `sudo ohman-probe charge-auto`.
 - **Refresh rate** is switched through `xrandr`, so the row is there on X11 and hidden on Wayland.
 - No PawnIO. What the optional driver does on Windows (the CPU's own registers, the embedded controller)
   goes through the kernel instead: `/dev/cpu/*/msr` and the `ohman-wmi` module, both via the helper. Ohman
@@ -336,7 +345,7 @@ your machine, `OHMAN_GPU=1 ohman` draws through the graphics card instead; tell 
 sudo /opt/ohman/uninstall.sh
 ```
 
-It asks a running Ohman to quit, puts the fans back in automatic, stops and removes the service, removes
+It asks a running Ohman to quit, lifts a charge block Ohman set, puts the fans back in automatic, stops and removes the service, removes
 the module from DKMS for every kernel, and deletes the files, the udev rule, the desktop entry and the
 group. It leaves two things and says so:
 

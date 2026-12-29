@@ -51,6 +51,8 @@ sealed class SilentFans : IHardware {
     public void SetGpuPower(bool c, bool p, int t) { }
     public int GetGpuMode() { return 0; }
     public void SetGpuMode(int m) { }
+    public int GetChargeMode() { return 0; }
+    public void SetChargeBlock(bool block) { }
 }
 sealed class LimitPort : CpuPort {
     public ulong Value = Pair;

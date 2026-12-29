@@ -384,6 +384,11 @@ namespace Ohman {
                                                    "8F21", "8DD6" };   // #196 #219
         public static bool Reported(string board) { return Families.In(OwnerReported, board); }
 
+        /// <summary>Boards on which blocking the charge and allowing it again have both been watched on the machine.
+        /// A firmware that answers the read has not shown that it obeys the write, so nothing is added on a read.</summary>
+        static readonly string[] ChargeLimitBoards = { "8BA9" };
+        public static bool ChargeLimit(string board) { return Families.In(ChargeLimitBoards, board); }
+
         /// <summary>Boards whose colour table lists the four zones in another order, as their owners measured it:
         /// for each of Ohman's zones (right, middle, left, WASD, KeyboardLayouts.Zone*), the table slot that lights
         /// it. Everywhere else slot i is zone i, which owners on many boards have confirmed. Null: that default.</summary>
