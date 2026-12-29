@@ -145,12 +145,13 @@ namespace Ohman {
         void Fail(string reason) { why = reason; failed = true; Log.Write("overlay: frames cannot be counted: " + reason); }
 
         void Run() {
-            IntPtr c = IntPtr.Zero;
+            IntPtr c = IntPtr.Zero, present = IntPtr.Zero;
             try {
                 c = xcb_connect(IntPtr.Zero, IntPtr.Zero);
                 if (xcb_connection_has_error(c) != 0) { Fail("no X server"); return; }
                 // xcb_query_extension_reply_t: present at 8, major_opcode at 9
-                IntPtr ext = xcb_get_extension_data(c, NativeLibrary.GetExport(NativeLibrary.Load(XcbPresent), "xcb_present_id"));
+                present = NativeLibrary.Load(XcbPresent);
+                IntPtr ext = xcb_get_extension_data(c, NativeLibrary.GetExport(present, "xcb_present_id"));
                 if (ext == IntPtr.Zero || Marshal.ReadByte(ext, 8) == 0) { Fail("the X server has no Present extension"); return; }
                 byte major = Marshal.ReadByte(ext, 9);
                 IntPtr version = xcb_present_query_version_reply(c, xcb_present_query_version(c, 1, 0), IntPtr.Zero);
@@ -172,7 +173,10 @@ namespace Ohman {
                     if (!stop) Native.poll(pfd, new UIntPtr(1), 200);
                 }
             } catch (Exception ex) { if (!stop) Fail(ex.Message); }              // a library that is not there, above all
-            finally { if (c != IntPtr.Zero) xcb_disconnect(c); }
+            finally {
+                if (c != IntPtr.Zero) xcb_disconnect(c);
+                if (present != IntPtr.Zero) NativeLibrary.Free(present);
+            }
         }
 
         /// <summary>Listen to the window and to every window inside it: Wine draws a game into one of its own. New ones

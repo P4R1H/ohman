@@ -173,7 +173,7 @@ namespace Ohman {
             double size = SizeOf(p.Kind), tr = p.Kind == Kind.Label ? 0.7 : 0, w = Put(dc, x, baseline, p.Text, f, size, p.Ink, tr);
             return p.Room == null ? w : Math.Max(w, Put(null, 0, 0, p.Room, f, size, p.Ink, tr));
         }
-        double Width(Piece p) { return Put(null, 0, 0, p); }
+        double PieceWidth(Piece p) { return Put(null, 0, 0, p); }
         void Faces() {
             if (faced) return;
             faced = true;
@@ -223,9 +223,9 @@ namespace Ohman {
             double labelW = 0, valueW = 0;
             var cols = new List<double>();                     // from the right edge inwards
             foreach (var r in rows) {
-                labelW = Math.Max(labelW, Width(r[0]));
-                if (r.Count > 1 && r[1].Kind == Kind.Value) valueW = Math.Max(valueW, Width(r[1]));
-                if (Tabular(r)) for (int i = 2; i < r.Count; i++) { int k = r.Count - 1 - i; while (cols.Count <= k) cols.Add(0); cols[k] = Math.Max(cols[k], Width(r[i])); }
+                labelW = Math.Max(labelW, PieceWidth(r[0]));
+                if (r.Count > 1 && r[1].Kind == Kind.Value) valueW = Math.Max(valueW, PieceWidth(r[1]));
+                if (Tabular(r)) for (int i = 2; i < r.Count; i++) { int k = r.Count - 1 - i; while (cols.Count <= k) cols.Add(0); cols[k] = Math.Max(cols[k], PieceWidth(r[i])); }
             }
             double need = labelW + 12 + valueW;
             foreach (double c in cols) need += 14 + c;
