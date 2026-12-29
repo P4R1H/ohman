@@ -2620,8 +2620,9 @@ namespace Ohman {
             WinLighting.Forget();
             if (e.Mode == Microsoft.Win32.PowerModes.Resume) E.OnResume();
             else if (e.Mode == Microsoft.Win32.PowerModes.StatusChange) {
-                bool bat = false;
-                try { bat = WF.SystemInformation.PowerStatus.PowerLineStatus == WF.PowerLineStatus.Offline; } catch { }
+                bool bat; int charge;
+                if (!Power.TryRead(out bat, out charge)) { E.BatteryPercent = -1; return; }
+                E.BatteryPercent = charge;
                 onBattery = bat;
                 PollRate();
                 Bg(delegate { E.OnPowerSource(bat); });

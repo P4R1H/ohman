@@ -509,9 +509,15 @@ namespace Ohman {
         const int UnleashedMinBattery = 40;                 // UnleashedModeMinimumBatteryValue in OGH's log on 8D88 and 8D26
         /// <summary>Unleashed's extra budget is not sent on battery, nor with the charger in and the battery under OGH's
         /// own minimum: past what the charger gives it comes out of the battery, and a long game would empty it.</summary>
-        public bool GainHeld { get { return ModeIndex == Unleashed && (OnBattery || (BatteryPercent >= 0 && BatteryPercent < UnleashedMinBattery)); } }
+        public bool GainHeld {
+            get {
+                int charge = BatteryPercent;
+                return ModeIndex == Unleashed && (OnBattery || (charge >= 0 && charge < UnleashedMinBattery)
+                    || (FixedPackage && (charge < 0 || charge > 100)));
+            }
+        }
         bool FixedPackage { get { return ModeIndex == Unleashed && P.UnleashedPackageWatts > 0; } }
-        public int CurrentTdp { get { return FixedPackage ? (GainHeld || BatteryPercent < 0 ? BaseTdp : P.UnleashedPackageWatts) : BaseTdp + (!HasPowerGain || GainHeld ? 0 : Math.Max(0, Math.Min(MaxOffset, S.TdpOffset))); } }   // clamped here too: the file is hand-editable
+        public int CurrentTdp { get { return FixedPackage ? (GainHeld ? BaseTdp : P.UnleashedPackageWatts) : BaseTdp + (!HasPowerGain || GainHeld ? 0 : Math.Max(0, Math.Min(MaxOffset, S.TdpOffset))); } }   // clamped here too: the file is hand-editable
         public uint KeyId { get { return S.KeyId != 0 ? S.KeyId : P.KeyEventId; } }       // learned value wins, else the profile's
         public uint KeyData { get { return S.KeyId != 0 ? S.KeyData : P.KeyEventData; } }
         public GpuLevel EffectiveGpu { get { return S.GpuAuto ? GpuForMode(ModeIndex) : S.Gpu; } }
@@ -1799,6 +1805,9 @@ namespace Ohman {
         bool gainWasHeld;
         bool packageRaised;
         void SetFixedPackage(int watts) {
+            // A charger event can still be waiting on the worker. Check AC and charge before a raise,
+            // never before returning to the base limit. Simulations supply their own power source.
+            if (watts > BaseTdp && !Scripted && !Hw.IsDemo && !Power.AllowsFixedPackage(UnleashedMinBattery)) watts = BaseTdp;
             // Remember a possible raise even if the reply was lost. Always allow a reset on exit.
             if (watts > BaseTdp) packageRaised = true;
             if (Try(delegate { Hw.SetCpuPowerLimits(watts, watts); }, "Unleashed CPU limit"))
