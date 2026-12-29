@@ -273,6 +273,9 @@ namespace Ohman {
             // colour: the hue strip, the shade strip, the field
             var hue = G<StripPicker>("hueBar"); var shade = G<StripPicker>("shadeBar");
             var hex = G<TextBox>("txtHex"); var chip = G<Border>("hexChip");
+            Check(hue.ColorAt(0).Hex == "FF0000" && Enumerable.Range(0, hue.Cells).All(i =>
+                Eq(hue.ColorAt(i), Engine.EffectFrame(2, i * 360.0 / hue.Cells / 25, null, 0))),
+                "keyboard: all static hues match Cycle, including full red (#231)");
             Rgb c = hue.ColorAt(12);
             ClickAt(hue, new Point((12 + 0.5) * hue.Bounds.Width / hue.Cells, 10), "keyboard: a hue");
             Check(Eq(E.LightColors[zw], c) && string.Equals(hex.Text, c.Hex, StringComparison.OrdinalIgnoreCase) && ((ISolidColorBrush)chip.Background).Color == Color.FromRgb(c.R, c.G, c.B), "keyboard: the hue goes to the zone, the field and the swatch at once (" + hex.Text + ")");
