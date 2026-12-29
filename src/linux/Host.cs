@@ -39,6 +39,16 @@ namespace Ohman {
         public static bool HasChargeLimit { get { return true; } }
         /// <summary>Ohman is set to start again with the next session.</summary>
         public static bool StartsWithSession { get { return Autostart.IsOn(); } }
+        /// <summary>Ohman has blocked charging and has not yet seen it come back. Kept on disk: the block outlives
+        /// the process. Setting it throws when it cannot be written, and then nothing is blocked.</summary>
+        public static bool ChargeHeld {
+            get { return File.Exists(AppPaths.ChargeHeldFile); }
+            set {
+                string file = AppPaths.ChargeHeldFile;
+                if (value) { if (!File.Exists(file)) File.WriteAllText(file, "Ohman blocked battery charging.\n"); }
+                else File.Delete(file);
+            }
+        }
         /// <summary>What the optional driver is called on this system, for the UI's wording.</summary>
         public const string DriverName = "ohman-wmi";
         /// <summary>What to tell somebody whose module or helper is not there. The installer leaves a copy of

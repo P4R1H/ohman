@@ -34,6 +34,8 @@ namespace Ohman {
         public static bool HasChargeLimit { get { return false; } }
         /// <summary>Only the charge limit asks.</summary>
         public static bool StartsWithSession { get { return false; } }
+        /// <summary>Nothing is ever blocked here.</summary>
+        public static bool ChargeHeld { get { return false; } set { } }
         /// <summary>What the optional driver is called on this system, for the UI's wording.</summary>
         public const string DriverName = "PawnIO";
         /// <summary>What to tell somebody who has to install or update something by hand. Empty: Ohman does it.</summary>

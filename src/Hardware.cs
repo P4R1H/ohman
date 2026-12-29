@@ -346,7 +346,12 @@ namespace Ohman {
         public void SetGpuMode(int m) { gpuMode = m; }
         bool chargeBlocked;
         public int GetChargeMode() { return chargeBlocked ? 4 : 0; }
-        public void SetChargeBlock(bool block) { chargeBlocked = block; }
+        /// <summary>For the tests: this many calls to allow charging again are refused.</summary>
+        public int RefuseUnblock;
+        public void SetChargeBlock(bool block) {
+            if (!block && RefuseUnblock > 0) { RefuseUnblock--; throw new BiosException(Bios.OP_CHARGE_MODE, 6); }
+            chargeBlocked = block;
+        }
     }
 }
 
