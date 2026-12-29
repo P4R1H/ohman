@@ -477,6 +477,7 @@ namespace Ohman {
         // by the scenario, before Init, and an engine that never sets it behaves exactly as it always has:
         // Now is the wall clock, and Simulated is Hw.IsDemo.
         public bool Scripted;
+        internal bool? ScriptedWindows;             // Scenario only, on simulated hardware
         /// <summary>The scripted run's clock; the scenario moves it forward between steps.</summary>
         public DateTime ScriptedNow = new DateTime(2026, 1, 1, 12, 0, 0);
         DateTime Now { get { return Scripted ? ScriptedNow : DateTime.Now; } }
@@ -612,7 +613,7 @@ namespace Ohman {
                 }
                 if (prof == null && (!Hw.IsDemo || Platforms.BoardOverride != null)) {
                     // no verified profile: build one from what the firmware says about itself, the way the Linux driver does
-                    var g = Platforms.Generic(Board, Info);
+                    var g = Platforms.Generic(Board, Info, Scripted && Hw.IsDemo ? ScriptedWindows : null);
                     if (g != null) {
                         try { Hw.GetGpuPower(); g.HasGpuPower = true; }
                         catch (BiosException ex) { Log.Write("generic: no GPU power control (" + ex.Message + ")"); }
@@ -864,9 +865,9 @@ namespace Ohman {
                 // On the EC route the fans are handed back rather than parked: the EC resumes its own curve on
                 // its own clock once manual mode is cleared, and there is no replay of the last level to survive.
                 if (Route == FanRoute.Ec) { lock (applySync) ReleaseEcFans("exit"); }
-                else {
-                    lock (applySync) WriteLevels(want, want, "Fan level on exit");
-                    Log.Write("parked fans at " + want + " and cleared max fan");
+                else if (!P.FirmwareFansOnly) {
+                    lock (applySync) if (WriteLevels(want, want, "Fan level on exit"))
+                        Log.Write("parked fans at " + want);
                 }
                 // Then hand the fans to the firmware outright. The mode command's third byte is "fan control by
                 // BIOS": with it set the firmware runs its own curve and ignores levels. Parking alone waited for
@@ -1322,6 +1323,7 @@ namespace Ohman {
                 // to know how the board was chosen; the profile already says whether it wants a driver.
                 if (P.DriverFor != DriverFor.None) { DriverWhy = "not installed"; return; }
                 Cpu = new DemoCpu();
+                if (P.FirmwareFansOnly) return;   // #226: a preview must not report an EC route the real driver skips
                 Ec = new EmbeddedController(new DemoEcPorts(), EcMap.Legacy());
                 ecVerified = true;
                 EcProof = "simulated";

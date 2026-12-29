@@ -615,7 +615,6 @@ namespace Ohman {
         void BuildFans() {
             fanSeg = E.P.FirmwareFansOnly ? new Seg(new[] { L.T("Auto"), L.T("Max") }, new[] { L.T("This model's own curve"), L.T("Both fans at full speed") }, null, Seg.Kind.Page) : new Seg(L.All(Choice.Fan), new[] { L.T("This model's own curve"), L.T("Both fans at full speed"), L.T("Your own curve, remembered per mode"), L.T("Fixed levels, held") }, null, Seg.Kind.Page);
             F<Border>("FanSegHost").Child = fanSeg;
-            if (E.P.FirmwareFansOnly) F<Border>("CurveHost").Visibility = Visibility.Collapsed;
             fanSeg.Picked += delegate(int i) {
                 FanMode m = Choice.FanModes[i];
                 int f1 = (int)slFan1.Value, f2 = (int)slFan2.Value;
@@ -627,7 +626,13 @@ namespace Ohman {
             curveWhich = new LinkSeg(new[] { "CPU", "GPU" }, 12, 13, 3, null); curveWhichHost.Child = curveWhich;
             curveWhich.Picked += delegate(int i) { curveGpu = i == 1; RefreshFans(true); };
             curveView = new CurveView { Floor = E.P.Curve.Floor, Ceiling = E.P.Curve.Ceiling, Temps = Engine.CurveTemps, Levels = (int[])E.S.Cur.CurveLevels.Clone() };
-            F<Border>("CurveHost").Child = curveView;
+            var graph = F<Border>("CurveHost");
+            if (E.P.FirmwareFansOnly) {
+                graph.Child = new TextBlock {
+                    Text = L.T("Manual speeds and custom curves are disabled on this model to protect battery readings."),
+                    FontFamily = Ui.UiFont, FontSize = 13, Foreground = Ui.Desc, TextWrapping = TextWrapping.Wrap
+                };
+            } else graph.Child = curveView;
             curveDebounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
             // Pending from the moment the debounce fires until the worker has saved it: a refresh in between used to
             // repaint the curve from settings that did not have the drag in them yet, and points snapped back (#65).
@@ -1586,7 +1591,9 @@ namespace Ohman {
             var page = pages[(int)cur];
             if (page == null || pageHost.Width <= 0) return 0;
             page.Measure(new Size(pageHost.Width, double.PositiveInfinity));
-            return page.DesiredSize.Height;
+            // #226: without the fan graph the page can be shorter than its navigation buttons.
+            rail.Measure(new Size(RailW, double.PositiveInfinity));
+            return Math.Max(page.DesiredSize.Height, rail.DesiredSize.Height);
         }
         void StopMorph() {
             if (!morphing) return;
@@ -2143,6 +2150,7 @@ namespace Ohman {
                 var want = staged != null ? Visibility.Visible : Visibility.Collapsed;
                 if (navUpdate.Visibility != want) {
                     navUpdate.Visibility = want;
+                    Remeasure(cur);
                     navUpdate.ToolTip = staged == null ? L.T("Update available") : L.F("Update to {0} is ready", staged);
                     // The button sits above Settings, so showing it moves the gear down by its own height. The
                     // rail pill is placed from the selected button's position and is only replaced on navigation
@@ -2419,7 +2427,8 @@ namespace Ohman {
                 // wattage to show, and CurrentTdp there is a leftover slider offset with nothing under it.
                 txtHomeStatus.Text = (E.P.HasGpuPower ? gpuName : E.HasPowerGain ? E.CurrentTdp + " W" : "")
                     + (ShowChassis(lastBiosTemp) ? L.T(" · ambient ") + lastBiosTemp + "°" : "");
-                fanLinks.SetText(2, S.Fan == FanMode.Custom ? L.T("Curve") : L.T("Manual"));
+                // Firmware fan control has just Auto and Max (#226), including on the very first refresh.
+                if (!E.P.FirmwareFansOnly) fanLinks.SetText(2, S.Fan == FanMode.Custom ? L.T("Curve") : L.T("Manual"));
                 fanLinks.Select(S.Fan == FanMode.Auto ? 0 : S.Fan == FanMode.Max ? 1 : 2, IsVisible);
                 if (pollSeg != null) pollSeg.Select(S.PollMs <= 500 ? 0 : S.PollMs <= 1000 ? 1 : 2, IsVisible && cur == Page.Settings);
                 if (langSeg != null) langSeg.Select(Math.Max(0, Array.IndexOf(L.LangCodes, S.Lang)), IsVisible && cur == Page.Settings);

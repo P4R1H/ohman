@@ -355,7 +355,11 @@ static class BoardTests {
         e.SetFan(FanMode.Max, 20, 20, false);
         e.SetFan(FanMode.Manual, 20, 20, false);
         Check(hw.MaxOn > 0 && hw.Levels == 0 && hw.Firmware && !e.CanSetFanLevels, "878A keeps Max and sends no fan levels");
+        e.Park();
+        Check(hw.Levels == 0 && hw.Firmware, "firmware-only fans stay with the BIOS on exit");
         Check(Laptop(hw, "8786").P.Ec != null, "neighbour keeps EC");
+        var linux = Platforms.Generic("878A", new SystemInfo { Valid = true, ThermalPolicy = 1 }, false);
+        Check(!linux.FirmwareFansOnly && linux.Ec != null && linux.DriverFor == DriverFor.FanLevels, "Linux keeps the fan route verified in #225");
 
         e = Laptop(hw, "8D87", 60);
         e.BatteryPercent = 80;

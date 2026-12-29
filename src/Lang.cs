@@ -378,6 +378,8 @@ namespace Ohman {
             { "Max", "强冷" },
             { "Manual", "手动" },
             { "This model's own curve", "使用本机型默认曲线" },
+            { "BIOS fan control", "由 BIOS 控制风扇" },
+            { "Manual speeds and custom curves are disabled on this model to protect battery readings.", "为避免影响电池电量读数，此机型已禁用手动调速和自定义风扇曲线。" },
             { "Both fans at full speed", "双风扇全速运转" },
             { "Your own levels or curve, on the Fans page", "在风扇页自定义转速或曲线" },
             { "Your own curve, remembered per mode", "按性能模式分别记忆自定义曲线" },

@@ -221,10 +221,16 @@ namespace Ohman {
         }
 
         public static PlatformProfile Generic(string board, SystemInfo info) {
+            return Generic(board, info, null);
+        }
+
+        // The parity scenario runs the same simulated laptop with both drivers on each build.
+        // A real laptop always uses this host's chassis, model and driver.
+        internal static PlatformProfile Generic(string board, SystemInfo info, bool? simulatedWindows) {
             // Desktops answer the same mailbox but are not laptops: their fans hang off the motherboard, and the curve,
             // floor and guard thresholds below are a laptop's. Victus 15L 89B5 (#83) answers 0x28 with zeros and refuses
             // every fan and sensor query. Nobody has measured a 15L/25L/30L/40L/45L, so none is driven.
-            if (IsDesktop()) return null;
+            if (!simulatedWindows.HasValue && IsDesktop()) return null;
             bool haveInfo = info != null && info.Valid;
             int policy = PolicyVersion(board, info);
             if (policy < 0) return null;                                 // no source for the mode bytes: stay read-only
@@ -243,7 +249,7 @@ namespace Ohman {
             // A Victus the kernel has not listed still speaks Victus. 0x03 is HP_VICTUS_THERMAL_PROFILE_QUIET in
             // hp-wmi.c, and OGH sends 255,3,0,0 on a Victus 15 (8DCD) that is in no kernel table. Without this a
             // generic v0 Victus gets Eco 0x00, the same byte as Balanced, so its quiet mode does nothing at all.
-            else if (policy == 0 && ReadModel().IndexOf("Victus", StringComparison.OrdinalIgnoreCase) >= 0) {
+            else if (policy == 0 && !simulatedWindows.HasValue && ReadModel().IndexOf("Victus", StringComparison.OrdinalIgnoreCase) >= 0) {
                 p.ModeEco = 0x03; p.ModeBalanced = 0x00; p.ModePerformance = 0x01; p.ModeCool = 0x03;
                 p.Notes = "thermal policy v0, Victus quiet byte";
             }
@@ -266,16 +272,16 @@ namespace Ohman {
             // Do not override a newer BIOS advertising software fan control. ChooseRoute still requires a verified map.
             if (haveInfo && policy == 0 && !info.SwFanControl && string.Equals(board, "8A4F", StringComparison.OrdinalIgnoreCase))
                 p.DriverFor = DriverFor.FanLevels;
-            return Equip(p, board);
+            return Equip(p, board, simulatedWindows ?? Host.IsWindows);
         }
 
         /// <summary>The two facts that are about the driver rather than about the firmware, applied to every
         /// profile however it was built. They used to be set only on generic profiles, so the moment a board was
         /// verified by its owner and promoted into Known it silently lost its EC map and its nudge.</summary>
-        static PlatformProfile Equip(PlatformProfile p, string board) {
+        static PlatformProfile Equip(PlatformProfile p, string board, bool windows = Host.IsWindows) {
             if (p == null) return null;
             // #226: timeouts and spurious critical battery events with PawnIO. Linux uses a different driver.
-            p.FirmwareFansOnly = Host.IsWindows && string.Equals(board, "878A", StringComparison.OrdinalIgnoreCase);
+            p.FirmwareFansOnly = windows && string.Equals(board, "878A", StringComparison.OrdinalIgnoreCase);
             if (p.FirmwareFansOnly) {
                 p.Ec = null;
                 p.Notes += ", BIOS fan control (EC timeouts on Windows, #226)";
@@ -289,7 +295,7 @@ namespace Ohman {
             }
             // #214: 8D87 F.07 uses 0x29 {100,100,FF,FF} in L8 and {60,60,FF,FF} on return.
             // Restrict both power changes to the firmware budgets observed in the Windows reports.
-            if (Host.IsWindows && p.ThermalPolicy == 1) {
+            if (windows && p.ThermalPolicy == 1) {
                 if (p.TdpBase == 60 && string.Equals(board, "8D87", StringComparison.OrdinalIgnoreCase)) {
                     p.ModeUnleashed = 0x04;
                     p.UnleashedPackageWatts = 100;
