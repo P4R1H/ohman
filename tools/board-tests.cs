@@ -220,6 +220,19 @@ static class BoardTests {
         Check(Math.Abs(r.Low - 100) < 0.01, "and its 1% low is the same");
         Check(r.Graph.Length == 100 && Math.Abs(r.Graph[99] - 10) < 0.01 && Math.Abs(r.Graph[0] - 10) < 0.01, "the graph is flat at 10 ms, end to end");
         Check(w.Read(last + 2 * S, true, 0).Fps == 0, "nothing for two seconds is not a frame rate");
+        // #229: one late buffer from another core can arrive after the newest game frames.
+        w.Add(last - 3 * S);
+        Check(Math.Abs(w.Read(last, false, 0).Fps - 100) < 0.01, "a late event cannot hide the FPS-only window");
+        w.Add(last - 65 * S);
+        r = w.Read(last, true, 100);
+        Check(Math.Abs(r.Fps - 100) < 0.01 && Math.Abs(r.Low - 100) < 0.01 && r.Graph != null, "a late event cannot hide the longer windows");
+        w.Clear();
+        w.Add(last); w.Add(last);
+        Check(w.Read(last, false, 0).Fps == 0, "one distinct timestamp is not a frame rate");
+        w.Add(last - S / 100);
+        Check(Math.Abs(w.Read(last, false, 0).Fps - 100) < 0.01, "the same timestamp twice does not double the rate");
+        w.Add(last + 3 * S);
+        Check(Math.Abs(w.Read(last, false, 0).Fps - 100) < 0.01, "a sample ahead of the read clock waits for its turn");
         // one hitch of 50 ms, five seconds back
         w.Clear(); t = 50 * S;
         for (int i = 0; i < 1000; i++) { w.Add(t); t += i == 499 ? S / 20 : S / 100; }
@@ -237,6 +250,8 @@ static class BoardTests {
         w.Clear();
         for (int i = 0; i < 70000; i++) w.Add(80 * S + i * S / 1000);
         Check(Math.Abs(w.Read(80 * S + 69999 * S / 1000, true, 100).Fps - 1000) < 0.01, "a menu at 1000 fps fits");
+        w.Add(5 * S);
+        Check(Math.Abs(w.Read(80 * S + 69999 * S / 1000, false, 0).Fps - 1000) < 0.01, "a wrapped buffer also tolerates a late event");
 
         var a = new Settings { NoPersist = true };
         Check(!a.Overlay.On && a.Overlay.Has(OverlayItem.Fps) && !a.Overlay.Has(OverlayItem.Ram), "off until asked for");
