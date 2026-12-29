@@ -619,6 +619,7 @@ namespace Ohman {
                         || line.IndexOf("read-only", StringComparison.Ordinal) >= 0 || line.IndexOf("no fan table", StringComparison.Ordinal) >= 0
                         || line.IndexOf("system data", StringComparison.Ordinal) >= 0 || line.IndexOf("thermal zone", StringComparison.Ordinal) >= 0
                         || line.IndexOf("keyboard lighting", StringComparison.Ordinal) >= 0 || line.IndexOf("thermal guard", StringComparison.OrdinalIgnoreCase) >= 0
+                        || line.IndexOf("overlay: frame", StringComparison.Ordinal) >= 0 || line.IndexOf("overlay: OpenTrace", StringComparison.Ordinal) >= 0
                         || line.IndexOf("FAIL ", StringComparison.Ordinal) >= 0 || line.IndexOf("driver:", StringComparison.Ordinal) >= 0
                         || line.IndexOf("fan route", StringComparison.Ordinal) >= 0 || line.IndexOf("EC ", StringComparison.Ordinal) >= 0
                         || line.IndexOf("EC:", StringComparison.Ordinal) >= 0 || line.IndexOf("giving up", StringComparison.Ordinal) >= 0

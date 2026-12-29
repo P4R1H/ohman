@@ -58,7 +58,8 @@ namespace Ohman {
         protected override Size MeasureOverride(Size a) { return new Size(double.IsInfinity(a.Width) ? 200 : a.Width, 26); }
         public void Repaint() { InvalidateVisual(); }
         public Rgb ColorAt(int i) {
-            if (!Shade) return Ui.Hsl(i * 360.0 / Cells, 0.85, 0.55);
+            // #231: the hue strip should reach the same pure colours as Cycle (red was EE2B2B).
+            if (!Shade) return Rgb.FromHue(i * 360.0 / Cells);
             double t = Cells <= 1 ? 0 : i / (double)(Cells - 1);
             return Ui.Hsl(Hue, 0.28 + t * 0.6, 0.95 - t * 0.76);
         }

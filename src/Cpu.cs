@@ -115,6 +115,7 @@ namespace Ohman {
         /// <summary>Set the package limits OGH sets for this mode. Null when they are in place, else why not.
         /// The first value read is kept and put back by RestorePackageLimits.</summary>
         public virtual string SetPackageLimits(int pl1, int pl2) { return "not on this CPU"; }
+        public virtual string MatchLowMode(int lowWatts, int highWatts, bool low, bool canRestore) { return "not on this CPU"; }
         public virtual void RestorePackageLimits() { }
         protected bool WriteMsr(uint msr, ulong v) { return Port != null && Port.WriteMsr(msr, v); }
 
@@ -181,6 +182,30 @@ namespace Ohman {
         readonly object limitSync = new object();
         const ulong LimitBits = 0x7FFFul | (0x7FFFul << 32);
 
+        // #212: only correct an enabled 77/77 pair left in Eco or Balanced. Keep the
+        // firmware's time windows, enables, PL2 and clamp bits. Never raise a limit we didn't lower.
+        ulong loweredValue;
+        public override string MatchLowMode(int lowWatts, int highWatts, bool low, bool canRestore) {
+            lock (limitSync) {
+                if (!low && (loweredValue == 0 || !canRestore)) return null;
+                if (lowWatts < 15 || highWatts > 125 || lowWatts >= highWatts) return "invalid package limits";
+                ulong unit, v;
+                if (!Msr(MSR_RAPL_POWER_UNIT, out unit) || !Msr(MSR_PKG_POWER_LIMIT, out v)) return "limits unreadable";
+                if ((v & (1ul << 63)) != 0) return "firmware locked";
+                const ulong enables = (1ul << 15) | (1ul << 47);
+                int shift = (int)(unit & 15);
+                ulong high = (ulong)highWatts << shift, normal = (ulong)lowWatts << shift;
+                if (loweredValue != v) loweredValue = 0;
+                if (!low && loweredValue == 0) return null;
+                if ((v & enables) != enables || ((v >> 32) & 0x7fff) != high ||
+                    (v & 0x7fff) != (low ? high : normal)) return null;
+                ulong next = (v & ~0x7ffful) | (low ? normal : high);
+                if (!WriteMsr(MSR_PKG_POWER_LIMIT, next)) return Port.WriteRefusal;
+                if (!Msr(MSR_PKG_POWER_LIMIT, out v) || (v & LimitBits) != (next & LimitBits)) return "PL1 readback failed";
+                loweredValue = low ? next : 0;
+                return null;
+            }
+        }
         public override string SetPackageLimits(int pl1, int pl2) {
             lock (limitSync) {
                 ulong v;

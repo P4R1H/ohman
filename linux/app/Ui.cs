@@ -166,7 +166,7 @@ namespace Ohman {
         Rgb curColor;
         bool hexTyping;
         // settings
-        Seg keySeg, gfxSeg, hzSeg, gpuSeg, pollSeg, langSeg;
+        Seg keySeg, gfxSeg, hzSeg, gpuSeg, pollSeg, langSeg, trayStyle;
         readonly Dictionary<object, string[]> xamlOrig = new Dictionary<object, string[]>();
         readonly Dictionary<object, string[]> xamlTips = new Dictionary<object, string[]>();
         TextBlock txtMachine, txtKeyInfo, txtGfxSub, txtGpuSub, txtDiag, txtUpdate, txtUpdateTitle, btnLearn, btnUpdate, btnDiag, btnLog, btnExit;
@@ -880,11 +880,10 @@ namespace Ohman {
                 Bg(delegate { E.SetBenchPill(on); });
                 if (!on && pill != null) pill.Off();   // BENCH
             });
-            OnSwitch(tgTrayTemp, delegate(bool on) {
-                Bg(delegate { E.SetTrayTemp(on); });
-                if (!on) { try { tray.Icon = icons[E.ModeIndex]; } catch { } }
-                PollRate();
-            });
+            OnSwitch(tgTrayTemp, delegate(bool on) { Bg(delegate { E.SetTrayTemp(on); }); });
+            trayStyle = new Seg(new[] { L.T("Diamond"), L.T("Digits") }, null, null, Seg.Kind.Row) { Margin = new Thickness(0, 10, 0, 0) };
+            F<Border>("TrayStyleHost").Child = trayStyle;
+            trayStyle.Picked += delegate(int i) { Bg(delegate { E.SetTrayDigits(i == 1); }); };
             // Only where there is a keyboard to hide, or one already hidden to bring back.
             if (E.Light == null && !E.S.HideLight) lightPageRow.IsVisible = false;
             OnSwitch(tgLightPage, delegate(bool on) {
@@ -1056,26 +1055,27 @@ namespace Ohman {
             return new WindowIcon(ms);
         }
         public static RenderTargetBitmap DrawMark(Color c, int size) { return DrawMark(c, size, null); }
-        /// <summary>label != null: the number sits inside the diamond (the tray temperature). A diamond's corners reach
-        /// the edge of the box at side = 0.707, so that is as large as the mark can be drawn.</summary>
-        public static RenderTargetBitmap DrawMark(Color c, int size, string label) {
+        /// <summary>#227: with Digits the label gets the whole icon and takes the mode colour itself.</summary>
+        public static RenderTargetBitmap DrawMark(Color c, int size, string label, bool digits = false) {
             var bmp = new RenderTargetBitmap(new PixelSize(size, size), new Vector(96, 96));
             using (var g = bmp.CreateDrawingContext()) {
                 double mid = size / 2.0;
-                double side = size * 0.74;
-                double radius = side * (label == null ? 0.15 : 0.11);
-                // Same light-to-dark ramp as the mark on the rail and on the website. The path is already rotated,
-                // so the gradient is simply vertical in device space: top point light, bottom point dark. The end
-                // points are pushed a little past the shape, as the Windows icon's are.
-                double half = side * 0.71;
-                var path = RoundSquare(mid, side, radius, mid);
-                var box = path.Bounds;
-                var b = new LinearGradientBrush {
-                    StartPoint = new RelativePoint(0.5, (mid - half - 1 - box.Y) / box.Height, RelativeUnit.Relative),
-                    EndPoint = new RelativePoint(0.5, (mid + half + 1 - box.Y) / box.Height, RelativeUnit.Relative) };
-                b.GradientStops.Add(new GradientStop(Shade(c, 0.24), 0));
-                b.GradientStops.Add(new GradientStop(Shade(c, -0.28), 1));
-                g.DrawGeometry(b, null, path);
+                if (!digits || label == null) {
+                    double side = size * 0.74;
+                    double radius = side * (label == null ? 0.15 : 0.11);
+                    // Same light-to-dark ramp as the mark on the rail and on the website. The path is already rotated,
+                    // so the gradient is simply vertical in device space: top point light, bottom point dark. The end
+                    // points are pushed a little past the shape, as the Windows icon's are.
+                    double half = side * 0.71;
+                    var path = RoundSquare(mid, side, radius, mid);
+                    var box = path.Bounds;
+                    var b = new LinearGradientBrush {
+                        StartPoint = new RelativePoint(0.5, (mid - half - 1 - box.Y) / box.Height, RelativeUnit.Relative),
+                        EndPoint = new RelativePoint(0.5, (mid + half + 1 - box.Y) / box.Height, RelativeUnit.Relative) };
+                    b.GradientStops.Add(new GradientStop(Shade(c, 0.24), 0));
+                    b.GradientStops.Add(new GradientStop(Shade(c, -0.28), 1));
+                    g.DrawGeometry(b, null, path);
+                }
                 if (label == null) return bmp;
                 // IBM Plex's figures are wider than Segoe UI's, which the Windows icon is drawn with: 0.92 brings
                 // two of them to the width they have there.
@@ -1084,11 +1084,15 @@ namespace Ohman {
                 var glyphs = ft.BuildGeometry(new Point(0, 0));
                 if (glyphs != null) {
                     var bounds = glyphs.Bounds;
-                    // White, not the card colour. On paper a dark glyph has the better contrast ratio against all
-                    // three mode colours, but the tray is sixteen pixels on a dark panel: the diamond reads as a
-                    // dark object and a dark number inside it disappears. White is what is actually legible there.
-                    using (g.PushTransform(Matrix.CreateTranslation(mid - bounds.X - bounds.Width / 2, mid - bounds.Y - bounds.Height / 2)))
-                        g.DrawGeometry(Brushes.White, null, glyphs);
+                    // Match Windows, fitting the ink instead of the font box even at 100 degrees.
+                    double sy = digits ? size * (label.Length >= 3 ? 0.65 : 0.80) / bounds.Height : 1;
+                    double sx = digits ? Math.Min(sy, size * 0.92 / bounds.Width) : 1;
+                    var fit = Matrix.CreateScale(sx, sy) * Matrix.CreateTranslation(
+                        mid - (bounds.X + bounds.Width / 2) * sx, mid - (bounds.Y + bounds.Height / 2) * sy);
+                    using (g.PushTransform(fit)) {
+                        if (digits) g.DrawGeometry(null, new Pen(Ui.Brush(Color.FromArgb(175, 12, 12, 16)), size * 0.075 / sx) { LineJoin = PenLineJoin.Round }, glyphs);
+                        g.DrawGeometry(digits ? Ui.Brush(c) : Brushes.White, null, glyphs);
+                    }
                 }
             }
             return bmp;
@@ -1724,7 +1728,7 @@ namespace Ohman {
             if (gran == "Zone") {
                 var z = SelectedZones();
                 var names = new List<string>();
-                foreach (int zz in KeyboardLayouts.DisplayOrder(E.Light.Zones)) if (Array.IndexOf(z, zz) >= 0) names.Add(KeyboardLayouts.ZoneName(E.Light.Zones, zz).ToLowerInvariant());
+                foreach (int zz in KeyboardLayouts.DisplayOrder(E.Light.Zones)) if (Array.IndexOf(z, zz) >= 0) names.Add(KeyboardLayouts.ZoneName(E.Light.Zones, zz, Platforms.WideGamingZone(E.Board)).ToLowerInvariant());
                 txtKeySel.Text = z.Length == E.Light.Zones ? L.T("every zone") : string.Join(" + ", names.ToArray());
                 return;
             }
@@ -1789,7 +1793,7 @@ namespace Ohman {
         List<KeyDef> BuildLayout() {
             var mcu = E.Light as McuKeyboardLighting;
             if (mcu != null) return mcu.Layout();
-            var layout = KeyboardLayouts.Build(E.Light.Numpad, E.Light.Zones);
+            var layout = KeyboardLayouts.Build(E.Light.Numpad, E.Light.Zones, Platforms.WideGamingZone(E.Board));
             var perKey = E.Light as PerKeyLighting;
             if (perKey != null) KeyboardLayouts.BindLamps(layout, perKey.Device);
             return layout;
@@ -2040,15 +2044,13 @@ namespace Ohman {
             if (tray == null) return;
             if (!E.S.TrayTemp || double.IsNaN(cpu)) { if (trayTempShown != int.MinValue) { trayTempShown = int.MinValue; try { tray.Icon = icons[E.ModeIndex]; } catch { } } return; }
             int t = (int)Math.Round(cpu);
-            int key = t * 8 + E.ModeIndex;
+            int key = t * 8 + E.ModeIndex + (E.S.TrayDigits ? 4 : 0);
             if (key == trayTempShown) return;
-            trayTempShown = key;
-            try { tray.Icon = TempIcon(t, Ui.ModeColor(E.ModeIndex)); }
+            try { tray.Icon = TempIcon(t, Ui.ModeColor(E.ModeIndex), E.S.TrayDigits); trayTempShown = key; }
             catch (Exception ex) { Log.Write("tray temp icon: " + ex.Message); }
         }
-        /// <summary>The CPU temperature inside the mark: the diamond in the mode colour, the number on it.</summary>
-        static WindowIcon TempIcon(int temp, Color c) {
-            using (var bmp = DrawMark(c, 32, temp.ToString(CultureInfo.InvariantCulture))) return ToIcon(bmp);
+        static WindowIcon TempIcon(int temp, Color c, bool digits) {
+            using (var bmp = DrawMark(c, 32, temp.ToString(CultureInfo.InvariantCulture), digits)) return ToIcon(bmp);
         }
 
         // ---------- helpers ----------
@@ -2402,7 +2404,10 @@ namespace Ohman {
         void SelectMode(int idx, bool animate) {
             modeSeg.Select(idx, animate && IsVisible);
             txtHomeTitle.Text = L.T(Engine.ModeNames[idx]);
-            if (shownMode != idx) { shownMode = idx; SetAccent(idx, animate && IsVisible); SetAppIcon(idx); try { tray.Icon = icons[idx]; } catch { } }
+            if (shownMode != idx) {
+                shownMode = idx; SetAccent(idx, animate && IsVisible); SetAppIcon(idx);
+                if (trayTempShown == int.MinValue) try { tray.Icon = icons[idx]; } catch { }
+            }
         }
 
         public void Refresh() {
@@ -2442,6 +2447,9 @@ namespace Ohman {
                 if (!txtKeyCmd.IsFocused) txtKeyCmd.Text = S.KeyCommand;
                 tgLowHzBattery.IsChecked = S.LowHzOnBattery;
                 tgTrayTemp.IsChecked = S.TrayTemp;
+                trayStyle.IsVisible = S.TrayTemp;
+                trayStyle.Select(S.TrayDigits ? 1 : 0, IsVisible && cur == Page.Settings);
+                UpdateTrayTemp(E.CpuTemp);       // a style or mode change need not wait for a different temperature
                 tgBenchPill.IsChecked = S.BenchPill;
                 tgLightPage.IsChecked = !S.HideLight;
                 txtLightPageSub.Text = !S.HideLight && E.Light == null ? L.T("Back when Ohman next starts") : L.T("Turn off for a white-only backlight. Fn still switches it");
@@ -3023,7 +3031,7 @@ namespace Ohman {
                     Log.Write("screenshot saved " + screenshotPath);
                     if (osd != null && osd.IsVisible) { var f = (Control)osd.Content; f.Opacity = 1; SnapshotElement(f, screenshotPath + ".osd.png"); }
                     try { using (var bmp = DrawMark(Ui.BalColor, 256)) bmp.Save(screenshotPath + ".icon.png"); } catch { }
-                    try { using (var bmp = DrawMark(Ui.PerfColor, 32, "70")) bmp.Save(screenshotPath + ".tray.png"); } catch { }
+                    try { using (var bmp = DrawMark(Ui.PerfColor, 32, "70", E.S.TrayDigits)) bmp.Save(screenshotPath + ".tray.png"); } catch { }
                 } catch (Exception ex) { Log.Write("screenshot failed: " + ex); Console.Error.WriteLine("screenshot failed: " + ex); }
                 ExitApp();
             };

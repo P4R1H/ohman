@@ -237,9 +237,7 @@ namespace Ohman {
                     else if (cpuPower != null) s.CpuWatts = Watts(cpuPower.NextValue() / 1000.0);
                 } catch { }
                 try {
-                    var ps = System.Windows.Forms.SystemInformation.PowerStatus;
-                    s.OnBattery = ps.PowerLineStatus == System.Windows.Forms.PowerLineStatus.Offline;
-                    s.BatteryPercent = (int)Math.Round(ps.BatteryLifePercent * 100);
+                    if (!Power.TryRead(out s.OnBattery, out s.BatteryPercent)) s.OnBattery = last.OnBattery;
                 } catch { }
                 // nvidia-smi wakes the discrete GPU; ask it every other tick and keep the previous numbers in between
                 if (nvsmi != null && nvFail < 5 && !SkipGpu && DueForGpu(s)) {
