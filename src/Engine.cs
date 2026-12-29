@@ -624,12 +624,16 @@ namespace Ohman {
                     // no verified profile: build one from what the firmware says about itself, the way the Linux driver does
                     var g = Platforms.Generic(Board, Info, Scripted && Hw.IsDemo ? ScriptedWindows : null);
                     if (g != null) {
-                        try { Hw.GetGpuPower(); g.HasGpuPower = true; }
-                        catch (BiosException ex) { Log.Write("generic: no GPU power control (" + ex.Message + ")"); }
-                        // A WMI failure is not the firmware saying no: 8D2F answers 0x21 in one session and fails the call in
-                        // the next (#81), and 8D40 failed it in its support run (#91), so its GPU stayed at the default limit
-                        // while OGH set it to Max. Ask again from the heartbeat until it answers either way.
-                        catch (Exception ex) { gpuProbePending = true; Log.Write("generic: GPU power query failed (" + ex.Message + "); asking again while the GPU is awake"); }
+                        if (Platforms.NoGpuPower(Board)) {
+                            Log.Write("generic: GPU power left to 0x1A (OGH does not write 0x22 on this board)");
+                        } else {
+                            try { Hw.GetGpuPower(); g.HasGpuPower = true; }
+                            catch (BiosException ex) { Log.Write("generic: no GPU power control (" + ex.Message + ")"); }
+                            // A WMI failure is not the firmware saying no: 8D2F answers 0x21 in one session and fails the call in
+                            // the next (#81), and 8D40 failed it in its support run (#91), so its GPU stayed at the default limit
+                            // while OGH set it to Max. Ask again from the heartbeat until it answers either way.
+                            catch (Exception ex) { gpuProbePending = true; Log.Write("generic: GPU power query failed (" + ex.Message + "); asking again while the GPU is awake"); }
+                        }
                         try { int top = Hw.GetFanTableMax(); if (top > g.Curve.Ceiling) g.Curve.Rescale(top); } catch { }
                         P = g;
                         Supported = true;
@@ -674,12 +678,26 @@ namespace Ohman {
             ApplyRefreshRate(OnBattery);
             NoteFanMode(S.Fan);
             curveWaitUntil = NowUtc.AddSeconds(FirstReadingWaitSec);
+            HealGpuPower();
             ApplyAll(false);
             if (Scripted) return;               // no key watcher and no timers: the script turns them by hand (ScriptedTick)
             StartKeyWatcher();
             heartbeat = new System.Threading.Timer(delegate { Heartbeat(); }, null, S.HeartbeatSec * 1000, S.HeartbeatSec * 1000);
             guard = new System.Threading.Timer(delegate { GuardTick(); }, null, 10000, 10000);
             fanTimer = new System.Threading.Timer(delegate { FanTick(); }, null, 5000, 5000);
+        }
+
+        /// <summary>A board where Ohman no longer writes 0x22 may still hold PPAB=0 / peak=75 left by an earlier build's
+        /// Eco mode, which 0x1A does not clear. Heal that state once rather than leaving Dynamic Boost off until reboot.</summary>
+        void HealGpuPower() {
+            if (!BiosOk || Hw.IsDemo || ReadOnly || !Platforms.NoGpuPower(Board)) return;
+            try {
+                var g = Hw.GetGpuPower();
+                if (!g.Ppab && g.PeakTemp == 75) {
+                    Hw.SetGpuPower(g.CustomTgp, true, 87);
+                    Log.Write("gpu power: healed stale firmware state (" + g + " -> PPAB=1 peak=87)");
+                }
+            } catch (Exception ex) { Log.Write("gpu power: heal failed (" + ex.Message + ")"); }
         }
 
         System.Threading.Timer fanTimer;
