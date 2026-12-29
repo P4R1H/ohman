@@ -17,6 +17,8 @@ namespace Ohman {
         /// say whether it has it: OGH reads that from its own per-platform file. So a board gets the mode only from a
         /// log of OGH switching to it there (Platforms.Unleashed).</summary>
         public byte ModeUnleashed;
+        public int UnleashedPackageWatts; // fixed package limit instead of a concurrent gain in this mode
+        public int LowModePl1, HighModePl1; // correction only when PL2 already matches the higher limit
         /// <summary>The power gain is Unleashed's alone: in the other modes OGH sends this board its plain budget.</summary>
         public bool GainOnlyUnleashed;
         public int TdpBase = 30, TdpGainMax = 15;   // concurrent CPU+GPU budget: base and the "Smart Performance Gain" range
@@ -40,6 +42,7 @@ namespace Ohman {
         public DriverFor DriverFor = DriverFor.None;
         /// <summary>This generation's EC layout, or null: no map, no EC access, ever (see Ec.cs for why).</summary>
         public EcMap Ec;
+        public bool FirmwareFansOnly; // no direct fan levels, Auto belongs to the BIOS
         public string Notes;
     }
 
@@ -218,10 +221,16 @@ namespace Ohman {
         }
 
         public static PlatformProfile Generic(string board, SystemInfo info) {
+            return Generic(board, info, null);
+        }
+
+        // The parity scenario runs the same simulated laptop with both drivers on each build.
+        // A real laptop always uses this host's chassis, model and driver.
+        internal static PlatformProfile Generic(string board, SystemInfo info, bool? simulatedWindows) {
             // Desktops answer the same mailbox but are not laptops: their fans hang off the motherboard, and the curve,
             // floor and guard thresholds below are a laptop's. Victus 15L 89B5 (#83) answers 0x28 with zeros and refuses
             // every fan and sensor query. Nobody has measured a 15L/25L/30L/40L/45L, so none is driven.
-            if (IsDesktop()) return null;
+            if (!simulatedWindows.HasValue && IsDesktop()) return null;
             bool haveInfo = info != null && info.Valid;
             int policy = PolicyVersion(board, info);
             if (policy < 0) return null;                                 // no source for the mode bytes: stay read-only
@@ -240,7 +249,7 @@ namespace Ohman {
             // A Victus the kernel has not listed still speaks Victus. 0x03 is HP_VICTUS_THERMAL_PROFILE_QUIET in
             // hp-wmi.c, and OGH sends 255,3,0,0 on a Victus 15 (8DCD) that is in no kernel table. Without this a
             // generic v0 Victus gets Eco 0x00, the same byte as Balanced, so its quiet mode does nothing at all.
-            else if (policy == 0 && ReadModel().IndexOf("Victus", StringComparison.OrdinalIgnoreCase) >= 0) {
+            else if (policy == 0 && !simulatedWindows.HasValue && ReadModel().IndexOf("Victus", StringComparison.OrdinalIgnoreCase) >= 0) {
                 p.ModeEco = 0x03; p.ModeBalanced = 0x00; p.ModePerformance = 0x01; p.ModeCool = 0x03;
                 p.Notes = "thermal policy v0, Victus quiet byte";
             }
@@ -263,22 +272,39 @@ namespace Ohman {
             // Do not override a newer BIOS advertising software fan control. ChooseRoute still requires a verified map.
             if (haveInfo && policy == 0 && !info.SwFanControl && string.Equals(board, "8A4F", StringComparison.OrdinalIgnoreCase))
                 p.DriverFor = DriverFor.FanLevels;
-            return Equip(p, board);
+            return Equip(p, board, simulatedWindows ?? Host.IsWindows);
         }
 
         /// <summary>The two facts that are about the driver rather than about the firmware, applied to every
         /// profile however it was built. They used to be set only on generic profiles, so the moment a board was
-        /// verified by its owner and promoted into Known it silently lost its EC map and its nudge - on 878A,
-        /// the one board the EC route exists for, being verified would have taken its fan control away.</summary>
-        static PlatformProfile Equip(PlatformProfile p, string board) {
+        /// verified by its owner and promoted into Known it silently lost its EC map and its nudge.</summary>
+        static PlatformProfile Equip(PlatformProfile p, string board, bool windows = Host.IsWindows) {
             if (p == null) return null;
-            if (p.Ec == null && Families.EcCandidate(board)) p.Ec = EcMap.Legacy();
+            // #226: timeouts and spurious critical battery events with PawnIO. Linux uses a different driver.
+            p.FirmwareFansOnly = windows && string.Equals(board, "878A", StringComparison.OrdinalIgnoreCase);
+            if (p.FirmwareFansOnly) {
+                p.Ec = null;
+                p.Notes += ", BIOS fan control (EC timeouts on Windows, #226)";
+            } else if (p.Ec == null && Families.EcCandidate(board)) p.Ec = EcMap.Legacy();
             DriverFor need;
-            if (p.DriverFor == DriverFor.None && DriverNeeds.TryGetValue(board ?? "", out need)) p.DriverFor = need;
+            if (!p.FirmwareFansOnly && p.DriverFor == DriverFor.None && DriverNeeds.TryGetValue(board ?? "", out need)) p.DriverFor = need;
             CpuLimitSpec cl;
             if (p.CpuPl1 == null && CpuLimits.TryGetValue(board ?? "", out cl)) {
                 p.CpuPl1 = cl.Pl1; p.CpuPl2 = cl.Pl2; p.CpuLimitVia = cl.Via;
                 if (cl.NoConcurrent) p.HasPowerGain = false;
+            }
+            // #214: 8D87 F.07 uses 0x29 {100,100,FF,FF} in L8 and {60,60,FF,FF} on return.
+            // Restrict both power changes to the firmware budgets observed in the Windows reports.
+            if (windows && p.ThermalPolicy == 1) {
+                if (p.TdpBase == 60 && string.Equals(board, "8D87", StringComparison.OrdinalIgnoreCase)) {
+                    p.ModeUnleashed = 0x04;
+                    p.UnleashedPackageWatts = 100;
+                }
+                // #212: the concurrent slider is independent of the 45/77 and 77/77 package limits.
+                if (p.TdpBase == 45 && string.Equals(board, "8D2F", StringComparison.OrdinalIgnoreCase)) {
+                    p.LowModePl1 = 45;
+                    p.HighModePl1 = 77;
+                }
             }
             UnleashedSpec u;
             if (p.ModeUnleashed == 0 && Unleashed.TryGetValue(board ?? "", out u)) {
@@ -373,13 +399,21 @@ namespace Ohman {
             // HyperX OMEN 15-gb0 (type 1). Slots 0..3 light WASD, left, middle, right, one at a time by
             // tools/check-zoneorder.ps1 (#171); a second owner saw WASD light the right side (Discord, 2026-12-01).
             { "8EEC", new[] { 3, 2, 1, 0 } },
+            // HyperX OMEN 15-ga0 (type 1). Slots 0..3 light WASD, left, middle, right, confirmed by eye with
+            // four colours through 0x20009/0x0B (#44, 2026-12-26).
+            { "8EDE", new[] { 3, 2, 1, 0 } },
         };
         /// <summary>Boards that show only the colours the keyboard has stored (0x20009/0x0B, BiosLighting.Store). They take
         /// the ordinary table, read it back correctly and leave the keys as they were.</summary>
         static readonly string[] StoredColours = {
             "8F21",     // #176: only writes that carried 0x0B were seen on the keys; #196 and #206 the same, keys black with the table red
             "8F1E",     // #208: tools/check-keycolour.ps1, red in the table left the keys alone, red through 0x0B lit them
+            "8EDE",     // #44: the table takes writes and is ignored; 0x0B lit all four zones and survived an app restart
         };
+        // #196 and #208: the fourth zone covers two rows of four keys.
+        public static bool WideGamingZone(string board) {
+            return string.Equals(board, "8F21", StringComparison.OrdinalIgnoreCase) || string.Equals(board, "8F1E", StringComparison.OrdinalIgnoreCase);
+        }
         public static bool StoresColours(string board) { return Families.In(StoredColours, board); }
         public static int[] ZoneSlots(string board) { int[] o; return board != null && ZoneSlotOrder.TryGetValue(board, out o) ? o : null; }
 

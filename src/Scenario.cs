@@ -84,9 +84,11 @@ namespace Ohman {
             sb.Append("Ohman scenario ").Append(Program.Version).Append('\n');
             string saved = Platforms.BoardOverride;
             try {
-                foreach (string board in Boards) {
+                // #226: firmware-only fans on Windows and a working Linux EC are both intentional.
+                // Run both policies on both hosts so a difference in either still fails parity.
+                foreach (bool windows in new[] { true, false }) foreach (string board in Boards) {
                     var lines = new List<string>();
-                    try { RunBoard(board, lines); }
+                    try { RunBoard(board, windows, lines); }
                     catch (Exception ex) { lines.Add("  FAILED: " + ex.GetType().Name + ": " + ex.Message); }
                     foreach (string l in lines) sb.Append(l).Append('\n');
                 }
@@ -204,9 +206,9 @@ namespace Ohman {
             e.Dispose();
         }
 
-        static void RunBoard(string board, List<string> lines) {
+        static void RunBoard(string board, bool windows, List<string> lines) {
             Platforms.BoardOverride = board;
-            lines.Add("board " + board);
+            lines.Add("board " + board + (windows ? " (Windows)" : " (Linux)"));
             var s = new Settings();
             s.NoPersist = true;
             s.SyncWinPower = false;             // the system's own power mode is not the firmware, and not simulated
@@ -214,6 +216,7 @@ namespace Ohman {
             var hw = new RecordingHardware(lines);
             var e = new Engine(hw, s);
             e.Scripted = true;
+            e.ScriptedWindows = windows;
             var r = new Run1 { E = e, Hw = hw, Lines = lines };
             e.Toast += delegate(string message, bool error) { lines.Add("    " + (error ? "toast! " : "toast  ") + message); };
             e.CpuTemp = 50; e.CpuTempNow = 50; e.GpuTemp = 45;

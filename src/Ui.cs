@@ -123,7 +123,7 @@ namespace Ohman {
         Rgb curColor;
         bool hexTyping;
         // settings
-        Seg keySeg, gfxSeg, hzSeg, gpuSeg, pollSeg, langSeg;
+        Seg keySeg, gfxSeg, hzSeg, gpuSeg, pollSeg, langSeg, trayStyle;
         FrameworkElement btnStar;
         readonly Dictionary<object, string[]> xamlOrig = new Dictionary<object, string[]>();
         readonly Dictionary<object, string[]> xamlTips = new Dictionary<object, string[]>();
@@ -584,7 +584,7 @@ namespace Ohman {
             modeSeg = new Seg(L.All(ModeNames), ModeSubs, null, Seg.Kind.Page);
             F<Border>("ModeHost").Child = modeSeg;
             modeSeg.Picked += ApplyModeAsync;
-            fanLinks = new LinkSeg(new[] { L.T("Auto"), L.T("Max"), L.T("Manual") }, 18, 13, 3, new[] { L.T("This model's own curve"), L.T("Both fans at full speed"), L.T("Your own levels or curve, on the Fans page") });
+            fanLinks = E.P.FirmwareFansOnly ? new LinkSeg(new[] { L.T("Auto"), L.T("Max") }, 18, 13, 3, new[] { L.T("This model's own curve"), L.T("Both fans at full speed") }) : new LinkSeg(new[] { L.T("Auto"), L.T("Max"), L.T("Manual") }, 18, 13, 3, new[] { L.T("This model's own curve"), L.T("Both fans at full speed"), L.T("Your own levels or curve, on the Fans page") });
             F<Border>("FanLinksHost").Child = fanLinks;
             fanLinks.Picked += delegate(int i) {
                 if (i == 0) Bg(delegate { E.SetFan(FanMode.Auto, E.S.Fan1, E.S.Fan2, false); });
@@ -613,7 +613,7 @@ namespace Ohman {
         }
 
         void BuildFans() {
-            fanSeg = new Seg(L.All(Choice.Fan), new[] { L.T("This model's own curve"), L.T("Both fans at full speed"), L.T("Your own curve, remembered per mode"), L.T("Fixed levels, held") }, null, Seg.Kind.Page);
+            fanSeg = E.P.FirmwareFansOnly ? new Seg(new[] { L.T("Auto"), L.T("Max") }, new[] { L.T("This model's own curve"), L.T("Both fans at full speed") }, null, Seg.Kind.Page) : new Seg(L.All(Choice.Fan), new[] { L.T("This model's own curve"), L.T("Both fans at full speed"), L.T("Your own curve, remembered per mode"), L.T("Fixed levels, held") }, null, Seg.Kind.Page);
             F<Border>("FanSegHost").Child = fanSeg;
             fanSeg.Picked += delegate(int i) {
                 FanMode m = Choice.FanModes[i];
@@ -626,7 +626,13 @@ namespace Ohman {
             curveWhich = new LinkSeg(new[] { "CPU", "GPU" }, 12, 13, 3, null); curveWhichHost.Child = curveWhich;
             curveWhich.Picked += delegate(int i) { curveGpu = i == 1; RefreshFans(true); };
             curveView = new CurveView { Floor = E.P.Curve.Floor, Ceiling = E.P.Curve.Ceiling, Temps = Engine.CurveTemps, Levels = (int[])E.S.Cur.CurveLevels.Clone() };
-            F<Border>("CurveHost").Child = curveView;
+            var graph = F<Border>("CurveHost");
+            if (E.P.FirmwareFansOnly) {
+                graph.Child = new TextBlock {
+                    Text = L.T("Manual speeds and custom curves are disabled on this model to protect battery readings."),
+                    FontFamily = Ui.UiFont, FontSize = 13, Foreground = Ui.Desc, TextWrapping = TextWrapping.Wrap
+                };
+            } else graph.Child = curveView;
             curveDebounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
             // Pending from the moment the debounce fires until the worker has saved it: a refresh in between used to
             // repaint the curve from settings that did not have the drag in them yet, and points snapped back (#65).
@@ -769,11 +775,10 @@ namespace Ohman {
                 Bg(delegate { E.SetBenchPill(on); });
                 if (!on && pill != null) pill.Off();
             });
-            OnSwitch(tgTrayTemp, delegate(bool on) {
-                Bg(delegate { E.SetTrayTemp(on); });
-                if (!on) { try { tray.Icon = icons[E.ModeIndex]; } catch { } }
-                PollRate();
-            });
+            OnSwitch(tgTrayTemp, delegate(bool on) { Bg(delegate { E.SetTrayTemp(on); }); });
+            trayStyle = new Seg(new[] { L.T("Diamond"), L.T("Digits") }, null, null, Seg.Kind.Row) { Margin = new Thickness(0, 10, 0, 0) };
+            F<Border>("TrayStyleHost").Child = trayStyle;
+            trayStyle.Picked += delegate(int i) { Bg(delegate { E.SetTrayDigits(i == 1); }); };
             // Only where there is a keyboard to hide, or one already hidden to bring back.
             if (E.Light == null && !E.S.HideLight) lightPageRow.Visibility = Visibility.Collapsed;
             OnSwitch(tgLightPage, delegate(bool on) {
@@ -970,25 +975,26 @@ namespace Ohman {
             using (var bmp = DrawMark(SD.Color.FromArgb(c.R, c.G, c.B), size)) return SD.Icon.FromHandle(bmp.GetHicon());
         }
         public static SD.Bitmap DrawMark(SD.Color c, int size) { return DrawMark(c, size, null); }
-        /// <summary>label != null: the number sits inside the diamond (the tray temperature). A diamond's corners reach
-        /// the edge of the box at side = 0.707, so that is as large as the mark can be drawn.</summary>
-        public static SD.Bitmap DrawMark(SD.Color c, int size, string label) {
+        /// <summary>#227: with Digits the label gets the whole icon and takes the mode colour itself.</summary>
+        public static SD.Bitmap DrawMark(SD.Color c, int size, string label, bool digits = false) {
             var bmp = new SD.Bitmap(size, size, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
             using (var g = SD.Graphics.FromImage(bmp)) {
                 g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                 g.Clear(SD.Color.Transparent);
                 float mid = size / 2f;
-                float side = size * 0.74f;
-                float radius = side * (label == null ? 0.15f : 0.11f);
-                // Same light-to-dark ramp as the mark on the rail and on the website. The path is already rotated,
-                // so the gradient is simply vertical in device space: top point light, bottom point dark. The end
-                // points are pushed a little past the shape so GDI+ does not band at the extremes.
-                float half = side * 0.71f;
-                using (var path = RoundSquare(mid, side, radius, mid))
-                using (var b = new System.Drawing.Drawing2D.LinearGradientBrush(
-                        new SD.PointF(0, mid - half - 1), new SD.PointF(0, mid + half + 1),
-                        Shade(c, 0.24f), Shade(c, -0.28f)))
-                    g.FillPath(b, path);
+                if (!digits || label == null) {
+                    float side = size * 0.74f;
+                    float radius = side * (label == null ? 0.15f : 0.11f);
+                    // Same light-to-dark ramp as the mark on the rail and on the website. The path is already rotated,
+                    // so the gradient is simply vertical in device space: top point light, bottom point dark. The end
+                    // points are pushed a little past the shape so GDI+ does not band at the extremes.
+                    float half = side * 0.71f;
+                    using (var path = RoundSquare(mid, side, radius, mid))
+                    using (var b = new System.Drawing.Drawing2D.LinearGradientBrush(
+                            new SD.PointF(0, mid - half - 1), new SD.PointF(0, mid + half + 1),
+                            Shade(c, 0.24f), Shade(c, -0.28f)))
+                        g.FillPath(b, path);
+                }
                 if (label == null) return bmp;
                 g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
                 float em = size * (label.Length >= 3 ? 0.46f : 0.68f);
@@ -996,11 +1002,17 @@ namespace Ohman {
                 using (var family = new SD.FontFamily("Segoe UI")) {
                     path.AddString(label, family, (int)SD.FontStyle.Bold, em, new SD.PointF(0, 0), SD.StringFormat.GenericTypographic);
                     var bounds = path.GetBounds();
-                    using (var m = new System.Drawing.Drawing2D.Matrix()) { m.Translate(mid - bounds.X - bounds.Width / 2, mid - bounds.Y - bounds.Height / 2); path.Transform(m); }
-                    // White, not the card colour. On paper a dark glyph has the better contrast ratio against all
-                    // three mode colours, but the tray is sixteen pixels on a dark taskbar: the diamond reads as a
-                    // dark object and a dark number inside it disappears. White is what is actually legible there.
-                    using (var fill = new SD.SolidBrush(SD.Color.White)) g.FillPath(fill, path);
+                    // Fit the ink, not the font box. Three digits need narrowing to keep 100 readable at 16 px.
+                    float sy = digits ? size * (label.Length >= 3 ? 0.65f : 0.80f) / bounds.Height : 1;
+                    float sx = digits ? Math.Min(sy, size * 0.92f / bounds.Width) : 1;
+                    using (var m = new System.Drawing.Drawing2D.Matrix(sx, 0, 0, sy,
+                            mid - (bounds.X + bounds.Width / 2) * sx, mid - (bounds.Y + bounds.Height / 2) * sy)) path.Transform(m);
+                    // A dark edge keeps the mode colour legible on light taskbars.
+                    if (digits) using (var pen = new SD.Pen(SD.Color.FromArgb(175, 12, 12, 16), size * 0.075f)) {
+                        pen.LineJoin = System.Drawing.Drawing2D.LineJoin.Round;
+                        g.DrawPath(pen, path);
+                    }
+                    using (var fill = new SD.SolidBrush(digits ? c : SD.Color.White)) g.FillPath(fill, path);
                 }
             }
             return bmp;
@@ -1103,7 +1115,7 @@ namespace Ohman {
 
             // Fan
             var fanMenu = new WF.ToolStripMenuItem(L.T("Fan"));
-            for (int i = 0; i < Choice.Fan.Length; i++) {
+            for (int i = 0; i < (E.P.FirmwareFansOnly ? 2 : Choice.Fan.Length); i++) {
                 FanMode m = Choice.FanModes[i];
                 var it = Item(L.T(Choice.Fan[i]), delegate { Bg(delegate { E.SetFan(m, E.S.Fan1, E.S.Fan2, false); }); });
                 trayFan.Add(it);
@@ -1585,7 +1597,9 @@ namespace Ohman {
             var page = pages[(int)cur];
             if (page == null || pageHost.Width <= 0) return 0;
             page.Measure(new Size(pageHost.Width, double.PositiveInfinity));
-            return page.DesiredSize.Height;
+            // #226: without the fan graph the page can be shorter than its navigation buttons.
+            rail.Measure(new Size(RailW, double.PositiveInfinity));
+            return Math.Max(page.DesiredSize.Height, rail.DesiredSize.Height);
         }
         void StopMorph() {
             if (!morphing) return;
@@ -1738,7 +1752,7 @@ namespace Ohman {
             if (gran == "Zone") {
                 var z = SelectedZones();
                 var names = new List<string>();
-                foreach (int zz in KeyboardLayouts.DisplayOrder(E.Light.Zones)) if (Array.IndexOf(z, zz) >= 0) names.Add(KeyboardLayouts.ZoneName(E.Light.Zones, zz).ToLowerInvariant());
+                foreach (int zz in KeyboardLayouts.DisplayOrder(E.Light.Zones)) if (Array.IndexOf(z, zz) >= 0) names.Add(KeyboardLayouts.ZoneName(E.Light.Zones, zz, Platforms.WideGamingZone(E.Board)).ToLowerInvariant());
                 txtKeySel.Text = z.Length == E.Light.Zones ? L.T("every zone") : string.Join(" + ", names.ToArray());
                 return;
             }
@@ -1803,7 +1817,7 @@ namespace Ohman {
         List<KeyDef> BuildLayout() {
             var mcu = E.Light as McuKeyboardLighting;
             if (mcu != null) return mcu.Layout();
-            var layout = KeyboardLayouts.Build(E.Light.Numpad, E.Light.Zones);
+            var layout = KeyboardLayouts.Build(E.Light.Numpad, E.Light.Zones, Platforms.WideGamingZone(E.Board));
             var perKey = E.Light as PerKeyLighting;
             if (perKey != null) KeyboardLayouts.BindLamps(layout, perKey.Device);
             return layout;
@@ -1913,7 +1927,7 @@ namespace Ohman {
                 curveView.UserFloor = f == FanMode.Custom && floor > E.P.Curve.Floor ? floor : 0;
                 if (f == FanMode.Auto) {
                     curveView.Levels = E.VendorCurveAt(false);
-                    txtCurveTitle.Text = L.T("This model's curve");
+                    txtCurveTitle.Text = E.P.FirmwareFansOnly ? L.T("BIOS fan control") : L.T("This model's curve");
                     txtCurveHint.Text = L.T("read-only");
                 } else if (f == FanMode.Custom) {
                     if (!curveDebounce.IsEnabled && !curveView.Dragging && Volatile.Read(ref curvePending) == 0) curveView.Levels = (int[])(curveGpu ? S.Cur.GpuCurveLevels : S.Cur.CurveLevels).Clone();
@@ -1961,7 +1975,7 @@ namespace Ohman {
         }
         void UpdateFanFooter() {
             var S = E.S;
-            bool link = S.Fan == FanMode.Auto || S.Fan == FanMode.Custom;
+            bool link = !E.P.FirmwareFansOnly && (S.Fan == FanMode.Auto || S.Fan == FanMode.Custom);
             btnFanAction.Visibility = link ? Visibility.Visible : Visibility.Collapsed;
             txtFanRight.Visibility = link ? Visibility.Collapsed : Visibility.Visible;
             btnFanAction.Text = S.Fan == FanMode.Auto ? L.T("Edit as curve") : L.T("Reset curve");
@@ -2056,19 +2070,18 @@ namespace Ohman {
             if (tray == null || exiting) return;
             if (!E.S.TrayTemp || double.IsNaN(cpu)) { if (trayTempShown != int.MinValue) { trayTempShown = int.MinValue; try { tray.Icon = icons[E.ModeIndex]; } catch { } } return; }
             int t = (int)Math.Round(cpu);
-            int key = t * 8 + E.ModeIndex;
+            int key = t * 8 + E.ModeIndex + (E.S.TrayDigits ? 4 : 0);
             if (key == trayTempShown) return;
-            trayTempShown = key;
             try {
                 var old = trayTempIcon;
-                trayTempIcon = TempIcon(t, Ui.ModeColor(E.ModeIndex));
+                trayTempIcon = TempIcon(t, Ui.ModeColor(E.ModeIndex), E.S.TrayDigits);
                 tray.Icon = trayTempIcon;
+                trayTempShown = key;
                 if (old != null) { IntPtr h = old.Handle; old.Dispose(); DestroyIcon(h); }
             } catch (Exception ex) { Log.Write("tray temp icon: " + ex.Message); }
         }
-        /// <summary>The CPU temperature inside the mark: the diamond in the mode colour, the number on it.</summary>
-        static SD.Icon TempIcon(int temp, Color c) {
-            using (var bmp = DrawMark(SD.Color.FromArgb(c.R, c.G, c.B), 32, temp.ToString(CultureInfo.InvariantCulture))) return SD.Icon.FromHandle(bmp.GetHicon());
+        static SD.Icon TempIcon(int temp, Color c, bool digits) {
+            using (var bmp = DrawMark(SD.Color.FromArgb(c.R, c.G, c.B), 32, temp.ToString(CultureInfo.InvariantCulture), digits)) return SD.Icon.FromHandle(bmp.GetHicon());
         }
 
         // ---------- helpers ----------
@@ -2142,6 +2155,7 @@ namespace Ohman {
                 var want = staged != null ? Visibility.Visible : Visibility.Collapsed;
                 if (navUpdate.Visibility != want) {
                     navUpdate.Visibility = want;
+                    Remeasure(cur);
                     navUpdate.ToolTip = staged == null ? L.T("Update available") : L.F("Update to {0} is ready", staged);
                     // The button sits above Settings, so showing it moves the gear down by its own height. The
                     // rail pill is placed from the selected button's position and is only replaced on navigation
@@ -2390,7 +2404,10 @@ namespace Ohman {
         void SelectMode(int idx, bool animate) {
             modeSeg.Select(idx, animate && IsVisible);
             txtHomeTitle.Text = L.T(Engine.ModeNames[idx]);
-            if (shownMode != idx) { shownMode = idx; SetAccent(idx, animate && IsVisible); SetAppIcon(idx); try { tray.Icon = icons[idx]; } catch { } }
+            if (shownMode != idx) {
+                shownMode = idx; SetAccent(idx, animate && IsVisible); SetAppIcon(idx);
+                if (trayTempShown == int.MinValue) try { tray.Icon = icons[idx]; } catch { }
+            }
         }
 
         public void Refresh() {
@@ -2418,7 +2435,8 @@ namespace Ohman {
                 // wattage to show, and CurrentTdp there is a leftover slider offset with nothing under it.
                 txtHomeStatus.Text = (E.P.HasGpuPower ? gpuName : E.HasPowerGain ? E.CurrentTdp + " W" : "")
                     + (ShowChassis(lastBiosTemp) ? L.T(" · ambient ") + lastBiosTemp + "°" : "");
-                fanLinks.SetText(2, S.Fan == FanMode.Custom ? L.T("Curve") : L.T("Manual"));
+                // Firmware fan control has just Auto and Max (#226), including on the very first refresh.
+                if (!E.P.FirmwareFansOnly) fanLinks.SetText(2, S.Fan == FanMode.Custom ? L.T("Curve") : L.T("Manual"));
                 fanLinks.Select(S.Fan == FanMode.Auto ? 0 : S.Fan == FanMode.Max ? 1 : 2, IsVisible);
                 if (pollSeg != null) pollSeg.Select(S.PollMs <= 500 ? 0 : S.PollMs <= 1000 ? 1 : 2, IsVisible && cur == Page.Settings);
                 if (langSeg != null) langSeg.Select(Math.Max(0, Array.IndexOf(L.LangCodes, S.Lang)), IsVisible && cur == Page.Settings);
@@ -2430,6 +2448,9 @@ namespace Ohman {
                 if (!txtKeyCmd.IsKeyboardFocused) txtKeyCmd.Text = S.KeyCommand;
                 tgLowHzBattery.IsChecked = S.LowHzOnBattery;
                 tgTrayTemp.IsChecked = S.TrayTemp;
+                trayStyle.Visibility = S.TrayTemp ? Visibility.Visible : Visibility.Collapsed;
+                trayStyle.Select(S.TrayDigits ? 1 : 0, IsVisible && cur == Page.Settings);
+                UpdateTrayTemp(E.CpuTemp);       // a style or mode change need not wait for a different temperature
                 tgBenchPill.IsChecked = S.BenchPill;
                 tgLightPage.IsChecked = !S.HideLight;
                 txtLightPageSub.Text = !S.HideLight && E.Light == null ? L.T("Back when Ohman next starts") : L.T("Turn off for a white-only backlight. Fn still switches it");
@@ -2599,8 +2620,9 @@ namespace Ohman {
             WinLighting.Forget();
             if (e.Mode == Microsoft.Win32.PowerModes.Resume) E.OnResume();
             else if (e.Mode == Microsoft.Win32.PowerModes.StatusChange) {
-                bool bat = false;
-                try { bat = WF.SystemInformation.PowerStatus.PowerLineStatus == WF.PowerLineStatus.Offline; } catch { }
+                bool bat; int charge;
+                if (!Power.TryRead(out bat, out charge)) { E.BatteryPercent = -1; return; }
+                E.BatteryPercent = charge;
                 onBattery = bat;
                 PollRate();
                 Bg(delegate { E.OnPowerSource(bat); });
@@ -2986,7 +3008,7 @@ namespace Ohman {
                     Log.Write("screenshot saved " + screenshotPath);
                     if (osd != null && osd.IsVisible) { var f = (FrameworkElement)osd.Content; osd.Opacity = 1; SnapshotElement(f, screenshotPath + ".osd.png"); }
                     try { using (var bmp = DrawMark(SD.Color.FromArgb(Ui.BalColor.R, Ui.BalColor.G, Ui.BalColor.B), 256)) bmp.Save(screenshotPath + ".icon.png", System.Drawing.Imaging.ImageFormat.Png); } catch { }
-                    try { using (var bmp = DrawMark(SD.Color.FromArgb(Ui.PerfColor.R, Ui.PerfColor.G, Ui.PerfColor.B), 32, "70")) bmp.Save(screenshotPath + ".tray.png", System.Drawing.Imaging.ImageFormat.Png); } catch { }
+                    try { using (var bmp = DrawMark(SD.Color.FromArgb(Ui.PerfColor.R, Ui.PerfColor.G, Ui.PerfColor.B), 32, "70", E.S.TrayDigits)) bmp.Save(screenshotPath + ".tray.png", System.Drawing.Imaging.ImageFormat.Png); } catch { }
                 } catch (Exception ex) { Log.Write("screenshot failed: " + ex); }
                 ExitApp();
             };

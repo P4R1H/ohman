@@ -273,6 +273,9 @@ namespace Ohman {
             // colour: the hue strip, the shade strip, the field
             var hue = G<StripPicker>("hueBar"); var shade = G<StripPicker>("shadeBar");
             var hex = G<TextBox>("txtHex"); var chip = G<Border>("hexChip");
+            Check(hue.ColorAt(0).Hex == "FF0000" && Enumerable.Range(0, hue.Cells).All(i =>
+                Eq(hue.ColorAt(i), Engine.EffectFrame(2, i * 360.0 / hue.Cells / 25, null, 0))),
+                "keyboard: all static hues match Cycle, including full red (#231)");
             Rgb c = hue.ColorAt(12);
             ClickAt(hue, new Point((12 + 0.5) * hue.Bounds.Width / hue.Cells, 10), "keyboard: a hue");
             Check(Eq(E.LightColors[zw], c) && string.Equals(hex.Text, c.Hex, StringComparison.OrdinalIgnoreCase) && ((ISolidColorBrush)chip.Background).Color == Color.FromRgb(c.R, c.G, c.B), "keyboard: the hue goes to the zone, the field and the swatch at once (" + hex.Text + ")");
@@ -601,7 +604,22 @@ namespace Ohman {
                 Check(Txt(driverSub) == Host.DriverName + " · simulated", "settings: with the setting back the row names the driver again");
             }
             // app
-            Flip(G<ToggleButton>("tgTrayTemp"), "settings: temperature on the tray icon", delegate { return E.S.TrayTemp; });
+            var temperature = G<ToggleButton>("tgTrayTemp");
+            var style = G<Seg>("trayStyle");
+            Check(E.S.TrayTemp && !E.S.TrayDigits && style.IsVisible, "settings: the temperature starts inside the diamond");
+            Click(Cells(style)[1], "settings: Digits");
+            Check(Until(delegate { return E.S.TrayDigits && StateText.Contains("TrayDigits=True"); }), "settings: large digits saved");
+            Settle(250);
+            Shot("tray-digits");
+            foreach (string n in new[] { "9", "70", "100" })
+                using (var bmp = MainWindow.DrawMark(Ui.BalColor, 32, n, true)) bmp.Save(Path.Combine(outDir, "digits-" + n + ".png"));
+            Click(temperature, "settings: hide tray temperature");
+            Check(Until(delegate { return !E.S.TrayTemp && !style.IsVisible; }), "settings: style hidden with the temperature");
+            Click(temperature, "settings: restore tray temperature");
+            Check(Until(delegate { return E.S.TrayTemp && style.IsVisible && E.S.TrayDigits; }), "settings: the choice survives switching the temperature off and on");
+            Settle(250);
+            Click(Cells(style)[0], "settings: Diamond");
+            Check(Until(delegate { return !E.S.TrayDigits && !StateText.Contains("TrayDigits="); }), "settings: the original tray style is restored");
             if (X<Control>("BenchPillRow").IsVisible) Flip(G<ToggleButton>("tgBenchPill"), "settings: benchmark overlay", delegate { return E.S.BenchPill; });
             else Check(!Host.HasFrameCapture, "settings: no benchmark overlay row without a frame capture tool");
             Check(Txt(X<TextBlock>("TxtAutostart")) == "Start at login", "settings: the autostart row is worded for this system");

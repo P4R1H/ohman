@@ -31,7 +31,8 @@ namespace Ohman {
 
 /// <summary>A board that drives modes and max fan but refuses to say how fast its fans turn (8787, 8603).</summary>
 sealed class SilentFans : IHardware {
-    public int FanReads, ChassisReads, MaxOn;
+    public int FanReads, ChassisReads, MaxOn, Levels, Pl1, Pl2, Budget;
+    public bool Firmware, RefuseMode;
     public bool Answers;
     public bool IsDemo { get { return false; } }
     public int GetFanCount() { return 2; }
@@ -42,16 +43,24 @@ sealed class SilentFans : IHardware {
     public bool GetMaxFan() { return false; }
     public GpuPowerState GetGpuPower() { return new GpuPowerState(); }
     public SystemInfo GetSystemInfo() { return new SystemInfo(); }
-    public void SetMode(byte mode, bool byBios) { }
+    public void SetMode(byte mode, bool byBios) { if (RefuseMode) throw new Exception("mode refused"); Firmware = byBios; }
     public void SetMaxFan(bool on) { if (on) MaxOn++; }
-    public void SetFanLevels(int a, int b) { }
-    public void SetConcurrentTdp(int w) { }
-    public void SetCpuPowerLimits(int a, int b) { }
+    public void SetFanLevels(int a, int b) { Levels++; }
+    public void SetConcurrentTdp(int w) { Budget = w; }
+    public void SetCpuPowerLimits(int a, int b) { Pl1 = a; Pl2 = b; }
     public void SetGpuPower(bool c, bool p, int t) { }
     public int GetGpuMode() { return 0; }
     public void SetGpuMode(int m) { }
     public int GetChargeMode() { return 0; }
     public void SetChargeBlock(bool block) { }
+}
+sealed class LimitPort : CpuPort {
+    public ulong Value = Pair;
+    public const ulong Pair = 77ul * 8 | (77ul * 8 << 32) | (1ul << 15) | (1ul << 47) | (1ul << 17);
+    public int Writes;
+    public override bool ReadMsr(uint reg, out ulong value) { value = reg == 0x606 ? 3ul : Value; return reg == 0x606 || reg == 0x610; }
+    public override bool WriteMsr(uint reg, ulong value) { if (reg != 0x610) throw new Exception(); Writes++; Value = value; return true; }
+    public override bool ReadPair(uint a, uint b, out ulong x, out ulong y) { x = y = 0; return false; }
 }
 sealed class Registers : IEcRegisters {
     public readonly byte[] Ram = new byte[256];
@@ -108,6 +117,8 @@ static class BoardTests {
         var table = new byte[128];
         for (int slot = 0; slot < 4; slot++) table[25 + slot * 3] = (byte)(slot + 1);
         Check(b.TableReport(table).EndsWith("040000,010000,030000,020000"), "8F21 physical zones");
+        b.Slots = Platforms.ZoneSlots("8EDE");
+        Check(b.TableReport(table).EndsWith("040000,030000,020000,010000"), "8EDE physical zones");
         Check(b.TableReport(null) == "" && b.TableReport(new byte[36]) == "", "short or refused colour read");
         e.Light = b;
         e.LightColors = new Rgb[4];
@@ -128,9 +139,11 @@ static class BoardTests {
         EcRetryTests();
         EffectTests();
         UnleashedTests();
+        DecemberBoards();
         StoredColourTests();
         MaxFanTests();
         FanStopTests();
+        ExitQueueTests();
         OverlayTests();
     }
     static void Set(Engine e, string field, object value) { typeof(Engine).GetField(field, Private).SetValue(e, value); }
@@ -212,6 +225,19 @@ static class BoardTests {
         Check(Math.Abs(r.Low - 100) < 0.01, "and its 1% low is the same");
         Check(r.Graph.Length == 100 && Math.Abs(r.Graph[99] - 10) < 0.01 && Math.Abs(r.Graph[0] - 10) < 0.01, "the graph is flat at 10 ms, end to end");
         Check(w.Read(last + 2 * S, true, 0).Fps == 0, "nothing for two seconds is not a frame rate");
+        // #229: one late buffer from another core can arrive after the newest game frames.
+        w.Add(last - 3 * S);
+        Check(Math.Abs(w.Read(last, false, 0).Fps - 100) < 0.01, "a late event cannot hide the FPS-only window");
+        w.Add(last - 65 * S);
+        r = w.Read(last, true, 100);
+        Check(Math.Abs(r.Fps - 100) < 0.01 && Math.Abs(r.Low - 100) < 0.01 && r.Graph != null, "a late event cannot hide the longer windows");
+        w.Clear();
+        w.Add(last); w.Add(last);
+        Check(w.Read(last, false, 0).Fps == 0, "one distinct timestamp is not a frame rate");
+        w.Add(last - S / 100);
+        Check(Math.Abs(w.Read(last, false, 0).Fps - 100) < 0.01, "the same timestamp twice does not double the rate");
+        w.Add(last + 3 * S);
+        Check(Math.Abs(w.Read(last, false, 0).Fps - 100) < 0.01, "a sample ahead of the read clock waits for its turn");
         // one hitch of 50 ms, five seconds back
         w.Clear(); t = 50 * S;
         for (int i = 0; i < 1000; i++) { w.Add(t); t += i == 499 ? S / 20 : S / 100; }
@@ -229,6 +255,8 @@ static class BoardTests {
         w.Clear();
         for (int i = 0; i < 70000; i++) w.Add(80 * S + i * S / 1000);
         Check(Math.Abs(w.Read(80 * S + 69999 * S / 1000, true, 100).Fps - 1000) < 0.01, "a menu at 1000 fps fits");
+        w.Add(5 * S);
+        Check(Math.Abs(w.Read(80 * S + 69999 * S / 1000, false, 0).Fps - 1000) < 0.01, "a wrapped buffer also tolerates a late event");
 
         var a = new Settings { NoPersist = true };
         Check(!a.Overlay.On && a.Overlay.Has(OverlayItem.Fps) && !a.Overlay.Has(OverlayItem.Ram), "off until asked for");
@@ -250,7 +278,7 @@ static class BoardTests {
     }
     /// <summary>The keyboards that show only what is stored in them (#176, #196, #206).</summary>
     static void StoredColourTests() {
-        Check(Platforms.StoresColours("8F21") && Platforms.StoresColours("8F1E") && !Platforms.StoresColours("8EEC"), "only the boards it was seen on store their colours");
+        Check(Platforms.StoresColours("8F21") && Platforms.StoresColours("8F1E") && Platforms.StoresColours("8EDE") && !Platforms.StoresColours("8EEC"), "only the boards it was seen on store their colours");
         Mailbox.Takes = true;
         var l = BiosLighting.Detect();
         var c = new[] { new Rgb(1, 2, 3), new Rgb(4, 5, 6), new Rgb(7, 8, 9), new Rgb(10, 11, 12) };      // right, middle, left, WASD
@@ -327,6 +355,118 @@ static class BoardTests {
         var s = new Settings { NoPersist = true };
         s.Apply("ModeIndex", "3"); s.Apply("M3.Fan", "Max");
         Check(s.ModeIndex == 3 && s.Cur == s.Modes[3], "the settings file carries it");
+    }
+    static void DecemberBoards() {
+        foreach (string board in new[] { "8F21", "8f1e", "8912" }) {
+            bool wide = Platforms.WideGamingZone(board);
+            string keys = board == "8912" ? "WASD" : "QWERASDF";
+            var layout = KeyboardLayouts.Build(true, 4, wide);
+            Check(layout.FindAll(k => k.Zone == KeyboardLayouts.ZoneWasd).Count == keys.Length &&
+                layout.TrueForAll(k => k.Zone != KeyboardLayouts.ZoneWasd || (k.Label.Length == 1 && keys.Contains(k.Label))) &&
+                KeyboardLayouts.ZoneName(4, KeyboardLayouts.ZoneWasd, wide) == keys, board + " fourth lighting zone");
+        }
+        var hw = new SilentFans();
+        var e = Laptop(hw, "878A");
+        Check(e.P.Ec == null && e.P.FirmwareFansOnly && e.P.DriverFor == DriverFor.None, "878A skips PawnIO EC only");
+        e.S.FirmwareFansOnly = e.P.FirmwareFansOnly;
+        e.S.Cur.Fan = FanMode.Custom;
+        e.ApplyAll(false);
+        Check(hw.Firmware && e.S.Fan == FanMode.Auto && e.S.Cur.Fan == FanMode.Custom, "BIOS takes over without erasing the saved curve");
+        e.SetFan(FanMode.Max, 20, 20, false);
+        e.SetFan(FanMode.Manual, 20, 20, false);
+        Check(hw.MaxOn > 0 && hw.Levels == 0 && hw.Firmware && !e.CanSetFanLevels, "878A keeps Max and sends no fan levels");
+        e.Park();
+        Check(hw.Levels == 0 && hw.Firmware, "firmware-only fans stay with the BIOS on exit");
+        Check(Laptop(hw, "8786").P.Ec != null, "neighbour keeps EC");
+        var linux = Platforms.Generic("878A", new SystemInfo { Valid = true, ThermalPolicy = 1 }, false);
+        Check(!linux.FirmwareFansOnly && linux.Ec != null && linux.DriverFor == DriverFor.FanLevels, "Linux keeps the fan route verified in #225");
+
+        e = Laptop(hw, "8D87", 60);
+        e.BatteryPercent = 80;
+        hw.RefuseMode = true;
+        e.SetMode(3, false);
+        Check(hw.Pl1 == 0, "no raised package limit after refused mode");
+        hw.RefuseMode = false;
+        e.SetMode(3, false);
+        Check(e.ModeByte == 4 && hw.Pl1 == 100 && hw.Pl2 == 100 && hw.Budget == 0 && !e.HasPowerGain, "8D87 uses package pair in L8");
+        e.OnPowerSource(true);
+        Check(hw.Pl1 == 60 && hw.Pl2 == 60, "8D87 restores base when unplugged");
+        e.OnPowerSource(false);
+        e.SetMode(1, false);
+        Check(hw.Pl1 == 60 && hw.Pl2 == 60, "8D87 restores base in Balanced");
+        e.BatteryPercent = -1;
+        e.SetMode(3, false);
+        Check(hw.Pl1 == 60, "8D87 waits for a battery reading");
+        e.BatteryPercent = 255;
+        e.ApplyAll(false);
+        Check(hw.Pl1 == 60 && e.GainHeld, "an invalid charge reading cannot enable 100 W");
+        e.BatteryPercent = 40;
+        e.ApplyAll(false);
+        Check(hw.Pl1 == 100, "8D87 accepts the documented minimum on AC");
+        e.BatteryPercent = -1;
+        e.ApplyAll(false);
+        Check(hw.Pl1 == 60 && e.GainHeld, "8D87 returns to base when the battery reading disappears");
+        bool bat; int pct;
+        Check(Power.Decode(1, 8, 40, out bat, out pct) && !bat && pct == 40, "Windows AC and charge are read together");
+        Check(Power.Decode(0, 1, 80, out bat, out pct) && bat && pct == 80, "Windows DC remains DC");
+        Check(!Power.Decode(255, 1, 80, out bat, out pct) && pct == -1, "unknown line state is not AC");
+        Check(Power.Decode(1, 1, 255, out bat, out pct) && pct == -1, "unknown charge is not 100 percent");
+        Check(Power.Decode(1, 128, 100, out bat, out pct) && pct == -1, "no system battery gives no charge reading");
+        Check(Power.Decode(1, 255, 100, out bat, out pct) && pct == -1, "unknown battery flags give no charge reading");
+        e.BatteryPercent = 80;
+        e.ApplyAll(false);
+        Check(hw.Pl1 == 100, "8D87 eligible again");
+        e.Park(true);
+        Check(hw.Pl1 == 60 && hw.Pl2 == 60, "8D87 drops the high limit on exit");
+        e = Laptop(hw, "8D87", 60);
+        e.BatteryPercent = 39;
+        e.SetMode(3, false);
+        Check(hw.Pl1 == 60 && !Laptop(hw, "8D87", 45).HasUnleashed, "8D87 battery and budget gates");
+
+        var port = new LimitPort();
+        e = Laptop(new DemoHardware(), "8D2F", 45);
+        e.Cpu = new IntelCpu(port);
+        e.SetMode(3, false);
+        e.SetTdpOffset(10, false);
+        Check(e.CurrentTdp == 55 && port.Writes == 0, "shared budget does not change PL1");
+        e.SetMode(0, false);
+        Check(port.Value == (LimitPort.Pair & ~0x7ffful | 45ul * 8), "8D2F restores PL1 only in Eco");
+        e.SetMode(2, false);
+        Check(port.Value == LimitPort.Pair && port.Writes == 2, "higher mode undoes our PL1 reduction");
+        e.SetMode(1, false);
+        port.Value ^= 1ul << 18;
+        e.SetMode(2, false);
+        Check(port.Writes == 3, "external time-window change cancels our restore");
+        foreach (ulong other in new[] { LimitPort.Pair | (1ul << 63), LimitPort.Pair - 8, LimitPort.Pair & ~(1ul << 15), LimitPort.Pair - (8ul << 32) }) {
+            port.Value = other;
+            e.SetMode(1, false);
+            Check(port.Value == other && port.Writes == 3, "locked, disabled or different limits left alone");
+        }
+    }
+    // #214: a mode change can be sitting behind a slow operation when the window exits.
+    static void ExitQueueTests() {
+        var hw = new SilentFans();
+        var e = Laptop(hw, "8D87", 60);
+        e.BatteryPercent = 80;
+        e.SetMode(3, false);
+        using (var entered = new System.Threading.ManualResetEvent(false))
+        using (var resume = new System.Threading.ManualResetEvent(false)) {
+            e.Post(delegate { entered.Set(); resume.WaitOne(5000); });
+            Check(entered.WaitOne(3000), "the engine worker is busy");
+            var worker = (System.Threading.Thread)typeof(Engine).GetField("worker", Private).GetValue(e);
+            bool ran = false;
+            e.Post(delegate { ran = true; e.SetMode(3, false); });
+            e.Park(true);
+            resume.Set();
+            Check(worker.Join(3000) && !ran && hw.Pl1 == 60 && hw.Firmware, "queued work cannot raise power after exit");
+        }
+        int max = hw.MaxOn;
+        e.OnPowerSource(true);
+        e.OnPowerSource(false);
+        e.ApplyAll(false);
+        e.ToggleMaxFan();
+        Check(hw.Pl1 == 60 && hw.MaxOn == max && hw.Firmware, "a late power or fan action cannot undo the exit handoff");
+        e.Dispose();
     }
     static int Level(Engine e, int fan) { return (int)typeof(Engine).GetField("curLevel" + fan, Private).GetValue(e); }
     /// <summary>A curve that stops the fans under 70 degrees, on a chip that sits right there (#210).</summary>

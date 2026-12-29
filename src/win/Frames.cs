@@ -50,7 +50,7 @@ namespace Ohman {
         [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern int StartTraceW(out ulong session, string name, IntPtr props);
         [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern int ControlTraceW(ulong session, string name, IntPtr props, uint code);
         [DllImport("advapi32.dll")] static extern int EnableTraceEx2(ulong session, ref Guid provider, uint code, byte level, ulong any, ulong all, uint timeout, IntPtr parameters);
-        [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern ulong OpenTraceW(ref LogFile log);
+        [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern ulong OpenTraceW(ref LogFile log);
         [DllImport("advapi32.dll")] static extern int ProcessTrace(ulong[] handles, uint count, IntPtr start, IntPtr end);
         [DllImport("advapi32.dll")] static extern int CloseTrace(ulong handle);
 
@@ -58,6 +58,9 @@ namespace Ohman {
         readonly FrameWindow frames = new FrameWindow(Stopwatch.Frequency);
         readonly RecordCallback callback;                         // held for as long as the trace can call it
         ulong session;
+        int generation, flushError, empty, events;
+        int? readerExit;
+        bool hadRate, gapLogged, retried;
         volatile int pid;
         volatile bool sawDxgi;
         volatile bool failed;
@@ -71,6 +74,9 @@ namespace Ohman {
                 if (disposed || target == pid) return;
                 pid = target;
                 sawDxgi = false;
+                if (retried) failed = false;          // an interrupted reader gets a fresh start with another game
+                hadRate = gapLogged = retried = false;
+                empty = events = flushError = 0;
                 frames.Clear();
                 if (target == 0) End();
                 else if (session == 0 && !failed) Begin();
@@ -100,8 +106,16 @@ namespace Ohman {
             ulong trace;
             try { trace = OpenTraceW(ref log); } finally { Marshal.FreeHGlobal(log.LoggerName); }
             if (trace == ulong.MaxValue) { failed = true; Log.Write("overlay: OpenTrace error " + Marshal.GetLastWin32Error()); End(); return; }
-            // Blocks until the session is stopped, and closes its own end then.
-            new Thread(delegate() { try { ProcessTrace(new[] { trace }, 1, IntPtr.Zero, IntPtr.Zero); } finally { CloseTrace(trace); } }) { IsBackground = true, Name = "overlay frames" }.Start();
+            // A reader can end while its session is still alive. A previous reader closing
+            // after a switch must never tear down its replacement.
+            int run = ++generation;
+            readerExit = null;
+            new Thread(delegate() {
+                int rc;
+                try { rc = ProcessTrace(new[] { trace }, 1, IntPtr.Zero, IntPtr.Zero); }
+                finally { CloseTrace(trace); }
+                lock (sync) if (run == generation && session != 0) readerExit = rc;
+            }) { IsBackground = true, Name = "overlay frames" }.Start();
         }
         void End() {
             if (session == 0) return;
@@ -145,18 +159,50 @@ namespace Ohman {
             else if (e.Provider == Dxgi) { if (e.Id != DxgiPresent) return; sawDxgi = true; }
             else if (sawDxgi || e.Task != FlipTask || e.Opcode != 1) return;
             frames.Add(e.TimeStamp);
+            Interlocked.Increment(ref events);
         }
 
         /// <summary>The numbers now. Blocks for a few hundredths of a second, so never on the UI thread: Windows hands
         /// trace events over when a buffer fills, so the newest are asked for first.</summary>
         public FrameWindow.Reading Read(bool low, int slices) {
+            int target, run;
+            bool checkAgain;
             lock (sync) {
                 if (session == 0) return new FrameWindow.Reading();
+                target = pid;
+                run = generation;
+                checkAgain = hadRate && empty == 0;
+                int rc = Control(3);                              // flush
                 // Somebody else ended the session (a tool that clears them up, another Ohman): start it again.
-                if (Control(3) == 4201) { session = 0; frames.Clear(); if (pid != 0 && !failed) Begin(); return new FrameWindow.Reading(); }     // 3 = flush; 4201 = no such session
+                if (rc == 4201 || readerExit.HasValue) {
+                    Log.Write("overlay: frames stopped, flush " + rc + ", reader " + (readerExit.HasValue ? readerExit.Value.ToString() : "running"));
+                    if (rc == 4201) session = 0; else End();
+                    frames.Clear();
+                    if (retried) failed = true;
+                    else if (pid != 0 && !failed) { retried = true; Begin(); }
+                    return new FrameWindow.Reading();
+                }
+                if (rc != 0 && rc != flushError) Log.Write("overlay: frames flush returned " + rc);
+                flushError = rc;
             }
             Thread.Sleep(30);
-            return frames.Read(Stopwatch.GetTimestamp(), low, slices);
+            var r = frames.Read(Stopwatch.GetTimestamp(), low, slices);
+            // #229: ETW delivers flushed events asynchronously. Give a late buffer one more
+            // chance on the first gap, without ever displaying an old rate in its place.
+            if (checkAgain && r.Fps == 0) {
+                Thread.Sleep(90);
+                r = frames.Read(Stopwatch.GetTimestamp(), low, slices);
+            }
+            lock (sync) {
+                if (run != generation || target != pid || disposed) return new FrameWindow.Reading();
+                if (r.Fps > 0) { empty = 0; hadRate = true; retried = false; }
+                else if (++empty >= 3 && !gapLogged) {
+                    gapLogged = true;
+                    Log.Write("overlay: frames " + (hadRate ? "lost" : "unavailable") + ", source " +
+                        (Eleven ? "Present_Info" : sawDxgi ? "DXGI" : "Flip") + ", game events " + events + ", flush " + flushError);
+                }
+            }
+            return r;
         }
         public void Dispose() { lock (sync) { disposed = true; pid = 0; End(); } }
     }

@@ -52,8 +52,13 @@ rc=$?
 [ $rc -eq 0 ] && [ -s "$OUT/linux.txt" ] || { echo "FAIL: the Linux build did not write a transcript (exit $rc; is linux/probe built?)"; exit 1; }
 
 n=$(wc -l < "$OUT/windows.txt")
+if grep -q '^  FAILED:' "$OUT/windows.txt" "$OUT/linux.txt"; then
+  echo "FAIL: a scenario threw an exception"
+  grep '^  FAILED:' "$OUT/windows.txt" "$OUT/linux.txt"
+  exit 1
+fi
 if cmp -s "$OUT/windows.txt" "$OUT/linux.txt"; then
-  echo "PASS: Windows and Linux made the same $n-line transcript ($(grep -c '^board ' "$OUT/windows.txt") boards, $(grep -c '^    hw ' "$OUT/windows.txt") hardware calls)"
+  echo "PASS: Windows and Linux made the same $n-line transcript ($(grep -c '^board ' "$OUT/windows.txt") board and OS combinations, $(grep -c '^    hw ' "$OUT/windows.txt") hardware calls)"
   [ $keep -eq 1 ] || rm -f "$OUT/windows.txt" "$OUT/linux.txt" "$OUT/Ohman.exe" "$OUT/ohman.log"
   exit 0
 fi

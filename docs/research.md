@@ -158,10 +158,14 @@ surviving a reboot. The buffer is 128 bytes: `01 00 00 FF 00 00 04`, then from b
 middle and right, all four every time (black is off). The issue's prose puts the colours at byte 8; the owner's
 script that lit the keys uses 7, and so does Ohman.
 
-Ohman sends it on `8F21` and `8F1E` only, when the owner picks a colour, and never twice for the same colours, because the
+Ohman sends it on `8F21`, `8F1E` and `8EDE` only, when the owner picks a colour, and never twice for the same colours, because the
 keyboard keeps them in memory. Animations would rewrite that memory several times a second, so they are off
 there. On `8F1E` (#208) `tools/check-keycolour.ps1` settled it: red in the table left the keys alone, red through
 `0x0B` lit them. That test used one colour, so which zone is which has not been confirmed by eye there.
+On `8EDE` (#44) the table took writes and read them back while the keys stayed dark; `0x0B` lit them and
+survived an app restart. All four triplets were confirmed by eye as WASD, left, middle, right, and
+`0x20009/0x02` returns the stored colours in that same order at bytes 25..36, so slots 0..3 are WASD, left,
+middle, right.
 
 ### 7a. Per-key keyboards (type 3): the firmware interface is inert
 
@@ -347,7 +351,9 @@ is the current limit. `MSR_PKG_POWER_LIMIT` (0x610) carries PL1 in bits 14:0 (en
 lock. `MSR_PKG_ENERGY_STATUS` (0x611) is a 32-bit energy counter. AMD: the die temperature is not an MSR but
 SMN register `THM_TCON_CUR_TMP` (0x59800), bits 31:21 in eighths of a degree with bit 19 selecting the
 -49 range; energy is `MSR_PKG_ENERGY_STAT` (0xC001029B) in the unit of `MSR_PWR_UNIT` (0xC0010299). All
-reads. The `IntelMSR` module would allow writing PL1/PL2; that waits for a tester and a slider.
+reads except for the Windows 8D2F correction in #212. With a 45 W base, the driver checks for enabled,
+unlocked 77/77 W limits and changes only PL1 to 45 W in Eco and Balanced. It can undo its own reduction
+on AC in a higher mode if the pair still matches. The shared budget uses a separate mailbox command.
 
 **The EC map.** OmenMon's (`Hardware/EcData.cs`), which agrees with omen-fan's probes (`docs/probes.md`) and
 OmenCore's fan code:
@@ -368,7 +374,7 @@ OmenCore's fan code:
 Through the EC Ohman sets it to 255 while it holds the fans and back to 120 when it lets go.
 
 **What the EC is used for, and where.** Reads for the report everywhere a map exists. Writes only on a board
-whose mailbox refuses fan levels: `878A` by profile (0x2E answers rc 46 forever), or any board that has just
+whose mailbox refuses fan levels: `878A` on Linux by profile (Windows skips the EC after #226), or any board that has just
 refused eight writes in a row and has a map. The hold is `OMCC=06`, `SRP1/2=level`, `XFCD=FF`, then `OMCC`
 read back - an EC that does not keep `06` there is not one this map fits, and the route goes back to the
 mailbox after three such failures. Release is omen-fan's sequence: levels 0, `OMCC=00`, `XFCD=78`. The

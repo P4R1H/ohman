@@ -815,11 +815,13 @@
             <Border BorderBrush="{StaticResource Line2}" BorderThickness="0,1,0,0" Padding="0,14">
               <Grid>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <StackPanel VerticalAlignment="Center" Margin="0,0,18,0">
                   <o:WpfTextBlock Text="Temperature in the tray" Classes="Row"/>
-                  <o:WpfTextBlock Text="CPU temperature drawn on the tray icon" Classes="RowSub"/>
+                  <o:WpfTextBlock Text="CPU temperature in the current mode color" Classes="RowSub"/>
                 </StackPanel>
                 <ToggleButton x:Name="TgTrayTemp" Grid.Column="1" Theme="{StaticResource Switch}"/>
+                <Border x:Name="TrayStyleHost" Grid.Row="1" Grid.ColumnSpan="2" HorizontalAlignment="Left"/>
               </Grid>
             </Border>
             <Border x:Name="BenchPillRow" BorderBrush="{StaticResource Line2}" BorderThickness="0,1,0,0" Padding="0,14">

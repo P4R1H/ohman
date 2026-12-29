@@ -101,15 +101,21 @@ namespace Ohman {
             var r = new Reading();
             long[] t;
             lock (sync) {
-                // Only what is asked for is copied: the last second, the graph's ten, or the minute the 1% low needs.
+                // #229: buffers can arrive out of order. Stopping at the first old event could
+                // discard every recent frame before the sort. Scan the occupied slots once a second.
                 long from = now - (low ? WindowSec : slices > 0 ? GraphSec : 2) * freq;
                 int n = 0;
-                while (n < count && at[(head - 1 - n + 2 * Cap) % Cap] >= from) n++;
+                for (int i = 0; i < count; i++) if (at[i] >= from && at[i] <= now) n++;
+                if (n < 2) return r;
                 t = new long[n];
-                for (int i = 0; i < n; i++) t[i] = at[(head - n + i + 2 * Cap) % Cap];
+                for (int i = 0, j = 0; i < count; i++) if (at[i] >= from && at[i] <= now) t[j++] = at[i];
             }
-            if (t.Length < 2) return r;
-            Array.Sort(t);                                             // buffers of different processor cores can arrive out of order
+            Array.Sort(t);
+            // Equal timestamps are one sample. A zero interval must not turn into an infinite rate.
+            int unique = 1;
+            for (int i = 1; i < t.Length; i++) if (t[i] != t[unique - 1]) t[unique++] = t[i];
+            if (unique < 2) return r;
+            if (unique != t.Length) Array.Resize(ref t, unique);
             long newest = t[t.Length - 1];
             if (now - newest > 3 * freq / 2) return r;                 // nothing drawn for a second and a half: loading, or minimised
             int first = t.Length - 1;

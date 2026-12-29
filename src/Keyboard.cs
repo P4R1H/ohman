@@ -27,12 +27,12 @@ namespace Ohman {
         public const int ZoneRight = 0, ZoneMiddle = 1, ZoneLeft = 2, ZoneWasd = 3;
         /// <summary>Zone indices in left-to-right reading order, for chips and legends.</summary>
         public static int[] DisplayOrder(int zones) { return zones == 4 ? new[] { ZoneLeft, ZoneMiddle, ZoneRight, ZoneWasd } : new[] { 0 }; }
-        public static string ZoneName(int zones, int zone) {
+        public static string ZoneName(int zones, int zone, bool wide = false) {
             if (zones != 4) return L.T("Keyboard");
-            return zone == ZoneLeft ? L.T("Left") : zone == ZoneMiddle ? L.T("Middle") : zone == ZoneRight ? L.T("Right") : "WASD";
+            return zone == ZoneLeft ? L.T("Left") : zone == ZoneMiddle ? L.T("Middle") : zone == ZoneRight ? L.T("Right") : wide ? "QWERASDF" : "WASD";
         }
         /// <summary>A compact laptop keyboard (the Transcend 14 shape); with numpad adds the 4-column block on the right.</summary>
-        public static List<KeyDef> Build(bool numpad, int zones) {
+        public static List<KeyDef> Build(bool numpad, int zones, bool wide = false) {
             var keys = new List<KeyDef>();
             string[][] rows = {
                 new[] { "Esc", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12", "Del" },
@@ -65,7 +65,7 @@ namespace Ohman {
             foreach (var k in keys) {
                 if (zones != 4) { k.Zone = 0; continue; }
                 double mid = k.X + k.W / 2;
-                bool wasd = k.Label == "W" || k.Label == "A" || k.Label == "S" || k.Label == "D";
+                bool wasd = k.Label.Length == 1 && (wide ? "QWERASDF" : "WASD").IndexOf(k.Label[0]) >= 0;
                 // Edges from an owner's photo of an 8912 lit in four colours (#65): R, F, V, 5 and F5 are the left zone's last
                 // keys, ], ', / and F12 the middle's, and on the bottom row everything after the right Alt is the right zone.
                 double rightFrom = k.Row == 5 ? 11.4 : 13.25;
