@@ -123,7 +123,7 @@ namespace Ohman {
         Rgb curColor;
         bool hexTyping;
         // settings
-        Seg keySeg, gfxSeg, hzSeg, gpuSeg, pollSeg, langSeg;
+        Seg keySeg, gfxSeg, hzSeg, gpuSeg, pollSeg, langSeg, trayStyle;
         FrameworkElement btnStar;
         readonly Dictionary<object, string[]> xamlOrig = new Dictionary<object, string[]>();
         readonly Dictionary<object, string[]> xamlTips = new Dictionary<object, string[]>();
@@ -775,11 +775,10 @@ namespace Ohman {
                 Bg(delegate { E.SetBenchPill(on); });
                 if (!on && pill != null) pill.Off();
             });
-            OnSwitch(tgTrayTemp, delegate(bool on) {
-                Bg(delegate { E.SetTrayTemp(on); });
-                if (!on) { try { tray.Icon = icons[E.ModeIndex]; } catch { } }
-                PollRate();
-            });
+            OnSwitch(tgTrayTemp, delegate(bool on) { Bg(delegate { E.SetTrayTemp(on); }); });
+            trayStyle = new Seg(new[] { L.T("Diamond"), L.T("Digits") }, null, null, Seg.Kind.Row) { Margin = new Thickness(0, 10, 0, 0) };
+            F<Border>("TrayStyleHost").Child = trayStyle;
+            trayStyle.Picked += delegate(int i) { Bg(delegate { E.SetTrayDigits(i == 1); }); };
             // Only where there is a keyboard to hide, or one already hidden to bring back.
             if (E.Light == null && !E.S.HideLight) lightPageRow.Visibility = Visibility.Collapsed;
             OnSwitch(tgLightPage, delegate(bool on) {
@@ -976,25 +975,26 @@ namespace Ohman {
             using (var bmp = DrawMark(SD.Color.FromArgb(c.R, c.G, c.B), size)) return SD.Icon.FromHandle(bmp.GetHicon());
         }
         public static SD.Bitmap DrawMark(SD.Color c, int size) { return DrawMark(c, size, null); }
-        /// <summary>label != null: the number sits inside the diamond (the tray temperature). A diamond's corners reach
-        /// the edge of the box at side = 0.707, so that is as large as the mark can be drawn.</summary>
-        public static SD.Bitmap DrawMark(SD.Color c, int size, string label) {
+        /// <summary>#227: with Digits the label gets the whole icon and takes the mode colour itself.</summary>
+        public static SD.Bitmap DrawMark(SD.Color c, int size, string label, bool digits = false) {
             var bmp = new SD.Bitmap(size, size, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
             using (var g = SD.Graphics.FromImage(bmp)) {
                 g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                 g.Clear(SD.Color.Transparent);
                 float mid = size / 2f;
-                float side = size * 0.74f;
-                float radius = side * (label == null ? 0.15f : 0.11f);
-                // Same light-to-dark ramp as the mark on the rail and on the website. The path is already rotated,
-                // so the gradient is simply vertical in device space: top point light, bottom point dark. The end
-                // points are pushed a little past the shape so GDI+ does not band at the extremes.
-                float half = side * 0.71f;
-                using (var path = RoundSquare(mid, side, radius, mid))
-                using (var b = new System.Drawing.Drawing2D.LinearGradientBrush(
-                        new SD.PointF(0, mid - half - 1), new SD.PointF(0, mid + half + 1),
-                        Shade(c, 0.24f), Shade(c, -0.28f)))
-                    g.FillPath(b, path);
+                if (!digits || label == null) {
+                    float side = size * 0.74f;
+                    float radius = side * (label == null ? 0.15f : 0.11f);
+                    // Same light-to-dark ramp as the mark on the rail and on the website. The path is already rotated,
+                    // so the gradient is simply vertical in device space: top point light, bottom point dark. The end
+                    // points are pushed a little past the shape so GDI+ does not band at the extremes.
+                    float half = side * 0.71f;
+                    using (var path = RoundSquare(mid, side, radius, mid))
+                    using (var b = new System.Drawing.Drawing2D.LinearGradientBrush(
+                            new SD.PointF(0, mid - half - 1), new SD.PointF(0, mid + half + 1),
+                            Shade(c, 0.24f), Shade(c, -0.28f)))
+                        g.FillPath(b, path);
+                }
                 if (label == null) return bmp;
                 g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
                 float em = size * (label.Length >= 3 ? 0.46f : 0.68f);
@@ -1002,11 +1002,17 @@ namespace Ohman {
                 using (var family = new SD.FontFamily("Segoe UI")) {
                     path.AddString(label, family, (int)SD.FontStyle.Bold, em, new SD.PointF(0, 0), SD.StringFormat.GenericTypographic);
                     var bounds = path.GetBounds();
-                    using (var m = new System.Drawing.Drawing2D.Matrix()) { m.Translate(mid - bounds.X - bounds.Width / 2, mid - bounds.Y - bounds.Height / 2); path.Transform(m); }
-                    // White, not the card colour. On paper a dark glyph has the better contrast ratio against all
-                    // three mode colours, but the tray is sixteen pixels on a dark taskbar: the diamond reads as a
-                    // dark object and a dark number inside it disappears. White is what is actually legible there.
-                    using (var fill = new SD.SolidBrush(SD.Color.White)) g.FillPath(fill, path);
+                    // Fit the ink, not the font box. Three digits need narrowing to keep 100 readable at 16 px.
+                    float sy = digits ? size * (label.Length >= 3 ? 0.65f : 0.80f) / bounds.Height : 1;
+                    float sx = digits ? Math.Min(sy, size * 0.92f / bounds.Width) : 1;
+                    using (var m = new System.Drawing.Drawing2D.Matrix(sx, 0, 0, sy,
+                            mid - (bounds.X + bounds.Width / 2) * sx, mid - (bounds.Y + bounds.Height / 2) * sy)) path.Transform(m);
+                    // A dark edge keeps the mode colour legible on light taskbars.
+                    if (digits) using (var pen = new SD.Pen(SD.Color.FromArgb(175, 12, 12, 16), size * 0.075f)) {
+                        pen.LineJoin = System.Drawing.Drawing2D.LineJoin.Round;
+                        g.DrawPath(pen, path);
+                    }
+                    using (var fill = new SD.SolidBrush(digits ? c : SD.Color.White)) g.FillPath(fill, path);
                 }
             }
             return bmp;
@@ -2064,19 +2070,18 @@ namespace Ohman {
             if (tray == null || exiting) return;
             if (!E.S.TrayTemp || double.IsNaN(cpu)) { if (trayTempShown != int.MinValue) { trayTempShown = int.MinValue; try { tray.Icon = icons[E.ModeIndex]; } catch { } } return; }
             int t = (int)Math.Round(cpu);
-            int key = t * 8 + E.ModeIndex;
+            int key = t * 8 + E.ModeIndex + (E.S.TrayDigits ? 4 : 0);
             if (key == trayTempShown) return;
-            trayTempShown = key;
             try {
                 var old = trayTempIcon;
-                trayTempIcon = TempIcon(t, Ui.ModeColor(E.ModeIndex));
+                trayTempIcon = TempIcon(t, Ui.ModeColor(E.ModeIndex), E.S.TrayDigits);
                 tray.Icon = trayTempIcon;
+                trayTempShown = key;
                 if (old != null) { IntPtr h = old.Handle; old.Dispose(); DestroyIcon(h); }
             } catch (Exception ex) { Log.Write("tray temp icon: " + ex.Message); }
         }
-        /// <summary>The CPU temperature inside the mark: the diamond in the mode colour, the number on it.</summary>
-        static SD.Icon TempIcon(int temp, Color c) {
-            using (var bmp = DrawMark(SD.Color.FromArgb(c.R, c.G, c.B), 32, temp.ToString(CultureInfo.InvariantCulture))) return SD.Icon.FromHandle(bmp.GetHicon());
+        static SD.Icon TempIcon(int temp, Color c, bool digits) {
+            using (var bmp = DrawMark(SD.Color.FromArgb(c.R, c.G, c.B), 32, temp.ToString(CultureInfo.InvariantCulture), digits)) return SD.Icon.FromHandle(bmp.GetHicon());
         }
 
         // ---------- helpers ----------
@@ -2399,7 +2404,10 @@ namespace Ohman {
         void SelectMode(int idx, bool animate) {
             modeSeg.Select(idx, animate && IsVisible);
             txtHomeTitle.Text = L.T(Engine.ModeNames[idx]);
-            if (shownMode != idx) { shownMode = idx; SetAccent(idx, animate && IsVisible); SetAppIcon(idx); try { tray.Icon = icons[idx]; } catch { } }
+            if (shownMode != idx) {
+                shownMode = idx; SetAccent(idx, animate && IsVisible); SetAppIcon(idx);
+                if (trayTempShown == int.MinValue) try { tray.Icon = icons[idx]; } catch { }
+            }
         }
 
         public void Refresh() {
@@ -2440,6 +2448,9 @@ namespace Ohman {
                 if (!txtKeyCmd.IsKeyboardFocused) txtKeyCmd.Text = S.KeyCommand;
                 tgLowHzBattery.IsChecked = S.LowHzOnBattery;
                 tgTrayTemp.IsChecked = S.TrayTemp;
+                trayStyle.Visibility = S.TrayTemp ? Visibility.Visible : Visibility.Collapsed;
+                trayStyle.Select(S.TrayDigits ? 1 : 0, IsVisible && cur == Page.Settings);
+                UpdateTrayTemp(E.CpuTemp);       // a style or mode change need not wait for a different temperature
                 tgBenchPill.IsChecked = S.BenchPill;
                 tgLightPage.IsChecked = !S.HideLight;
                 txtLightPageSub.Text = !S.HideLight && E.Light == null ? L.T("Back when Ohman next starts") : L.T("Turn off for a white-only backlight. Fn still switches it");
@@ -2996,7 +3007,7 @@ namespace Ohman {
                     Log.Write("screenshot saved " + screenshotPath);
                     if (osd != null && osd.IsVisible) { var f = (FrameworkElement)osd.Content; osd.Opacity = 1; SnapshotElement(f, screenshotPath + ".osd.png"); }
                     try { using (var bmp = DrawMark(SD.Color.FromArgb(Ui.BalColor.R, Ui.BalColor.G, Ui.BalColor.B), 256)) bmp.Save(screenshotPath + ".icon.png", System.Drawing.Imaging.ImageFormat.Png); } catch { }
-                    try { using (var bmp = DrawMark(SD.Color.FromArgb(Ui.PerfColor.R, Ui.PerfColor.G, Ui.PerfColor.B), 32, "70")) bmp.Save(screenshotPath + ".tray.png", System.Drawing.Imaging.ImageFormat.Png); } catch { }
+                    try { using (var bmp = DrawMark(SD.Color.FromArgb(Ui.PerfColor.R, Ui.PerfColor.G, Ui.PerfColor.B), 32, "70", E.S.TrayDigits)) bmp.Save(screenshotPath + ".tray.png", System.Drawing.Imaging.ImageFormat.Png); } catch { }
                 } catch (Exception ex) { Log.Write("screenshot failed: " + ex); }
                 ExitApp();
             };

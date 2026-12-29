@@ -111,6 +111,7 @@ namespace Ohman {
         public int RefreshHz = 0;                  // chosen panel refresh rate (0 = leave Windows alone)
         public bool LowHzOnBattery = false;         // lowest refresh rate on battery, back to RefreshHz (or the highest) on AC
         public bool TrayTemp = true;                // CPU temperature drawn on the tray icon
+        public bool TrayDigits;                     // #227: large mode-coloured digits without the diamond
         public int PollMs = 2000;                   // sensor refresh while the window is open
         public bool TookWinLighting = false;        // we switched Windows Dynamic Lighting off and owe it back
         public bool PerKeyReset = false;            // the one-time clear of the all-white per-key array
@@ -244,6 +245,7 @@ namespace Ohman {
                         case "RefreshHz": if (TryInt(v, out n)) s.RefreshHz = Math.Max(0, Math.Min(500, n)); break;
                         case "LowHzOnBattery": if (bool.TryParse(v, out b)) s.LowHzOnBattery = b; break;
                         case "TrayTemp": if (bool.TryParse(v, out b)) s.TrayTemp = b; break;
+                        case "TrayDigits": if (bool.TryParse(v, out b)) s.TrayDigits = b; break;
                         case "Guard": if (bool.TryParse(v, out b)) s.Guard = b; break;
                         case "GuardCpu": if (int.TryParse(v, out n) && n >= 70 && n <= 105) s.GuardCpu = n; break;
                         case "GuardChassis": if (int.TryParse(v, out n) && n >= 40 && n <= 80) s.GuardChassis = n; break;
@@ -328,6 +330,7 @@ namespace Ohman {
                 sb.AppendLine("RefreshHz=" + RefreshHz);
                 sb.AppendLine("LowHzOnBattery=" + LowHzOnBattery);
                 sb.AppendLine("TrayTemp=" + TrayTemp);
+                if (TrayDigits) sb.AppendLine("TrayDigits=True");
                 sb.AppendLine("KeyCommand=" + KeyCommand);
                 for (int i = 0; i < HotkeyTable.Count; i++) if (HotkeyText[i] != null) sb.AppendLine("Hotkey." + HotkeyTable.Keys[i] + "=" + HotkeyText[i]);   // only what differs from the defaults
                 sb.AppendLine("Guard=" + Guard);
@@ -1991,6 +1994,7 @@ namespace Ohman {
         public void SetSyncWinPower(bool on) { S.SyncWinPower = on; S.Save(); if (on) SetWinPowerOverlay(ModeIndex); Changed(); }
         public void SetLowHzOnBattery(bool on) { S.LowHzOnBattery = on; S.Save(); Changed(); }
         public void SetTrayTemp(bool on) { S.TrayTemp = on; S.Save(); Changed(); }
+        public void SetTrayDigits(bool on) { S.TrayDigits = on; S.Save(); Changed(); }
         public void SetBenchPill(bool on) { S.BenchPill = on; S.Save(); Changed(); }
         public void SetOverlay(OverlayLook look) { S.Overlay = look; S.Save(); Changed(); }
         /// <summary>Hiding takes effect now: the effect timer stops, Windows gets back a keyboard we took from it,

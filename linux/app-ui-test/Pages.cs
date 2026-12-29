@@ -604,7 +604,22 @@ namespace Ohman {
                 Check(Txt(driverSub) == Host.DriverName + " · simulated", "settings: with the setting back the row names the driver again");
             }
             // app
-            Flip(G<ToggleButton>("tgTrayTemp"), "settings: temperature on the tray icon", delegate { return E.S.TrayTemp; });
+            var temperature = G<ToggleButton>("tgTrayTemp");
+            var style = G<Seg>("trayStyle");
+            Check(E.S.TrayTemp && !E.S.TrayDigits && style.IsVisible, "settings: the temperature starts inside the diamond");
+            Click(Cells(style)[1], "settings: Digits");
+            Check(Until(delegate { return E.S.TrayDigits && StateText.Contains("TrayDigits=True"); }), "settings: large digits saved");
+            Settle(250);
+            Shot("tray-digits");
+            foreach (string n in new[] { "9", "70", "100" })
+                using (var bmp = MainWindow.DrawMark(Ui.BalColor, 32, n, true)) bmp.Save(Path.Combine(outDir, "digits-" + n + ".png"));
+            Click(temperature, "settings: hide tray temperature");
+            Check(Until(delegate { return !E.S.TrayTemp && !style.IsVisible; }), "settings: style hidden with the temperature");
+            Click(temperature, "settings: restore tray temperature");
+            Check(Until(delegate { return E.S.TrayTemp && style.IsVisible && E.S.TrayDigits; }), "settings: the choice survives switching the temperature off and on");
+            Settle(250);
+            Click(Cells(style)[0], "settings: Diamond");
+            Check(Until(delegate { return !E.S.TrayDigits && !StateText.Contains("TrayDigits="); }), "settings: the original tray style is restored");
             if (X<Control>("BenchPillRow").IsVisible) Flip(G<ToggleButton>("tgBenchPill"), "settings: benchmark overlay", delegate { return E.S.BenchPill; });
             else Check(!Host.HasFrameCapture, "settings: no benchmark overlay row without a frame capture tool");
             Check(Txt(X<TextBlock>("TxtAutostart")) == "Start at login", "settings: the autostart row is worded for this system");
