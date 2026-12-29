@@ -139,6 +139,7 @@ static class BoardTests {
         StoredColourTests();
         MaxFanTests();
         FanStopTests();
+        ExitQueueTests();
         OverlayTests();
     }
     static void Set(Engine e, string field, object value) { typeof(Engine).GetField(field, Private).SetValue(e, value); }
@@ -421,6 +422,31 @@ static class BoardTests {
             e.SetMode(1, false);
             Check(port.Value == other && port.Writes == 3, "locked, disabled or different limits left alone");
         }
+    }
+    // #214: a mode change can be sitting behind a slow operation when the window exits.
+    static void ExitQueueTests() {
+        var hw = new SilentFans();
+        var e = Laptop(hw, "8D87", 60);
+        e.BatteryPercent = 80;
+        e.SetMode(3, false);
+        using (var entered = new System.Threading.ManualResetEvent(false))
+        using (var resume = new System.Threading.ManualResetEvent(false)) {
+            e.Post(delegate { entered.Set(); resume.WaitOne(5000); });
+            Check(entered.WaitOne(3000), "the engine worker is busy");
+            var worker = (System.Threading.Thread)typeof(Engine).GetField("worker", Private).GetValue(e);
+            bool ran = false;
+            e.Post(delegate { ran = true; e.SetMode(3, false); });
+            e.Park(true);
+            resume.Set();
+            Check(worker.Join(3000) && !ran && hw.Pl1 == 60 && hw.Firmware, "queued work cannot raise power after exit");
+        }
+        int max = hw.MaxOn;
+        e.OnPowerSource(true);
+        e.OnPowerSource(false);
+        e.ApplyAll(false);
+        e.ToggleMaxFan();
+        Check(hw.Pl1 == 60 && hw.MaxOn == max && hw.Firmware, "a late power or fan action cannot undo the exit handoff");
+        e.Dispose();
     }
     static int Level(Engine e, int fan) { return (int)typeof(Engine).GetField("curLevel" + fan, Private).GetValue(e); }
     /// <summary>A curve that stops the fans under 70 degrees, on a chip that sits right there (#210).</summary>

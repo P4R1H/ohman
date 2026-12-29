@@ -740,6 +740,7 @@ namespace Ohman {
             if (a == null) return;
             Thread start = null;
             lock (work) {
+                if (stopping) return;
                 work.Enqueue(a);
                 if (worker == null) { worker = new Thread(WorkLoop) { IsBackground = true, Name = "ohman-work" }; start = worker; }
             }
@@ -751,7 +752,8 @@ namespace Ohman {
                 workReady.WaitOne();                // Post, Park and Dispose all set it; a timeout here woke the CPU twice a second for nothing
                 for (; ; ) {
                     Action a;
-                    lock (work) { if (work.Count == 0) break; a = work.Dequeue(); }
+                    // #214: a queued mode change behind a slow call could re-apply 100 W after Park.
+                    lock (work) { if (stopping || work.Count == 0) break; a = work.Dequeue(); }
                     try { a(); } catch (Exception ex) { Log.Write("work: " + ex); }
                 }
             }
@@ -847,7 +849,7 @@ namespace Ohman {
             } catch (Exception ex) { Log.Write("release lighting: " + ex.Message); }
             ReleasePerKey();
             if (!BiosOk || Simulated || ReadOnly) return;
-            if (packageRaised) lock (applySync) SetFixedPackage(BaseTdp);
+            lock (applySync) if (packageRaised) SetFixedPackage(BaseTdp);
             try {
                 // Max fan is a flag the firmware holds until something clears it, and once we have exited nothing
                 // will. This used to return early when Max was on or the guard was engaged - "already at maximum,
@@ -970,7 +972,7 @@ namespace Ohman {
 
         public void ApplyAll(bool announce) {
             lock (applySync) {
-                if (!BiosOk && !Hw.IsDemo) return;
+                if (stopping || (!BiosOk && !Hw.IsDemo)) return;
                 ClearMaxFirst();
                 bool applied = Try(delegate { Hw.SetMode(ModeByte, FansByBios); }, "Set mode");
                 ApplyFanCore(true);
@@ -1620,6 +1622,7 @@ namespace Ohman {
         /// <param name="modeSent">The caller has just sent the mode with FansByBios (ApplyAll, SetFan), so with the
         /// screen off the hand-off only needs repeating if leaving max wrote a level after it.</param>
         void ApplyFanCore(bool modeSent = false) {
+            if (stopping) return;
             if (GuardActive) { GuardFans(); return; }      // the guard owns the fans until it releases
             switch (S.Fan) {
                 case FanMode.Max: MaxFan(true, "Max fan"); break;
@@ -1660,7 +1663,7 @@ namespace Ohman {
         }
         /// <summary>Auto mode: one step of the software curve. Called every 5 s and on every mode change.</summary>
         void AutoTick(bool immediate) {
-            if (P.FirmwareFansOnly) return;
+            if (stopping || P.FirmwareFansOnly) return;
             if ((S.Fan != FanMode.Auto && S.Fan != FanMode.Custom) || GuardActive || ReadOnly) return;
             if (ScreenOff) return;                 // the firmware's own curve has the fans until the display is back (OnDisplay)
             if (fanWriteFailures >= 3 && (NowUtc - lastFanWrite).TotalSeconds < 60) return;   // back off; retry once a minute
@@ -1802,6 +1805,7 @@ namespace Ohman {
                 packageRaised = watts > BaseTdp;
         }
         void ApplyPowerCore(bool modeApplied = false) {
+            if (stopping) return;
             // The charger, or the battery passing the minimum: the window shows whether the extra budget is in use.
             bool held = GainHeld;
             if (held != gainWasHeld) { gainWasHeld = held; Changed(); }
@@ -1872,6 +1876,7 @@ namespace Ohman {
         bool gpuWriteFailed;                // the last 0x22 failed as a call (not a firmware no): the heartbeat sends the current level again
         void ApplyGpuCore() { ApplyGpuCore(true); }
         void ApplyGpuCore(bool toast) {
+            if (stopping) return;
             if (!P.HasGpuPower) { gpuWriteFailed = false; return; }
             // payloads come from the platform profile (Transcend 14: Base {0,0,1,75}, Boost {0,1,1,87}, Max {1,1,1,87} as OGH sends them)
             GpuLevel g = EffectiveGpu;
@@ -1892,6 +1897,7 @@ namespace Ohman {
             S.Save();
             NoteFanMode(S.Fan);                                      // the new mode brings its own fan setting with it
             lock (applySync) {
+                if (stopping) return;
                 // the mode's own profile comes with it: fans, power gain and GPU power are remembered per mode
                 ClearMaxFirst();
                 bool applied = Try(delegate { Hw.SetMode(ModeByte, FansByBios); }, "Set mode");
@@ -1907,7 +1913,7 @@ namespace Ohman {
         public void SetEcoCool(bool on) {
             S.EcoCool = on;
             S.Save();
-            if (ModeIndex == 0) lock (applySync) Try(delegate { Hw.SetMode(ModeByte, FansByBios); }, "Set mode");
+            if (ModeIndex == 0) lock (applySync) if (!stopping) Try(delegate { Hw.SetMode(ModeByte, FansByBios); }, "Set mode");
             Changed();
         }
         /// <summary>"was" is the mode this replaces, for a caller that has already shown the new one (S.Fan reads as
@@ -1927,11 +1933,15 @@ namespace Ohman {
             if (GuardActive && mode != FanMode.Max) { Say("Thermal guard is holding the fans; " + Choice.Fan[Choice.Of(mode)] + " resumes when cool"); Changed(); return; }
             // On battery the mode command carries who drives the fans (FansByBios), and that follows the fan
             // mode: leaving Auto has to take control back before the first level is written.
-            if (leavingMax) lock (applySync) MaxFan(false, "Max fan off");
-            // The same with the screen off, where Auto and Curve hand the fans to the firmware (OnDisplay).
-            bool sent = OnBattery || ScreenOff || P.FirmwareFansOnly;
-            if (sent) lock (applySync) Try(delegate { Hw.SetMode(ModeByte, FansByBios); }, "Set mode");
-            lock (applySync) { ApplyFanCore(sent); lastFanWrite = NowUtc; }
+            lock (applySync) {
+                if (stopping) return;
+                if (leavingMax) MaxFan(false, "Max fan off");
+                // The same with the screen off, where Auto and Curve hand the fans to the firmware (OnDisplay).
+                bool sent = OnBattery || ScreenOff || P.FirmwareFansOnly;
+                if (sent) Try(delegate { Hw.SetMode(ModeByte, FansByBios); }, "Set mode");
+                ApplyFanCore(sent);
+                lastFanWrite = NowUtc;
+            }
             if (announce) Say(mode == FanMode.Max ? "Max fan" : mode == FanMode.Manual ? "Fans " + Rpm(S.Fan1) + " / " + Rpm(S.Fan2) : mode == FanMode.Custom ? "Fans on your curve" : "Fans auto");
             Changed();
         }
@@ -2357,6 +2367,7 @@ namespace Ohman {
             Changed();
         }
         public void OnPowerSource(bool onBattery) {
+            if (stopping) return;
             bool changed = OnBattery != onBattery;
             OnBattery = onBattery;
             ApplyRefreshRate(onBattery);
@@ -2366,6 +2377,7 @@ namespace Ohman {
                 if (!onBattery && ecoForcedByBattery) { ecoForcedByBattery = false; S.SavedModeOverride = -1; SetModeCore(modeBeforeBattery, false); Say("Plugged in → " + ModeName); return; }
             }
             if (changed) lock (applySync) {
+                if (stopping) return;
                 bool applied = Try(delegate { Hw.SetMode(ModeByte, FansByBios); }, "Set mode");   // re-send with the DC flag like OGH
                 if (ModeIndex == Unleashed || P.LowModePl1 > 0) ApplyPowerCore(applied);                      // its budget goes with the charger
             }
