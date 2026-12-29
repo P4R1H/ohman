@@ -10,8 +10,9 @@ Ohman checks each laptop at startup. On an unfamiliar board, it reads the firmwa
 with the mode bytes documented for that generation. Power, GPU and lighting appear only where the firmware
 answers for them. If the thermal policy is unknown, Ohman leaves fans and performance modes alone. Keyboard lighting can still work independently, as reported on [8575](https://github.com/P4R1H/ohman/issues/195).
 
-A model becomes **verified** once somebody has run the checklist below on that exact board and every control
-did what it says. Its settings are then fixed rather than worked out at run time.
+An owner can **verify** a board by running the checklist below. Ohman still reads the firmware at startup
+for verified boards without a dedicated profile. Check the notes for controls the owner could not test
+and for differences between Windows and Linux.
 
 ## The boards
 
@@ -19,9 +20,8 @@ One table per firmware generation, because the generation is what decides the mo
 are approximate: HP reuses a board across several SKUs, so the board id is the only thing that identifies a
 machine exactly.
 
-**A ✓ marks a board an owner has confirmed.** Everything else still runs, Ohman reads the firmware's own
-system-design data and drives the board with the bytes for its generation, it has simply not been confirmed
-by a person yet. See [Verifying your laptop](#verifying-your-laptop), it takes five minutes.
+**A ✓ marks a board an owner has confirmed.** Boards without a check mark may have partial reports.
+See [Verifying your laptop](#verifying-your-laptop) for the checklist.
 
 `8C58` is the reference machine: Core Ultra 9 185H + RTX 4070, checked byte for byte against OMEN Gaming Hub
 1101.2608, which is where the mode bytes, the fan curve and the GPU payloads in `src/Platform.cs` come from.
@@ -69,6 +69,7 @@ On [8D2F](https://github.com/P4R1H/ohman/issues/212), Power gain adjusts the sha
 | OMEN 17 (2019, 17-cb0) | `8603` ✓ |
 | OMEN 15 (2020) | `8A15` |
 | OMEN 15 / 17 (2021) | `8BAD` ✓ |
+| OMEN 17 (2022, 17-ck1) | `8A17` ✓ |
 | OMEN 17 (17-db1xxx) | `8E10` ✓ |
 | HyperX OMEN 15-gb0xxx (2026) | `8EEC` ✓ |
 | HyperX OMEN 15-ga0xxx (2026) | `8EDD` ✓ |
