@@ -140,11 +140,19 @@ namespace Ohman {
         }
 
         public int Clamp(int level) { return Math.Max(Floor, Math.Min(Ceiling, level)); }
+        /// <summary>False where a level of 0 does not stop the fans. On the mailbox 0 is a level HP's own tables use
+        /// and the firmware stops the fans on it. On a board whose EC was measured (EcMap.MinLevel) 0 in the speed
+        /// registers is "no level": the controller takes the fans back and runs its own curve, which is louder than
+        /// anything asked for (8A50: both fans climb to 2200 rpm within six seconds). There the lowest speed is the
+        /// floor and nothing below it is offered, so the slider cannot walk onto a number that does the opposite.
+        /// Set by Engine.ApplyRouteFloor from the route actually in use, never by a profile.</summary>
+        public bool CanStop = true;
         /// <summary>Clamp, except that off stays off. The floor is the lowest speed a fan will hold, so 1..17
         /// still comes up to it, but 0 is a level the owner is allowed to ask for and HP's own tables use.</summary>
         /// Exactly 0, not "0 or less". -1 is this engine's "we have not written a level yet" sentinel and it
         /// travels: treating it as off would stop the fans on the strength of a value that means nothing is known.
-        public int ClampOrOff(int level) { return level == 0 ? 0 : Clamp(level); }
+        /// Where the fans cannot be stopped (CanStop false) 0 is the floor like any other level under it.
+        public int ClampOrOff(int level) { return level == 0 && CanStop ? 0 : Clamp(level); }
         /// <summary>OGH's own curve for the Transcend 14, read out of its profiles.json. Every unverified OMEN
         /// inherits it and rescales it to whatever its own fan table tops out at, which is the best guess available.</summary>
         public static FanCurve Transcend14() { return new FanCurve(); }
@@ -312,8 +320,23 @@ namespace Ohman {
                 if (u.Gain > 0) p.TdpGainMax = u.Gain;
                 p.GainOnlyUnleashed = u.GainOnlyHere;
             }
+            int ecMin;
+            if (p.Ec != null && board != null && EcMinLevels.TryGetValue(board, out ecMin)) p.Ec.MinLevel = ecMin;
             return p;
         }
+
+        /// <summary>The lowest fan level (rpm/100) the EC's speed registers were measured holding on a board, and the
+        /// reason it is not 18 there: 18 is the bottom of OGH's curve editor, not of the fans (see EcMap.MinLevel). Only
+        /// from a sweep on the machine itself - levels 20 down to 0, six seconds or more each, tachometer against the
+        /// level asked - and never copied to a neighbour: the fans, not the board id, decide how low they hold.
+        /// Applies on the EC route only; the mailbox keeps its own floor.</summary>
+        static readonly Dictionary<string, int> EcMinLevels = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) {
+            // Victus 15-fa0xxx, board 8A50. Levels 17 down to 6 read back within 5 % of the level asked (900 rpm: 896-939,
+            // 700: 656-749 and 600: 562-638, each over 25 s). Level 5 hunted (1426, 812, 0, 1177 rpm in 8 s), 3 and 1 the same,
+            // and 0 handed the fans back to the firmware (907/1937 -> 2198/2003 rpm in 8 s). 8 is two levels clear of 6, the
+            // lowest that held, so fans that differ a little from this one still hold.
+            { "8A50", 8 },
+        };
 
         sealed class UnleashedSpec { public int Gain; public bool GainOnlyHere; }
         /// <summary>Boards whose own OGH log shows Unleashed being switched on: 0x1A {FF, 04, 0, 0}, the GPU at its

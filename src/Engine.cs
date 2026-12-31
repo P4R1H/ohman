@@ -1300,13 +1300,14 @@ namespace Ohman {
         /// mailbox, which on a refusing board means the firmware's own curve - never nothing.</summary>
         int ecFailures;
         bool WriteLevelsEc(int l1, int l2, string what) {
-            if (Ec == null) { Route = FanRoute.Mailbox; return false; }
+            if (Ec == null) { Route = FanRoute.Mailbox; ApplyRouteFloor(); return false; }
             if (Ec.HoldFans(l1, l2, P.Curve.Ceiling)) { curLevel1 = l1; curLevel2 = l2; ecFailures = 0; LastError = ""; return true; }
             ecFailures++;
             LastError = Ec.LastError;
             Log.Write("FAIL " + what + " via EC: " + Ec.LastError);
             if (ecFailures >= 3) {
                 Route = FanRoute.Mailbox;
+                ApplyRouteFloor();
                 Log.Write("EC fan route abandoned after " + ecFailures + " failures; back to the mailbox");
                 Fire(Toast, "The driver could not hold the fans (" + Ec.LastError + "); firmware curve in charge", true);
                 Changed();
@@ -1450,6 +1451,30 @@ namespace Ohman {
             Cpu = null; Ec = null;
             ecVerified = false;
             Route = FanRoute.Mailbox;
+            ApplyRouteFloor();
+        }
+
+        /// <summary>The lowest level the fans are offered follows the route that carries it. The profile's floor of 18
+        /// is the bottom of OGH's editor and is what the mailbox keeps; the EC's speed registers hold lower on a board
+        /// whose fans were measured (EcMap.MinLevel), and on that route a 0 is no level at all: the controller takes
+        /// the fans back and speeds them up. So on that route the floor is the measured minimum and the fans cannot be
+        /// "stopped", and on every other route both go back to what the profile said. Called wherever Route changes.
+        /// Only ever lowers a floor on a route that is verified and in use, so a board without a measurement, or one
+        /// that fell back to the mailbox, behaves exactly as before.</summary>
+        FanCurve floorOwner;
+        int profileFloor;
+        void ApplyRouteFloor() {
+            FanCurve c = P != null ? P.Curve : null;
+            if (c == null) return;
+            if (!ReferenceEquals(floorOwner, c)) { floorOwner = c; profileFloor = c.Floor; }     // before this method touched it
+            int min = Route == FanRoute.Ec && Ec != null ? Ec.Map.MinLevel : 0;
+            int floor = min > 0 ? min : profileFloor;
+            bool canStop = min <= 0;
+            if (c.Floor == floor && c.CanStop == canStop) return;
+            c.Floor = floor;
+            c.CanStop = canStop;
+            Log.Write("fan floor: " + floor + " (" + floor * 100 + " rpm)" + (canStop ? "" : ", fans cannot be stopped on this route: a 0 hands them back to the firmware"));
+            Changed();
         }
         /// <summary>Where fan levels should go: the EC only when this board's mailbox cannot take them, whether
         /// the profile said so or the firmware has just shown it, and only once the EC has proved it is the one
@@ -1469,6 +1494,7 @@ namespace Ohman {
             // A route taking over starts clean: fanWriteFailures counts mailbox refusals, and three of them back
             // AutoTick off to once a minute, which on the one board this route rescues is permanent.
             if (Route == FanRoute.Ec && was != FanRoute.Ec) { fanWriteFailures = 0; fanFailureShown = false; ecFailures = 0; Log.Write("fan route: EC"); }
+            ApplyRouteFloor();
             return Route;
         }
 
@@ -1739,14 +1765,16 @@ namespace Ohman {
             var lv = S.Cur.CurveLevels;
             var gl = S.Cur.CurveLinked ? lv : S.Cur.GpuCurveLevels;
             // the floor slider raises the lowest level the curve may drive; the ramp is how many levels a 5 s tick may move (5 s per step = the vendor's 3)
-            int floor = Math.Max(0, Math.Min(P.Curve.Ceiling, S.Cur.CurveFloor));
+            // Where the fans cannot be stopped the curve's floor is the route's own, so a point at 0 reads as the lowest
+            // speed instead of as an "off" the controller answers by speeding the fans up.
+            int floor = Math.Max(P.Curve.CanStop ? 0 : P.Curve.Floor, Math.Min(P.Curve.Ceiling, S.Cur.CurveFloor));
             int step = Math.Max(1, Math.Min(P.Curve.Ceiling, (int)Math.Round(P.Curve.StepPerTick * 5.0 / Math.Max(1, S.Cur.CurveRamp))));
             // UseChassis has to come across too. It is false on a board nobody has measured, and leaving it to
             // the field default meant Custom mode quietly went back to letting an uncalibrated chassis sensor
             // raise the fans -- on the one board whose owner reported that exact problem, in the one mode he uses.
             return new FanCurve { CpuTemps = CurveTemps, CpuLevels = lv, GpuTemps = CurveTemps, GpuLevels = gl, IrTemps = P.Curve.IrTemps, IrLevels = P.Curve.IrLevels,
                 Floor = floor, Ceiling = P.Curve.Ceiling, StepPerTick = step, Fallback = Math.Max(floor, P.Curve.Fallback),
-                UseChassis = P.Curve.UseChassis, Linked = S.Cur.CurveLinked };
+                UseChassis = P.Curve.UseChassis, Linked = S.Cur.CurveLinked, CanStop = P.Curve.CanStop };
         }
         /// <summary>The vendor curve sampled at the editor's temperatures, for the dashed reference line.</summary>
         public int[] VendorCurveAt(bool gpu) {

@@ -135,6 +135,7 @@ static class BoardTests {
         Check(e.LightColors[0].R == 0, "ignore colour edits on white backlights");
         SilentFanTests();
         EcRetryTests();
+        EcFloorTests();
         EffectTests();
         UnleashedTests();
         DecemberBoards();
@@ -186,6 +187,38 @@ static class BoardTests {
         e.Route = Engine.FanRoute.Mailbox;               // as after three failed EC writes
         Tick(e, 'f', 60);
         Check(e.Route == Engine.FanRoute.Ec, "a board known to refuse levels gets its EC route back on the next write");
+    }
+    /// <summary>8A50: the EC holds 800 rpm and a written 0 hands the fans back to the firmware, which speeds them up. So on the
+    /// EC route the floor is the measured level and nothing, whoever asks, writes less; off the EC route nothing changes.</summary>
+    static void EcFloorTests() {
+        var regs = new Registers();
+        regs.Ram[0x57] = 45; regs.Ram[0xB0] = 0xC4; regs.Ram[0xB1] = 9; regs.Ram[0xB2] = 0xC4; regs.Ram[0xB3] = 9;   // 2500 rpm
+        var e = Laptop(new SilentFans(), "8A50");
+        Check(e.P.Ec != null && e.P.Ec.MinLevel == 8, "8A50 carries its measured EC minimum");
+        Check(e.P.Curve.Floor == 18 && e.P.Curve.CanStop && e.P.Curve.ClampOrOff(0) == 0, "8A50 off the EC route keeps the profile floor and its off");
+        Check(Laptop(new SilentFans(), "8A4F").P.Ec.MinLevel == 0, "a board nobody measured keeps no minimum");
+        e.P.DriverFor = DriverFor.FanLevels;            // as after the firmware's refusals
+        e.Ec = new EmbeddedController(new EcRegisterPorts(regs), e.P.Ec);
+        Set(e, "ecVerified", true);
+        Check(Route(e) == Engine.FanRoute.Ec, "8A50 takes the EC route");
+        FanCurve c = e.P.Curve;
+        Check(c.Floor == 8 && !c.CanStop, "the EC route lowers the floor and takes the off away");
+        Check(c.ClampOrOff(0) == 8 && c.ClampOrOff(3) == 8 && c.ClampOrOff(8) == 8 && c.ClampOrOff(30) == 30 && c.ClampOrOff(99) == c.Ceiling, "levels clamp to the route's floor");
+        Check(e.P.Ec.Encode(0, 57) == 8 && e.P.Ec.Encode(-1, 57) == 8 && e.P.Ec.Encode(5, 57) == 8 && e.P.Ec.Encode(30, 57) == 30, "the register writer never goes under the minimum");
+        e.CpuTemp = 40;
+        e.SetFan(FanMode.Manual, 0, 0, false);
+        Check(e.S.Fan1 == 8 && regs.Ram[0x34] == 8 && regs.Ram[0x35] == 8 && regs.Ram[0x62] == 6, "Manual 0 is written as the floor, with manual control held");
+        e.SetFan(FanMode.Manual, 11, 12, false);
+        Check(regs.Ram[0x34] == 11 && regs.Ram[0x35] == 12, "a level between the old floor and the new one goes through");
+        e.S.Cur.CurveLevels = new[] { 0, 0, 0, 0, 0, 0, 0 };
+        e.S.Cur.CurveLinked = true;
+        e.SetFan(FanMode.Custom, 0, 0, false);
+        for (int i = 0; i < 4; i++) Tick(e, 'f', 5);
+        Check(regs.Ram[0x34] >= 8 && regs.Ram[0x35] >= 8 && regs.Ram[0x34] < 18, "a custom curve at 0 runs the fans at the floor, not at 0");
+        e.SetCurveFloor(0);
+        Check(e.S.Cur.CurveFloor == 0, "no extra floor stays no extra floor");
+        Set(e, "ecVerified", false);
+        Check(Route(e) == Engine.FanRoute.Mailbox && c.Floor == 18 && c.CanStop && c.ClampOrOff(0) == 0, "leaving the EC route gives the profile floor and its off back");
     }
     static void EffectTests() {
         var e = new Engine(new DemoHardware(), new Settings { NoPersist = true }) { Scripted = true, Light = new DemoLighting(), LightColors = new Rgb[4] };
