@@ -87,6 +87,7 @@ are written down:
 |---|---|---|
 | Victus 16 (2021–2023) | `88F8`, `8A25` ✓ | from `hp-wmi` |
 | Victus 15-fa0xxx | [`8A4F`](https://github.com/P4R1H/ohman/issues/93) | v0 firmware reporting no software fan control needs the driver and a verified controller map for Manual and Curve |
+| Victus 15-fa0xxx | `8A50` | Firmware refuses fan levels (rc 46), so Manual and Curve go through the driver. On that route the fans hold steadily down to 600 rpm; Ohman offers 800 rpm (level 8) as the lowest, because level 5 and below hunt and a written 0 hands the fans back to the firmware, which speeds them up to 2200 rpm. Measured on the laptop, tachometer against the level asked |
 | Victus 15-fb0xxx | `8A3D` ✓ | from `hp-wmi`, no quiet mode |
 | Victus 16-r0xxx | `8BC2` ✓ | OMEN bytes; `hp-wmi` lists it as OMEN despite the name |
 | Victus 16 S / R (2023–2024) | `8B2F`, `8BBE` ✓, `8BD4` ✓, `8BD5` ✓, `8C99` ✓, `8C9C` ✓, `8C9D` ✓ | from `hp-wmi`, no quiet mode |

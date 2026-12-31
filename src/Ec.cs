@@ -92,8 +92,16 @@ namespace Ohman {
             foreach (byte w in writable) if (w == reg) return true;
             return false;
         }
+        /// <summary>The lowest level (rpm/100) these fans were measured holding steadily through the speed registers on
+        /// this board, or 0 where nobody has measured it. Measured by driving them on the machine, never inferred: the
+        /// 8A50 follows 700 rpm within 5 % and below about 600 rpm hunts between stalled and 1400 rpm, and a written
+        /// 0 is not "stopped" there, it is "no level" - the controller takes the fans back and runs them at 2200 rpm.
+        /// Where it is set nothing below it is ever written, whatever the caller asks for (Encode), and the engine
+        /// stops offering levels under it (Engine.ApplyRouteFloor). Set per board in Platforms.EcMinLevels.</summary>
+        public int MinLevel;
         /// <summary>A fan level in the mailbox's unit (rpm/100) as this board's registers want it.</summary>
         public byte Encode(int level, int ceiling) {
+            if (MinLevel > 0 && level < MinLevel) level = MinLevel;     // 0 and 1..MinLevel-1 included: see MinLevel
             if (level <= 0) return 0;
             if (!UsePercent) return (byte)Math.Min(255, level);
             return (byte)Math.Max(0, Math.Min(100, (int)Math.Round(100.0 * level / Math.Max(1, ceiling))));

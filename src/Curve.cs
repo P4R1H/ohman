@@ -16,6 +16,8 @@ namespace Ohman {
         public int[] Levels = { 18, 20, 24, 30, 38, 48, 57 };
         public int Floor = 18, Ceiling = 57, UserFloor = 0;   // UserFloor > Floor: the lowest level the curve may drive (drawn as a line)
         public bool ReadOnly;
+        /// <summary>False where the fans cannot be stopped (FanCurve.CanStop): a point dragged to the bottom lands on Floor, never on 0.</summary>
+        public bool CanStop = true;
         public double LiveTemp = double.NaN;
         public int LiveLevel = -1;
         public event Action<int[]> Changed;          // fires while dragging (the caller debounces) and on release
@@ -142,7 +144,7 @@ namespace Ohman {
         /// holds. A point dragged into that gap goes to off in its lower half and to Floor in its upper half: with
         /// only an exact 0 counting as off, off was the last pixel of a band a third of the plot tall, and owners
         /// asked for a way to set it. Drawn that way while dragging, so the point does not jump on release.</summary>
-        int Legal(int lvl) { lvl = Math.Max(0, Math.Min(Ceiling, lvl)); return lvl * 2 < Floor ? 0 : Math.Max(Math.Min(Floor, Ceiling), lvl); }
+        int Legal(int lvl) { lvl = Math.Max(0, Math.Min(Ceiling, lvl)); return CanStop && lvl * 2 < Floor ? 0 : Math.Max(Math.Min(Floor, Ceiling), lvl); }
         protected override void OnMouseMove(MouseEventArgs e) {
             var p = e.GetPosition(this);
             if (drag >= 0 && e.LeftButton == MouseButtonState.Pressed) {

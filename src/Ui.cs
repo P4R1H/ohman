@@ -507,11 +507,28 @@ namespace Ohman {
         /// <summary>Every slider's range comes from the profile, and must be set before anything is wired to it:
         /// changing Maximum coerces Value, which raises ValueChanged, which would look like the user moving it.</summary>
         void Bounds() {
-            slFan1.Minimum = slFan2.Minimum = 0;
+            slFan1.Minimum = slFan2.Minimum = E.P.Curve.CanStop ? 0 : E.P.Curve.Floor;
             slFan1.Maximum = slFan2.Maximum = E.P.Curve.Ceiling;
             slFloor.Minimum = E.P.Curve.Floor;
             slFloor.Maximum = E.P.Curve.Floor + (E.P.Curve.Ceiling - E.P.Curve.Floor) * 2 / 3;
             slPower.Maximum = E.MaxOffset;
+            boundsFloor = E.P.Curve.Floor; boundsCanStop = E.P.Curve.CanStop;
+        }
+        int boundsFloor = -1; bool boundsCanStop = true;
+        /// <summary>The route can change after the window is built (the EC map fits a few heartbeats late, or the driver is
+        /// switched on), and the lowest speed offered goes with it (Engine.ApplyRouteFloor). The sliders and the curve
+        /// follow, quietly: what they raise while being moved is not the owner moving them. Called with syncing set.</summary>
+        void FollowFanBounds() {
+            var c = E.P.Curve;
+            if (c.Floor == boundsFloor && c.CanStop == boundsCanStop) return;
+            boundsFloor = c.Floor; boundsCanStop = c.CanStop;
+            slFan1.Minimum = slFan2.Minimum = c.CanStop ? 0 : c.Floor;
+            slFloor.Minimum = c.Floor;
+            slFloor.Maximum = c.Floor + (c.Ceiling - c.Floor) * 2 / 3;
+            if (curveView == null) return;
+            curveView.Floor = c.Floor;
+            curveView.CanStop = c.CanStop;
+            curveView.Repaint();
         }
         /// <summary>DragMove runs its own modal move loop; a morph started inside it would fight USER for the position,
         /// so content changes during a drag just resize at the end.</summary>
@@ -625,7 +642,7 @@ namespace Ohman {
             };
             curveWhich = new LinkSeg(new[] { "CPU", "GPU" }, 12, 13, 3, null); curveWhichHost.Child = curveWhich;
             curveWhich.Picked += delegate(int i) { curveGpu = i == 1; RefreshFans(true); };
-            curveView = new CurveView { Floor = E.P.Curve.Floor, Ceiling = E.P.Curve.Ceiling, Temps = Engine.CurveTemps, Levels = (int[])E.S.Cur.CurveLevels.Clone() };
+            curveView = new CurveView { Floor = E.P.Curve.Floor, CanStop = E.P.Curve.CanStop, Ceiling = E.P.Curve.Ceiling, Temps = Engine.CurveTemps, Levels = (int[])E.S.Cur.CurveLevels.Clone() };
             var graph = F<Border>("CurveHost");
             if (E.P.FirmwareFansOnly) {
                 graph.Child = new TextBlock {
@@ -1902,6 +1919,7 @@ namespace Ohman {
             bool was = syncing;
             syncing = true;
             try {
+                FollowFanBounds();
                 fanSeg.Select(Choice.Of(f), animate && IsVisible);
                 curveBlock.Visibility = f == FanMode.Auto || f == FanMode.Custom ? Visibility.Visible : Visibility.Collapsed;
                 maxBlock.Visibility = f == FanMode.Max ? Visibility.Visible : Visibility.Collapsed;
