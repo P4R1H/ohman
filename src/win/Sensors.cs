@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Ohman, Windows only: extra sensors that do not need the BIOS: ACPI thermal zone + CPU utilisation (perf counters)
 // and NVIDIA GPU stats via nvidia-smi. All reads are best-effort and never throw.
 using System;
@@ -13,7 +13,8 @@ namespace Ohman {
 
     public sealed class Sensors : IDisposable {
         PerformanceCounter[] thermals = new PerformanceCounter[0];
-        PerformanceCounter cpuUtil, cpuTime, cpuFreq, cpuPerf, cpuPower;
+        PerformanceCounter cpuUtil, cpuTime, cpuPerf, cpuPower;
+        double nominalMhz;
         double cpuWork = double.NaN;                      // "% Processor Utility", 0 to 100: for the checks below, never shown
         string nvsmi;
         int nvFail;
@@ -102,10 +103,10 @@ namespace Ohman {
             // the better measure of work done, so the checks whose limits were set on it keep it.
             try { cpuTime = new PerformanceCounter("Processor Information", "% Processor Time", "_Total", true); cpuTime.NextValue(); } catch (Exception ex) { Log.Write("no cpu time counter: " + ex.Message); }
             try { cpuUtil = new PerformanceCounter("Processor Information", "% Processor Utility", "_Total", true); cpuUtil.NextValue(); } catch (Exception ex) { Log.Write("no cpu util counter: " + ex.Message); }
-            // "Processor Frequency" is the *base* clock on most machines and never moves, which is what a Ryzen
-            // AI 7 350 owner saw: the number sat at base while the chip boosted. "% Processor Performance" is the
-            // one that tracks the real clock, as a percentage of base, so the two together give the actual MHz.
-            try { cpuFreq = new PerformanceCounter("Processor Information", "Processor Frequency", "_Total", true); cpuFreq.NextValue(); } catch { }
+            // "% Processor Performance" is always a percentage of the nominal base clock. "Processor Frequency"
+            // tracks the current P-state limit on some AMD chips, which double-scales when multiplied by the
+            // percentage, so multiply by the static nominal clock from the registry instead.
+            nominalMhz = Driver.NominalMhz();
             try { cpuPerf = new PerformanceCounter("Processor Information", "% Processor Performance", "_Total", true); cpuPerf.NextValue(); } catch (Exception ex) { Log.Write("no cpu performance counter: " + ex.Message); }
             // CPU package power: the Energy Meter counters (Intel RAPL through Windows' energy metering interface, no driver needed)
             try {
@@ -212,14 +213,10 @@ namespace Ohman {
                     zoneColdBusy += Math.Min(10, (tickAt - zoneTick).TotalSeconds);
                 zoneTick = tickAt;
                 try {
-                    if (cpuFreq != null) {
-                        double base_ = cpuFreq.NextValue();
-                        double pct = double.NaN;
-                        try { if (cpuPerf != null) pct = cpuPerf.NextValue(); } catch { }
+                    if (nominalMhz > 0 && cpuPerf != null) {
+                        double pct = cpuPerf.NextValue();
                         // A boosting chip reads over 100 %; a parked one reads well under. Ignore obvious nonsense.
-                        // Without the percentage there is no way to know the real clock, and the base one dressed
-                        // up as the current one is exactly the thing that got reported, so show nothing instead.
-                        s.CpuMhz = (!double.IsNaN(pct) && pct > 1 && pct < 500) ? base_ * pct / 100.0 : double.NaN;
+                        s.CpuMhz = (pct > 1 && pct < 500) ? nominalMhz * pct / 100.0 : double.NaN;
                     }
                     // The CPU's own answer wins. The counter above is a sampled estimate of the same ratio and
                     // was the number owners kept reporting as wrong.
@@ -515,7 +512,7 @@ namespace Ohman {
             // Past the cap the thread is a background one and goes with the process.
             if (worker != null && worker != Thread.CurrentThread) worker.Join(3000);
             CloseNvml();
-            try { for (int i = 0; i < thermals.Length; i++) { try { thermals[i].Dispose(); } catch { } } if (cpuTime != null) cpuTime.Dispose(); if (cpuUtil != null) cpuUtil.Dispose(); if (cpuFreq != null) cpuFreq.Dispose(); if (cpuPower != null) cpuPower.Dispose(); } catch { }
+            try { for (int i = 0; i < thermals.Length; i++) { try { thermals[i].Dispose(); } catch { } } if (cpuTime != null) cpuTime.Dispose(); if (cpuUtil != null) cpuUtil.Dispose(); if (cpuPerf != null) cpuPerf.Dispose(); if (cpuPower != null) cpuPower.Dispose(); } catch { }
         }
     }
 }

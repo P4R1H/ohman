@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Ohman: the CPU's own registers, through the driver. Shared: what the registers mean. How they are reached
 // is a CpuPort, which the Driver class of each operating system hands out (src\win\Driver.cs: PawnIO;
 // src\linux\Driver.cs: /dev/cpu/N/msr through the root helper).
@@ -85,6 +85,8 @@ namespace Ohman {
         // "% Processor Performance" counter is a sampled estimate of the same ratio, which is why it was the
         // number people kept reporting as wrong.
         const uint IA32_MPERF = 0xE7, IA32_APERF = 0xE8;
+        protected virtual uint MperfMsr { get { return IA32_MPERF; } }
+        protected virtual uint AperfMsr { get { return IA32_APERF; } }
         ulong lastAperf, lastMperf;
         bool haveClock;
         protected double BaseMhz;                   // max non-turbo, set by the subclass
@@ -96,7 +98,7 @@ namespace Ohman {
         protected double Clock() {
             if (BaseMhz <= 0 || light) return double.NaN;
             ulong a, m;
-            if (!Port.ReadPair(IA32_APERF, IA32_MPERF, out a, out m)) return double.NaN;
+            if (!Port.ReadPair(AperfMsr, MperfMsr, out a, out m)) return double.NaN;
             double mhz = double.NaN;
             if (haveClock) {
                 ulong da = a - lastAperf, dm = m - lastMperf;
@@ -279,6 +281,10 @@ namespace Ohman {
     sealed class AmdCpu : CpuRegisters {
         const uint THM_TCON_CUR_TMP = 0x00059800;
         const uint MSR_PWR_UNIT = 0xC0010299, MSR_PKG_ENERGY_STAT = 0xC001029B;
+        // PawnIO's AMDFamily17 module allow-lists AMD's read-only MPERF/APERF aliases rather than 0xE7/0xE8.
+        const uint MSR_MPERF_RO = 0xC00000E7, MSR_APERF_RO = 0xC00000E8;
+        protected override uint MperfMsr { get { return MSR_MPERF_RO; } }
+        protected override uint AperfMsr { get { return MSR_APERF_RO; } }
         bool baseTried;
         public AmdCpu(CpuPort port) : base(port) { }
         public override string Describe { get { return "AMD SMN + MSR"; } }

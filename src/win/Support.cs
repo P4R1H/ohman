@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Ohman, Windows only: the support report: everything needed to add or fix a laptop, gathered in one go.
 // src\linux\Support.cs is the same class for Linux, with the firmware sections worded and ordered the same.
 //
@@ -284,12 +284,14 @@ namespace Ohman {
                 // only the replacement cannot settle whether it is better.
                 double counterMhz = double.NaN;
                 try {
-                    using (var pf = new PerformanceCounter("Processor Information", "Processor Frequency", "_Total", true))
-                    using (var pp = new PerformanceCounter("Processor Information", "% Processor Performance", "_Total", true)) {
-                        pf.NextValue(); pp.NextValue();
-                        System.Threading.Thread.Sleep(400);
-                        double b_ = pf.NextValue(), pct = pp.NextValue();
-                        if (pct > 1 && pct < 500) counterMhz = b_ * pct / 100.0;
+                    double b_ = Driver.NominalMhz();
+                    if (b_ > 0) {
+                        using (var pp = new PerformanceCounter("Processor Information", "% Processor Performance", "_Total", true)) {
+                            pp.NextValue();
+                            System.Threading.Thread.Sleep(400);
+                            double pct = pp.NextValue();
+                            if (pct > 1 && pct < 500) counterMhz = b_ * pct / 100.0;
+                        }
                     }
                 } catch { }
                 sb.AppendLine("  clock:           " + Num(t.Mhz, " MHz").PadRight(12) + " Windows counter: " + Num(counterMhz, " MHz"));
