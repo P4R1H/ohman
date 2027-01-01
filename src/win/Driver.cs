@@ -366,14 +366,20 @@ namespace Ohman {
 
         [DllImport("kernel32.dll")] static extern IntPtr SetThreadAffinityMask(IntPtr thread, IntPtr mask);
         [DllImport("kernel32.dll")] static extern IntPtr GetCurrentThread();
+        public override int ClockCores { get { return Math.Max(1, Math.Min(Environment.ProcessorCount, IntPtr.Size == 8 ? 64 : 31)); } }
         /// <summary>Both from core 0: the thread is pinned there for the two reads and put back after.</summary>
-        public override bool ReadPair(uint first, uint second, out ulong a, out ulong b) {
+        public override bool ReadPair(uint first, uint second, out ulong a, out ulong b) { return ReadPair(0, first, second, out a, out b); }
+        /// <summary>Both from the given logical core: the thread is pinned there for the two reads and put back after.</summary>
+        public override bool ReadPair(int core, uint first, uint second, out ulong a, out ulong b) {
             a = 0; b = 0;      // && short-circuits, so the second may never be written
+            int maxCores = IntPtr.Size == 8 ? 64 : 31;
+            if (core < 0 || core >= maxCores) return false;
+            IntPtr mask = IntPtr.Size == 8 ? new IntPtr(unchecked((long)(1UL << core))) : new IntPtr(1 << core);
             bool ok;
             IntPtr prev = IntPtr.Zero;
             Thread.BeginThreadAffinity();
             try {
-                prev = SetThreadAffinityMask(GetCurrentThread(), (IntPtr)1);
+                prev = SetThreadAffinityMask(GetCurrentThread(), mask);
                 // Zero means the mask was refused, and an unpinned pair can difference one core's counter
                 // against another's for a ratio that looks entirely plausible. No reading beats a wrong one.
                 ok = prev != IntPtr.Zero && ReadMsr(first, out a) && ReadMsr(second, out b);
