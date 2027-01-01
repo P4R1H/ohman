@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Ohman, Linux only: the CPU's model-specific registers through the kernel's msr driver (/dev/cpu/0/msr), and
 // the two lists that say which of them Ohman touches at all. Root only, so this runs inside ohman-helper (and
 // in ohman-probe under sudo); the GUI asks the helper, which checks the same lists again before it reads or
@@ -24,7 +24,7 @@ namespace Ohman {
         /// platform info, MPERF/APERF; AMD's RAPL unit and package energy. Add one there, add it here.</summary>
         static readonly uint[] Readable = {
             0x19C, 0x1A2, 0x1B1, 0x606, 0x610, 0x611, 0xCE, 0xE7, 0xE8,
-            0xC0010299, 0xC001029B
+            0xC00000E7, 0xC00000E8, 0xC0010299, 0xC001029B
         };
         public static bool MayRead(uint msr) { return Array.IndexOf(Readable, msr) >= 0; }
         public static bool MayWrite(uint msr) { return msr == PackagePowerLimit; }

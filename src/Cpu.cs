@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Ohman: the CPU's own registers, through the driver. Shared: what the registers mean. How they are reached
 // is a CpuPort, which the Driver class of each operating system hands out (src\win\Driver.cs: PawnIO;
 // src\linux\Driver.cs: /dev/cpu/N/msr through the root helper).
@@ -38,10 +38,18 @@ namespace Ohman {
         public abstract bool WriteMsr(uint msr, ulong value);
         /// <summary>AMD's SMN bus, where the die temperature lives. False where it cannot be reached.</summary>
         public virtual bool ReadSmn(uint address, out uint value) { value = 0; return false; }
+        /// <summary>How many logical cores ReadPair can sample. Subclasses that only reach core 0 keep 1.</summary>
+        public virtual int ClockCores { get { return 1; } }
         /// <summary>Two per-core counters read from the same core, one straight after the other. False when the
         /// pair could not be had from one core: an unpinned pair can difference one core's counter against
         /// another's for a ratio that looks entirely plausible, and no reading beats a wrong one.</summary>
         public abstract bool ReadPair(uint first, uint second, out ulong a, out ulong b);
+        /// <summary>Two per-core counters read from the given logical core.</summary>
+        public virtual bool ReadPair(int core, uint first, uint second, out ulong a, out ulong b) {
+            if (core == 0) return ReadPair(first, second, out a, out b);
+            a = 0; b = 0;
+            return false;
+        }
         /// <summary>Why the last write was refused, in the words the settings row shows.</summary>
         public virtual string WriteRefusal { get { return "the driver refused the write"; } }
         public virtual void Dispose() { }
@@ -85,27 +93,43 @@ namespace Ohman {
         // "% Processor Performance" counter is a sampled estimate of the same ratio, which is why it was the
         // number people kept reporting as wrong.
         const uint IA32_MPERF = 0xE7, IA32_APERF = 0xE8;
-        ulong lastAperf, lastMperf;
-        bool haveClock;
+        protected virtual uint MperfMsr { get { return IA32_MPERF; } }
+        protected virtual uint AperfMsr { get { return IA32_APERF; } }
+        ulong[] lastAperf, lastMperf;
+        bool[] haveClock;
         protected double BaseMhz;                   // max non-turbo, set by the subclass
 
-        /// <summary>The average clock since the last call. Both counters are per core, so a thread that moved
-        /// cores between calls would difference one core's counter against another's and produce nonsense; the
-        /// reads are pinned to core 0 for that reason (CpuPort.ReadPair), and the result is that core's clock
-        /// rather than a package average, which is the same thing the Windows counter approximates.</summary>
+        /// <summary>The average clock across active logical cores since the last call. Both counters are per core,
+        /// so each core is pinned for its pair (CpuPort.ReadPair) and differenced against its own previous reading;
+        /// sampling only core 0 misses faster boost cores when CPPC ranks core 0 low.</summary>
         protected double Clock() {
             if (BaseMhz <= 0 || light) return double.NaN;
-            ulong a, m;
-            if (!Port.ReadPair(IA32_APERF, IA32_MPERF, out a, out m)) return double.NaN;
-            double mhz = double.NaN;
-            if (haveClock) {
-                ulong da = a - lastAperf, dm = m - lastMperf;
-                // A core that was parked reports no cycles, and a migration that slipped past the pin reports a
-                // ratio no chip can hold. Both mean "no reading this time", never a number.
-                if (dm > 0 && da > 0 && da < dm * 12) mhz = BaseMhz * da / (double)dm;
+            int n = Math.Max(1, Port.ClockCores);
+            if (lastAperf == null || lastAperf.Length != n) {
+                lastAperf = new ulong[n];
+                lastMperf = new ulong[n];
+                haveClock = new bool[n];
             }
-            lastAperf = a; lastMperf = m; haveClock = true;
-            return mhz > 200 && mhz < 12000 ? mhz : double.NaN;
+            double sum = 0;
+            int count = 0;
+            for (int i = 0; i < n; i++) {
+                ulong a, m;
+                if (!Port.ReadPair(i, AperfMsr, MperfMsr, out a, out m)) {
+                    haveClock[i] = false;
+                    continue;
+                }
+                if (haveClock[i]) {
+                    ulong da = a - lastAperf[i], dm = m - lastMperf[i];
+                    // A core that was parked reports no cycles, and a migration that slipped past the pin reports a
+                    // ratio no chip can hold. Both mean "skip this core", never a bogus number.
+                    if (dm > 0 && da > 0 && da < dm * 12) {
+                        double mhz = BaseMhz * da / (double)dm;
+                        if (mhz > 200 && mhz < 12000) { sum += mhz; count++; }
+                    }
+                }
+                lastAperf[i] = a; lastMperf[i] = m; haveClock[i] = true;
+            }
+            return count > 0 ? sum / count : double.NaN;
         }
 
         /// <summary>The nominal clock the kernel recorded at boot, which is the base clock on every machine we
@@ -279,6 +303,10 @@ namespace Ohman {
     sealed class AmdCpu : CpuRegisters {
         const uint THM_TCON_CUR_TMP = 0x00059800;
         const uint MSR_PWR_UNIT = 0xC0010299, MSR_PKG_ENERGY_STAT = 0xC001029B;
+        // PawnIO's AMDFamily17 module allow-lists AMD's read-only MPERF/APERF aliases rather than 0xE7/0xE8.
+        const uint MSR_MPERF_RO = 0xC00000E7, MSR_APERF_RO = 0xC00000E8;
+        protected override uint MperfMsr { get { return MSR_MPERF_RO; } }
+        protected override uint AperfMsr { get { return MSR_APERF_RO; } }
         bool baseTried;
         public AmdCpu(CpuPort port) : base(port) { }
         public override string Describe { get { return "AMD SMN + MSR"; } }
