@@ -129,12 +129,17 @@ namespace Ohman {
         /// <summary>How the call reaches the firmware is the one thing that differs by operating system, and it
         /// is not here: Mailbox is src\win\Mailbox.cs on Windows and src\linux\Mailbox.cs on Linux.</summary>
         public static byte[] Call(uint command, uint commandType, byte[] data, int outSize) {
+            uint rc;
+            byte[] o = TryCall(command, commandType, data, outSize, out rc);
+            if (rc != 0) throw new BiosException(commandType, rc);
+            return o;
+        }
+        /// <summary>Same serialised mailbox call as Call, returning rwReturnCode instead of throwing on refusal.</summary>
+        public static byte[] TryCall(uint command, uint commandType, byte[] data, int outSize, out uint rc) {
             if (data == null) data = new byte[0];
             lock (Sync) {
-                uint rc;
                 byte[] o = Mailbox.Invoke(command, commandType, data, outSize, out rc);
-                if (rc != 0) throw new BiosException(commandType, rc);
-                return (outSize == 0 || o == null) ? new byte[0] : o;
+                return (rc != 0 || outSize == 0 || o == null) ? new byte[0] : o;
             }
         }
 

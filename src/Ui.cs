@@ -29,7 +29,7 @@ namespace Ohman {
 
 
     public sealed class MainWindow : Window {
-        enum Page { Home = 0, Fans = 1, Keyboard = 2, Settings = 3, Bench = 4, Overlay = 5 }
+        enum Page { Home = 0, Fans = 1, Keyboard = 2, Settings = 3, Bench = 4, Overlay = 5, Battery = 6 }
         const double RailW = 62, PageW = 398, KbdPageW = 638, SettingsH = 640;
 
         Osd osd;
@@ -58,6 +58,8 @@ namespace Ohman {
             return g;
         }
         const string ICO_KBD = "M2.5 8 A2.5 2.5 0 0 1 5 5.5 H19 A2.5 2.5 0 0 1 21.5 8 V16 A2.5 2.5 0 0 1 19 18.5 H5 A2.5 2.5 0 0 1 2.5 16 Z M6.8 9.9 H6.81 M10.3 9.9 H10.31 M13.7 9.9 H13.71 M17.2 9.9 H17.21 M6.8 14.1 H6.81 M10.3 14.1 H13.7 M17.2 14.1 H17.21";
+        const string ICO_BATTERY = "M3 8.5 A2 2 0 0 1 5 6.5 H17 A2 2 0 0 1 19 8.5 V15.5 A2 2 0 0 1 17 17.5 H5 A2 2 0 0 1 3 15.5 Z M21 10.2 V13.8";
+        const string ICO_BATTERY_FILL = "M6 9.5 H13 V14.5 H6 Z";
 
         readonly Engine E;
         readonly Sensors sensors;
@@ -66,10 +68,14 @@ namespace Ohman {
         FrameworkElement root;
         Grid pageHost;
         ScrollViewer scroll;
-        readonly FrameworkElement[] pages = new FrameworkElement[6];
+        readonly FrameworkElement[] pages = new FrameworkElement[7];
         Page cur = Page.Home;
         bool pageShown;
-        readonly NavBtn[] nav = new NavBtn[6];
+        readonly NavBtn[] nav = new NavBtn[7];
+        // battery (lazy read-only BIOS telemetry)
+        BatteryPage batteryPage;
+        DateTime batteryReadAt = DateTime.MinValue;
+        bool batteryReading, batteryOnBattery;
         // benchmark
         Bench bench;
         BenchPage benchPage;
@@ -265,6 +271,7 @@ namespace Ohman {
             BuildSettings();
             BuildBench();
             BuildOverlay();
+            BuildBattery();
             BuildIcons();
             BuildTray();
             Wire();
@@ -291,7 +298,7 @@ namespace Ohman {
             Closing += delegate(object o, System.ComponentModel.CancelEventArgs ce) { if (!exiting) { ce.Cancel = true; HideToTray(); } };
             Application.Current.SessionEnding += delegate { quietExit = true; ExitApp(); };   // logoff/shutdown: leave cleanly, and quietly
             StateChanged += delegate { if (WindowState == WindowState.Minimized) { WindowState = WindowState.Normal; HideToTray(); } };
-            IsVisibleChanged += delegate { PollRate(); if (IsVisible) ReadHardwareAsync(); };
+            IsVisibleChanged += delegate { PollRate(); if (IsVisible) { ReadHardwareAsync(); if (cur == Page.Battery) ReadBatteryAsync(false); } };
             LocationChanged += delegate { if (IsVisible && WindowState == WindowState.Normal && Left > -30000 && !morphing) { E.S.WinX = (int)Left; E.S.WinY = (int)Top; } };
             KeyDown += delegate(object o, KeyEventArgs ke) {
                 if (Keyboard.FocusedElement is TextBox) return;
@@ -303,7 +310,7 @@ namespace Ohman {
 
             // Only drives things you can see, so it runs only while you can see them (PollRate starts and stops it).
             uiTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
-            uiTimer.Tick += delegate { ReadHardwareAsync(); UpdateFooter(); if (cur == Page.Fans && E.S.Fan == FanMode.Max) UpdateMaxBlock(); };
+            uiTimer.Tick += delegate { ReadHardwareAsync(); UpdateFooter(); if (cur == Page.Fans && E.S.Fan == FanMode.Max) UpdateMaxBlock(); if (cur == Page.Battery && (onBattery != batteryOnBattery || (DateTime.Now - batteryReadAt).TotalSeconds >= 30)) ReadBatteryAsync(onBattery != batteryOnBattery); };
             PollRate();
             Refresh();
             if (!E.BiosOk && !E.Hw.IsDemo) ShowToast(L.T("BIOS interface unavailable: ") + E.LastError, true);
@@ -530,12 +537,14 @@ namespace Ohman {
             nav[3] = new NavBtn(3, L.T("Settings"), new string[0], new[] { GearPath(12, 12, 10, 7.6, 8, 3.4) });
             nav[4] = new NavBtn(4, L.T("Benchmark"), new[] { ICO_BENCH }, new[] { ICO_BENCH_DOT });
             nav[5] = new NavBtn(5, L.T("Overlay"), new[] { ICO_OVERLAY_UNDER }, new[] { ICO_OVERLAY_TOP });
+            nav[6] = new NavBtn(6, L.T("Battery"), new[] { ICO_BATTERY }, new[] { ICO_BATTERY_FILL });
             for (int i = 0; i < nav.Length; i++) { nav[i].HorizontalAlignment = HorizontalAlignment.Center; nav[i].Clicked += delegate(int idx) { Navigate((Page)idx, true); }; }
             host.Children.Add(nav[0]);
             host.Children.Add(nav[1]);
             host.Children.Add(nav[2]);
             host.Children.Add(nav[4]);
             host.Children.Add(nav[5]);
+            host.Children.Add(nav[6]);
             // Above Settings, and only while there is something to install. It is a signpost rather than a page:
             // it goes where the update lives instead of doing anything itself, so nothing is one stray click from
             // restarting the app. It stays out of nav[] deliberately -- the rail pill tracks the current page, and
@@ -1385,10 +1394,36 @@ namespace Ohman {
             osd.Switch(L.T("Overlay"), L.T(!l.On ? "Off" : overlay.Held ? "After the benchmark" : l.WantsAny ? "On" : "Nothing picked to show"), l.On, Ui.Accent.Color, OverlaySolid);
         }
 
+        // ---------- battery ----------
+        void BuildBattery() {
+            batteryPage = new BatteryPage();
+            batteryPage.RefreshClicked += delegate { ReadBatteryAsync(true); };
+            pageHost.Children.Add(batteryPage);
+            pages[(int)Page.Battery] = batteryPage;
+        }
+        void ReadBatteryAsync(bool force) {
+            if (batteryReading) return;
+            if (!force && batteryReadAt != DateTime.MinValue && (DateTime.Now - batteryReadAt).TotalSeconds < 10) return;
+            batteryReading = true;
+            if (force || batteryReadAt == DateTime.MinValue) batteryPage.SetLoading();
+            bool demo = E.Hw.IsDemo;
+            ThreadPool.QueueUserWorkItem(delegate {
+                BatteryHealth h = null;
+                try { h = BatteryReader.Read(demo); }
+                catch (Exception ex) { Log.Write("battery read: " + ex.Message); h = new BatteryHealth { ReadAt = DateTime.Now }; }
+                Dispatcher.BeginInvoke((Action)delegate {
+                    batteryReading = false;
+                    batteryReadAt = DateTime.Now;
+                    if (h != null && h.HasPowerStatus) batteryOnBattery = h.OnBattery;
+                    if (batteryPage.Show(h)) Remeasure(Page.Battery);
+                });
+            });
+        }
+
         void Wire() {
             foreach (string n in new[] { "HeadHome", "HeadFans", "HeadKbd", "HeadSettings", "DragStrip" })
                 F<FrameworkElement>(n).MouseLeftButtonDown += delegate(object o, MouseButtonEventArgs me) { if (me.LeftButton == MouseButtonState.Pressed) Drag(); };
-            foreach (var h in new[] { benchPage.Head, benchPage.RunsHead, benchPage.ShareHead, overlayPage.Head })
+            foreach (var h in new[] { benchPage.Head, benchPage.RunsHead, benchPage.ShareHead, overlayPage.Head, batteryPage.Head })
                 h.MouseLeftButtonDown += delegate(object o, MouseButtonEventArgs me) { if (me.LeftButton == MouseButtonState.Pressed) Drag(); };
             btnClose.Click += delegate { HideToTray(); };
             powerDebounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
@@ -1423,6 +1458,7 @@ namespace Ohman {
                 txtMachine.Text = E.Hw.IsDemo && screenshotPath == null ? L.T("simulated hardware") : (E.BiosOk ? L.T("board ") + E.Board : L.T("firmware unavailable"));
             }
             if (p == Page.Fans) RefreshFans(false);
+            if (p == Page.Battery) ReadBatteryAsync(false);
             if (overlayLook != null) sensors.Ram = overlayLook.Has(OverlayItem.Ram) && (overlayLook.On || p == Page.Overlay);
             // the page has to be Visible before Morph measures it: a Collapsed element reports no desired size at all
             if (!live) ShowPage(page, true);
@@ -1594,6 +1630,7 @@ namespace Ohman {
             if (cur == Page.Settings) return SettingsH;
             if (cur == Page.Bench) return benchPage.Fit(CurrentWorkHeightDip() - 24);
             if (cur == Page.Overlay) return overlayPage.Fit(CurrentWorkHeightDip() - 24);
+            if (cur == Page.Battery) return batteryPage.Fit(CurrentWorkHeightDip() - 24);
             var page = pages[(int)cur];
             if (page == null || pageHost.Width <= 0) return 0;
             page.Measure(new Size(pageHost.Width, double.PositiveInfinity));
@@ -2622,10 +2659,12 @@ namespace Ohman {
             else if (e.Mode == Microsoft.Win32.PowerModes.StatusChange) {
                 bool bat; int charge;
                 if (!Power.TryRead(out bat, out charge)) { E.BatteryPercent = -1; return; }
+                bool flipped = bat != onBattery || bat != batteryOnBattery;
                 E.BatteryPercent = charge;
                 onBattery = bat;
                 PollRate();
                 Bg(delegate { E.OnPowerSource(bat); });
+                if (flipped && cur == Page.Battery && IsVisible) ReadBatteryAsync(true);
             }
         }
 
@@ -2980,6 +3019,7 @@ namespace Ohman {
             else if (page == "guardrow") Navigate(Page.Settings, false);      // the row closed, for screenshots
             else if (page == "bench") { if (Program.BenchPose != null) bench.Pose(Program.BenchPose); Navigate(Page.Bench, false); if (Program.BenchPose != null) benchPage.Pose(Program.BenchPose); }
             else if (page == "overlay") Navigate(Page.Overlay, false);
+            else if (page == "battery") Navigate(Page.Battery, false);
             Morph(false);
             if (Program.BenchSelfTest && E.Hw.IsDemo) BenchSelfTest();
             if (Program.JustUpdated) ShowToast(L.T("Updated to ") + Program.Version, false);
