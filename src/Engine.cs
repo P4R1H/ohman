@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Ohman: control engine: settings, apply logic, keep-alive heartbeat, OMEN key watcher, OGH suppression.
 using System;
 using System.Collections.Generic;
@@ -1444,10 +1444,12 @@ namespace Ohman {
         /// <summary>Set by the fan test in the report process: 1 = the rpm pair moved the fans, 2 = the percent pair.</summary>
         public int EcPairFound;
         void CloseDriver() {
-            try { if (Cpu != null) Cpu.RestorePackageLimits(); } catch { }   // exit, removal, switched off: as we found it
-            try { if (Cpu != null) Cpu.Dispose(); } catch { }
+            CpuRegisters cpu = Cpu;
+            Cpu = null;
+            try { if (cpu != null) cpu.RestorePackageLimits(); } catch { }   // exit, removal, switched off: as we found it
+            try { if (cpu != null) cpu.Dispose(); } catch { }
             try { if (Ec != null) Ec.Dispose(); } catch { }
-            Cpu = null; Ec = null;
+            Ec = null;
             ecVerified = false;
             Route = FanRoute.Mailbox;
         }

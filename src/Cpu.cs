@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Ohman: the CPU's own registers, through the driver. Shared: what the registers mean. How they are reached
 // is a CpuPort, which the Driver class of each operating system hands out (src\win\Driver.cs: PawnIO;
 // src\linux\Driver.cs: /dev/cpu/N/msr through the root helper).
@@ -72,13 +72,20 @@ namespace Ohman {
         /// divide by and its wattage drops out for a tick.</summary>
         public CpuTelemetry Poll(bool full) {
             lock (sync) {
+                if (disposed) return new CpuTelemetry();
                 light = !full;
                 try { return PollCore(); } finally { light = false; }
             }
         }
-        bool light;
+        bool light, disposed;
 
-        public virtual void Dispose() { if (Port != null) Port.Dispose(); }
+        public virtual void Dispose() {
+            lock (sync) {
+                if (disposed) return;
+                disposed = true;
+                if (Port != null) Port.Dispose();
+            }
+        }
 
         // Architectural on both vendors. APERF counts cycles the core actually ran, MPERF counts them at the
         // base clock, so their ratio over an interval is the average multiplier for that interval. Windows'
