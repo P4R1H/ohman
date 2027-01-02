@@ -502,9 +502,23 @@ namespace Ohman {
             d.Blank = framesOnly && pinned && look.WantsFrames;
             if (look.Show == OverlayItem.None || (framesOnly && !d.Blank)) { Hide(); return; }
             bool was = Showing;
-            if (window == null) window = new OverlayWindow();
-            window.Display(look, d, over, preview ? page : IntPtr.Zero);
+            if (!Draw(d, preview)) return;
             if (!was) Tell();
+        }
+        bool Draw(OverlayData d, bool preview) {
+            for (int attempt = 0; attempt < 2; attempt++) {
+                if (window == null) window = new OverlayWindow();
+                try {
+                    window.Display(look, d, over, preview ? page : IntPtr.Zero);
+                    return true;
+                } catch (Exception ex) {
+                    Log.Write("overlay: window failed, " + (attempt == 0 ? "rebuilding: " : "giving up: ") + ex);
+                    OverlayWindow broken = window;
+                    window = null;
+                    try { broken.Close(); } catch { }
+                }
+            }
+            return false;
         }
         void Hide() { if (!Showing) return; window.Off(); Tell(); }
         void Tell() { var c = ShowingChanged; if (c != null) c(); }

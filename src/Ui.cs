@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Ohman: WPF main window (layout in the embedded Ui.xaml): a rail on the left with Home, Fans, Keyboard, Benchmark
 // (built in code, BenchUi.cs) and Settings, one page visible at a time; the window morphs to each page's size. Also the tray icon, hotkeys and the
 // live readouts. Every size and colour here comes from the panel design.
@@ -315,7 +315,8 @@ namespace Ohman {
             // may never be shown at all, and without a handle there is nowhere to register a hotkey or to hook
             // WM_HOTKEY: every hotkey was silently dead after a reboot.
             new WindowInteropHelper(this).EnsureHandle();
-            UseOverlay(E.S.Overlay);                             // from here on it may come up by itself, window or no window
+            try { UseOverlay(E.S.Overlay); }                             // from here on it may come up by itself, window or no window
+            catch (Exception ex) { Log.Write("overlay init failed: " + ex); }
         }
 
         // ---------- construction ----------

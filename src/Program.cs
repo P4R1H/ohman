@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Ohman: entry point.
 //   Ohman.exe                 normal start (elevated build asks for UAC once)
 //   Ohman.exe --hidden        start minimised to the tray (used by the autostart task)
@@ -126,6 +126,9 @@ namespace Ohman {
             catch (Exception ex) {
                 Log.Write("window init failed: " + ex);
                 MessageBox.Show(AppName + " could not build its window:\n\n" + ex.Message + "\n\nSee " + FileStem + ".log.", AppName, MessageBoxButton.OK, MessageBoxImage.Error);
+                try { sensors.Dispose(); } catch { }
+                try { engine.Dispose(); } catch { }
+                Environment.Exit(1);
                 return 1;
             }
             if (!hidden || shot != null) win.Show();
