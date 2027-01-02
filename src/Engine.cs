@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Ohman: control engine: settings, apply logic, keep-alive heartbeat, OMEN key watcher, OGH suppression.
 using System;
 using System.Collections.Generic;
@@ -2329,10 +2329,22 @@ namespace Ohman {
                 lock (applySync) {
                     if (stopping) return;
                     FollowBacklightKey(true);           // before the re-apply, which would put an older state over the key
+                    SyncPowerAndRefresh();
                     Log.Write("resume: re-applying");
                     try { ApplyAll(false); } finally { waking = false; }
                 }
             }) { IsBackground = true }.Start();
+        }
+
+        /// <summary>Re-check AC/battery state and refresh rate after sleep, hibernation, or display wake.
+        /// PowerModes.StatusChange can be missed when the charger changes while suspended, or fire before the
+        /// display driver finishes enumerating modes; ApplyRefreshRate is a no-op when already at the target rate.</summary>
+        void SyncPowerAndRefresh() {
+            if (Scripted || Simulated || stopping) return;
+            bool bat = OnBattery;
+            try { bat = Power.OnBattery(); } catch { }
+            if (bat != OnBattery) OnPowerSource(bat);
+            else ApplyRefreshRate(OnBattery);
         }
 
         /// <summary>The third byte of the mode command, "fan control by BIOS". OGH sends 1 on battery, and so did
@@ -2362,6 +2374,7 @@ namespace Ohman {
             // An effect is a firmware call or more every 120 ms. Nobody is watching the keyboard of a laptop whose display
             // is off, and on battery with the lid shut those calls keep the machine from idling; the last frame stays lit.
             lock (applySync) { if (fxOn && !stopping) { if (on) StartEffect(); else fx.Change(Timeout.Infinite, Timeout.Infinite); } }
+            if (on) SyncPowerAndRefresh();
             if (!BiosOk || Simulated || ReadOnly) return;
             if (S.Fan != FanMode.Auto && S.Fan != FanMode.Custom) { Log.Write("display " + (on ? "on" : "off") + ": fans stay on " + S.Fan); return; }
             lock (applySync) {
